@@ -44,14 +44,16 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #51 | Versie 0.5.3, stap E0 van het [plan fase 2](plans/2026-11-26-fase-2-patientenbestand.md): de banner over een nieuwe versie is leesbaar op de groene schermen (eigen tekstkleur, vaste kleuren op `.shell.green`; #41) en het icoon *Snelheid meten* (`i-gauge`) staat in het midden en is even groot als de andere iconen (#42). Nog niet uitgebracht: de gebruiker wacht met de release en de proef op de OnePlus tot een grotere wijziging |
 | #57 | Reviewformaat voor Codex in `AGENTS.md` (vaste ID's R1, R2, … per PR, prioriteit P1–P3, aparte blokken voor herreview en compliance); PR-sjabloon met *Voor de review* (focus, buiten de review, besloten, basis); reacties van Claude per ID (`CLAUDE.md` §6); alles wat Claude of Codex op GitHub schrijft, begint met de naam van de AI-agent |
 | #56 | E1, versie 0.6.0 ([plan](plans/2026-11-28-e1-patient.md)): gegevensmodel patiënt (`app/js/patient.js`, records `patient` en `patient_counter`, formaat §6.3), R1 optie B en R2 zonder afwijking van het NHG; uitgifte van patiëntnummers met tellerhistorie, vangnet en logboek (twee reviewrondes van Codex); niet uitgebracht. Vervolgissue #58 |
-| (PR) | E2, versie 0.6.1 ([plan](plans/2026-11-28-e2-patientenlijst.md)): lijst, zoeken (alleen in het geheugen), nieuwe patiënt met controle op BSN en meerling (vlag `multiple_birth`, R3), patiënt openen met `view` in het logboek en wijzigen; galago bij lege lijsten (#46); patiëntnummer sneller (#58, besluit B1); Meer → Snelheid meten → Patiënten. Eerste release van fase 2 (met 0.5.3 en 0.6.0) |
+| #59 | E2, versie 0.6.1 ([plan](plans/2026-11-28-e2-patientenlijst.md)): lijst, zoeken (alleen in het geheugen), nieuwe patiënt met controle op BSN en meerling (vlag `multiple_birth`, R3), patiënt openen met `view` in het logboek en wijzigen; galago bij lege lijsten (#46); patiëntnummer sneller (#58, besluit B1); Meer → Snelheid meten → Patiënten. Eerste release van fase 2 (met 0.5.3 en 0.6.0); twee reviewrondes van Codex (R1 bewaarde velden bij wijzigen, R2 bevestigen alleen bij een actieve waarschuwing). Uitgebracht als `v0.6.1`; proef op de OnePlus in orde, behalve zoeken (#62) |
+| (PR) | Fix 0.6.2 (#62): cursor blijft op zijn plek bij opnieuw tekenen (`collectCaret`/`restoreCaret` in `dom.js`); getypte letters in het zoekveld kwamen in omgekeerde volgorde |
 
-**Live**: Pages is ingericht; release `v0.5.2` (codehash
-`e315742f2b1c2f27af7d129addc586f35c6bf6682601dad549a8182ca2335228`) staat op
-`https://drarts87.github.io/dahis/` (controleer met `sw.js` op de site). De
-gebruiker heeft 0.5.2 op de OnePlus nagelopen met de proef uit het
-[plan D2](plans/2026-11-26-d2-voorschrijver.md): alles in orde (stap 4 tijdens
-de onboarding gedekt door tests en een controle in de cloudsessie). Sinds 0.5.0
+**Live**: Pages is ingericht; release `v0.6.1` (codehash
+`7ab5bc2f18506eb9dd391a98f9dab59f79ac4e043549e1b344717db0afbc269b`) staat op
+`https://drarts87.github.io/dahis/` (controleer met `sw.js` op de site), met
+0.5.3 en 0.6.0 erin. De gebruiker heeft 0.6.1 op de OnePlus nagelopen met de
+proef uit het [plan E2](plans/2026-11-28-e2-patientenlijst.md): alles in orde
+behalve zoeken (#62, fix 0.6.2). Meting patiënten op de OnePlus: 5.000
+patiënten inlezen 0,59 s, nieuwe patiënt 0,10 s. Sinds 0.5.0
 mogen de **eigen gegevens van de voorschrijver** in de app; verder **alleen
 testgegevens**. Eerdere proeven (D1, 0.4.2) staan in de plannen; het voorbeeld
 in Recente apps is een geaccepteerd restrisico (#33).
@@ -219,10 +221,9 @@ referentiemodel), [#53](https://github.com/DrArts87/dahis/issues/53)
 [#55](https://github.com/DrArts87/dahis/issues/55) (projectplan §3).
 
 Ontwerpcanvas *Dahis – Schermen*: op Productie staan alle schermen tot
-0.5.3, met de inrichtschermen in de volgorde van de onboarding (Inrichten 6:
-Jouw gegevens). Op Voorstellen staan de ontwerpen voor E2 (lege lijst met
-galago #46, lijst en zoeken, nieuwe patiënt, controle bij opslaan)
-([werkwijze](ui/ontwerpcanvas.md)).
+0.6.1, met de inrichtschermen in de volgorde van de onboarding (Inrichten 6:
+Jouw gegevens) en een rij patiënten (leeg, nieuwe patiënt, controle bij
+opslaan, patiënt geopend); Voorstellen is leeg ([werkwijze](ui/ontwerpcanvas.md)).
 
 Browsercontrole: `node tests/run_browser.mjs` (Chrome via `CHROME`), of de
 repository serveren met `python3 -m http.server` en `/app/` (de app) of

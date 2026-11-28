@@ -3,7 +3,7 @@
 // alleen schermen. Teksten: i18n/nl.js.
 import {
   el, replace, symbol, collectInputs, restoreInputs, clearSecretInputs, isSecretInput,
-  collectScroll, restoreScroll,
+  collectScroll, restoreScroll, collectCaret, restoreCaret,
 } from './dom.js';
 import { t } from './i18n.js';
 import {
@@ -1844,6 +1844,7 @@ function formKey() {
 // service worker tijdens het typen), behalve direct na versturen.
 function render() {
   const focused = document.activeElement && document.activeElement.id;
+  const caret = collectCaret(document.activeElement);   // cursor in het veld met focus (#62)
   const saved = ui.clearInputs ? new Map() : collectInputs(root.querySelectorAll('input[id]'), lastFormKey);
   const scroll = collectScroll(root.querySelector('.inner'), lastFormKey);
   replace(root, view());
@@ -1860,7 +1861,10 @@ function render() {
   restoreScroll(scroll, root.querySelector('.inner'), lastFormKey);
   if (!app.state.busy) ui.clearInputs = false;
   const target = (focused && document.getElementById(focused)) || root.querySelector('[role="alert"]');
-  if (target && typeof target.focus === 'function' && target.tagName !== 'P') target.focus();
+  if (target && typeof target.focus === 'function' && target.tagName !== 'P') {
+    target.focus();
+    restoreCaret(caret, target);
+  }
   document.title = t('app.name');
 }
 

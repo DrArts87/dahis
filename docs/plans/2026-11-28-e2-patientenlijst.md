@@ -178,3 +178,27 @@ passende waarschuwing wordt niets opgeslagen of gemarkeerd (opnieuw
 waarschuwen, of de melding dat de invoer is veranderd), en de vlag meerling
 wordt alleen gezet als er kandidaten zijn. Getest voor invoer die bij een
 ander dossier past en voor invoer zonder kandidaat.
+
+## Uitkomst proef (2026-11-28, versie 0.6.1, OnePlus)
+| Stap | Uitkomst |
+|---|---|
+| 1. Bijwerken, banner leesbaar (#41) | In orde |
+| 2. Lege lijst met galago (#46) | In orde |
+| 3. Nieuwe patiënt, waarschuwing BSN | In orde |
+| 4. Meerling | In orde |
+| 5. Naamgebruik met voorvoegsels | In orde |
+| 6. Zoeken | **Afwijking**: getypte letters in omgekeerde volgorde (`err` werd `rre`), #62. Opgelost in 0.6.2 |
+| 7. Openen en wijzigen | In orde |
+| 8. Logboek | In orde |
+| 9. Icoon Snelheid meten (#42) | In orde |
+| 10. Meting | 1.000 patiënten: inlezen 0,11 s, nieuwe 0,06 s; 5.000: inlezen 0,59 s, nieuwe 0,10 s |
+| 11. Vergrendelen, ontgrendelen, back-up maken en controleren | In orde |
+
+## Fix 0.6.2 (#62)
+Bij elke letter in het zoekveld tekent de app opnieuw; `render()` zette de
+focus terug, maar niet de cursor, die naar het begin sprong. Nu bewaart
+`render()` de cursor en selectie van het veld met focus en zet die terug
+(`collectCaret`/`restoreCaret` in `dom.js`); geldt voor alle tekstvelden, ook
+het formulier als het controlepaneel verdwijnt. Getest in `dom.test.mjs` en
+in Chromium met echt typen (`keyboard.type`), in het zoekveld en in het
+formulier.
