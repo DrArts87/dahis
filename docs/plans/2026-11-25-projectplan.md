@@ -96,9 +96,18 @@ De hostingdienst kan in theorie andere code serveren. Daarom:
   apparaatversleuteling aan (standaard op recente iPhones en Android).
 
 ### Gegevensmodel (IndexedDB)
-- `records`: `{id, kind, version, updated_at, iv, ciphertext}`, met `kind`
-  bijv. `patient`, `medication`, `prescription`. Alle inhoud, ook naam en
-  geboortedatum, zit in de ciphertext.
+- `records`: `{id, kind, version, updated_at, iv, ciphertext}`. Alle inhoud,
+  ook naam en geboortedatum, zit in de ciphertext. De kinds die we werkelijk
+  gebruiken, staan in [formaat §6.3](../formaat.md); dat is de bron. Sinds
+  fase 2 volgen ze het NHG HIS-Referentiemodel (`CLAUDE.md` §4,
+  *referentiemodel-ready*): elk
+  [dossier-item](https://referentiemodel.nhg.org/node/4) is een eigen record
+  met `patient_id` in de inhoud, bijvoorbeeld `patient` (persoonsgegevens),
+  `med_hypersensitivity` en `other_hypersensitivity`
+  ([overgevoeligheden](https://referentiemodel.nhg.org/node/987)) en
+  `episode` ([episode](https://referentiemodel.nhg.org/node/93)). Medicatie
+  volgt in fase 3 volgens Medicatieproces 9 (medicatieafspraak,
+  verstrekkingsverzoek; #54).
 - `audit`: versleuteld auditlog (wie, wanneer, actie, record-id), met
   hashketen (NEN 7513).
 - `meta`: gewrapte datasleutels, KDF-parameters, schemaversie.

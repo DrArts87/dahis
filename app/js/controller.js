@@ -51,7 +51,11 @@ import {
   PATIENT_KIND, PATIENT_SCHEMA, PATIENT_COUNTER_KIND, PATIENT_COUNTER_SCHEMA, MAX_PATIENT_NUMBER,
   MULTIPLE_BIRTH, validatePatient, formatNumber, sortKey, displayName, twinKey,
 } from './patient.js';
-import { readAllPatients, safeLastNumber, counterId } from './patientstore.js';
+import { readAllPatients, readAllDossier, safeLastNumber, counterId } from './patientstore.js';
+import {
+  DOSSIER_KINDS, HYPERSENSITIVITY_KINDS, DOSSIER_SCHEMA, EPISODE_KIND, validateItem, mergeInput, isOpen,
+} from './dossier.js';
+import { NaslagStore, NaslagError, defaultStorage } from './naslag.js';
 
 export const ERASE_WORD = 'WISSEN';
 export const RECOVERY_GROUPS = 14;
@@ -140,7 +144,13 @@ export const SECRET_SUBS = new Set(['password']);
 // Schermen van de werkstand. Een onbekende waarde (bijvoorbeeld uit een
 // latere opslag) valt terug op het hoofdscherm.
 export const WORK_TABS = Object.freeze(['patients', 'recipes', 'settings', 'more']);
-export const WORK_SUBS = Object.freeze(['password', 'about', 'measure', 'erase', 'audit', 'backup', 'prescriber', 'patient', 'patient-new', 'patient-edit']);
+export const WORK_SUBS = Object.freeze([
+  'password', 'about', 'measure', 'erase', 'audit', 'backup', 'prescriber',
+  'patient', 'patient-data', 'patient-new', 'patient-edit', 'item', 'item-form', 'destroy', 'destroyed',
+]);
+// Formulier van een dossiergegeven (E3): nieuw, wijzigen (nieuwe stand) of
+// corrigeren (een fout herstellen; logboek detail `correction`, R7).
+export const ITEM_MODES = Object.freeze(['new', 'edit', 'correct']);
 const MAX_WORK_FIELD = 10000;
 
 // Zo lang wacht vergrendelen of ontgrendelen hooguit op de opslag van de
@@ -216,6 +226,9 @@ function sortPatients(list) {
   });
 }
 
+// Ontsleutelde dossiergegevens uit het geheugen (vergrendelen, wissen, stop).
+const EMPTY_DOSSIER = Object.freeze({ dossier: [], openItemId: null, itemForm: null, itemErrors: {}, destroyedNumber: null });
+
 function isEmpty(store) {
   return Object.keys(store.meta).length === 0 && store.records.length === 0 && store.audit.length === 0;
 }
@@ -257,6 +270,8 @@ export class AppController {
       storageStatus,
       requestPersist,
       workStore: new NullWorkStore(),
+      // Naslag op het toestel (ICPC, besluit 8): localStorage, buiten de kluis.
+      naslagStore: new NaslagStore(defaultStorage()),
       // PBKDF2-rondes voor nieuwe wraps en de grens van de KDF-upgrade. De app
       // laat dit altijd op de standaard; alleen tests kiezen minder (#26).
       kdfIterations: DEFAULT_ITERATIONS,
@@ -316,7 +331,14 @@ export class AppController {
       patientWarnings: {},        // veld -> tekstsleutel van een waarschuwing (11-proef, meerling)
       patientTwins: [],           // mogelijke meerlingen bij de waarschuwing: [{id, number, name}]
       openPatientId: null,        // geopende patiënt (E2)
+      dossier: [],                // [{id, version, kind, data}] van alle patiënten (E3)
+      openItemId: null,           // geopend dossiergegeven
+      itemForm: null,             // {kind, id, mode} van het formulier
+      itemErrors: {},             // veld -> tekstsleutel van de fout bij opslaan
+      destroyedNumber: null,      // patiëntnummer van het zojuist vernietigde dossier
+      naslag: null,               // {version, published, count, additions, loadedAt} of null
     };
+    this.icpc = null;             // IcpcTable uit de naslag (niet in state: groot)
     this.prescriberId = null;
     this.signatureId = null;
     this.highestNumber = 0;       // hoogste bestaande patiëntnummer (vangnet, besluit B1)
@@ -383,9 +405,16 @@ export class AppController {
     return v === 'prescriber' || (v === 'ready' && this.state.work.sub === 'prescriber');
   }
 
+  // Schermen met een bestandskiezer: de handtekening, en Instellingen met de
+  // naslag (ICPC-bestand inladen, E3).
+  pickerScreenOpen() {
+    const w = this.state.work;
+    return this.signatureFormOpen() || (this.state.view === 'ready' && w.tab === 'settings' && w.sub === null);
+  }
+
   // Vlak vóór het openen van de bestandskiezer voor de handtekening.
   armPicker() {
-    if (!this.signatureFormOpen() || this.state.busy) return false;
+    if (!this.pickerScreenOpen() || this.state.busy) return false;
     this.pickerArmedAt = this.now();
     return true;
   }
@@ -399,7 +428,7 @@ export class AppController {
     pickerArmed() {
     if (this.pickerArmedAt === null) return false;
     const since = this.now() - this.pickerArmedAt;
-    return since >= 0 && since < PICKER_ARM_MS && this.signatureFormOpen() && !this.state.busy;
+    return since >= 0 && since < PICKER_ARM_MS && this.pickerScreenOpen() && !this.state.busy;
   }
 
   // De app gaat naar de achtergrond (visibilitychange: hidden).
@@ -526,6 +555,7 @@ export class AppController {
       view: 'halted', backup: null, haltCode: code, haltCheck: this.checkKind, checking: false,
       step: null, recoveryKey: null, audit: null, prescriber: {}, prescriberErrors: {}, signature: null,
       patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
+      ...EMPTY_DOSSIER,
     });
     this.checkKind = null;
     this.auditToken += 1;
@@ -558,6 +588,7 @@ export class AppController {
       return;
     }
     if (this.queue) this.queue.onCheck = (event) => this.onQueueCheck(event);
+    this.loadNaslag();
     const store = this.backend.store;
     if (isEmpty(store)) {
       this.set({ view: 'onboarding', step: 'intro' });
@@ -683,10 +714,13 @@ export class AppController {
       this.alive(gen);
       const patients = await this.readPatients(session);
       this.alive(gen);
+      const dossier = await readAllDossier(this.backend.store, session);
+      this.alive(gen);
       this.applySettings(settings);
       this.applyPrescriber(prescriber);
       this.applySignature(signature);
       this.applyPatients(patients);
+      this.set({ dossier });
       const work = await this.loadWork(session);
       this.alive(gen);
       this.set({ work });
@@ -985,7 +1019,7 @@ export class AppController {
 
   closePatient() {
     this.pendingCheck = null;
-    this.set({ openPatientId: null, patientErrors: {}, patientWarnings: {}, patientTwins: [] });
+    this.set({ openPatientId: null, patientErrors: {}, patientWarnings: {}, patientTwins: [], openItemId: null, itemForm: null, itemErrors: {} });
     this.showScreen('patients', null);
   }
 
@@ -997,11 +1031,254 @@ export class AppController {
     this.showScreen('patients', mode === 'edit' ? 'patient-edit' : 'patient-new');
   }
 
+  // Alle persoonsgegevens van de geopende patiënt (vanuit het dossier, E3).
+  showPatientData() {
+    if (!this.state.openPatientId) return;
+    this.showScreen('patients', 'patient-data');
+  }
+
+  // Terug naar het dossier van de geopende patiënt.
+  showDossier() {
+    if (!this.state.openPatientId) return;
+    this.set({ openItemId: null, itemForm: null, itemErrors: {} });
+    this.showScreen('patients', 'patient');
+  }
+
   clearPatientMessages() {
     this.pendingCheck = null;
     if (Object.keys(this.state.patientErrors).length || Object.keys(this.state.patientWarnings).length) {
       this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
     }
+  }
+
+  // --- Dossier (fase 2, E3) ----------------------------------------------------------
+
+  openItem() {
+    return this.state.dossier.find((it) => it.id === this.state.openItemId) || null;
+  }
+
+  // Eén gegeven bekijken. Geen extra regel in het logboek: het openen van
+  // het dossier is al gelogd (view).
+  showItem(id) {
+    const it = this.state.dossier.find((x) => x.id === id);
+    if (!it || it.data.patient_id !== this.state.openPatientId) return;
+    this.set({ openItemId: id, itemForm: null, itemErrors: {} });
+    this.showScreen('patients', 'item');
+  }
+
+  // Formulier: nieuw gegeven van een soort, of wijzigen/corrigeren van het
+  // geopende gegeven. Een nieuwe episode kan alleen met een ingeladen
+  // ICPC-tabel (besluit 11).
+  showItemForm(kind, mode = 'new') {
+    if (!this.state.openPatientId || !DOSSIER_KINDS.includes(kind) || !ITEM_MODES.includes(mode)) return;
+    const it = mode === 'new' ? null : this.openItem();
+    if (mode !== 'new' && (!it || it.kind !== kind)) return;
+    this.set({ itemForm: { kind, id: it ? it.id : null, mode }, itemErrors: {} });
+    this.showScreen('patients', 'item-form');
+  }
+
+  // Soort van een nieuwe overgevoeligheid wisselen (medicatie of overig).
+  setItemKind(kind) {
+    const form = this.state.itemForm;
+    if (!form || form.mode !== 'new' || !HYPERSENSITIVITY_KINDS.includes(kind) || !HYPERSENSITIVITY_KINDS.includes(form.kind)) return;
+    this.set({ itemForm: Object.assign({}, form, { kind }), itemErrors: {} });
+  }
+
+  clearItemErrors() {
+    if (Object.keys(this.state.itemErrors).length) this.set({ itemErrors: {} });
+  }
+
+  // Na opslaan: de lijst bijwerken met de opgeslagen records.
+  storeItems(saved) {
+    const byId = new Map(this.state.dossier.map((it) => [it.id, it]));
+    for (const it of saved) byId.set(it.id, it);
+    this.set({ dossier: Array.from(byId.values()), itemErrors: {}, lastFullCheckAt: this.session.lastFullCheckAt });
+  }
+
+  async writeItem(kind, id, data, detail) {
+    const item = { id: id || undefined, kind, data, schema: DOSSIER_SCHEMA };
+    if (detail) item.detail = detail;
+    const tx = await this.queue.run(this.session, (store, s, now) => V.putRecordsTx(store, s, { items: [item], now }));
+    return { id: tx.putRecords[0].id, version: tx.putRecords[0].version, kind, data };
+  }
+
+  // Opslaan vanuit het formulier. `inputs`: de velden op het scherm. Bij
+  // wijzigen en corrigeren blijven bewaarde velden die niet op het scherm
+  // staan (einddatum, ICPC) staan. Corrigeren: logboek `update` met detail
+  // `correction` (R7).
+  async saveItem(inputs) {
+    if (this.state.view !== 'ready') return false;
+    const form = this.state.itemForm;
+    const patientId = this.state.openPatientId;
+    if (!form || !patientId) return false;
+    const saved = form.id ? this.state.dossier.find((it) => it.id === form.id) : null;
+    if (form.id && (!saved || saved.data.patient_id !== patientId)) return false;
+    if (form.mode === 'new' && form.kind === EPISODE_KIND && !this.icpc) { this.say('dossier.noIcpc'); return false; }
+    const merged = mergeInput(form.kind, { inputs, saved: saved ? saved.data : null });
+    merged.patient_id = patientId;
+    // Een afgesloten gegeven blijft afgesloten: de einddatum is aan te passen,
+    // niet leeg te maken. Heropenen gaat alleen met Heropenen (review PR #65, R3).
+    if (saved && saved.data.end_date && !String(merged.end_date || '').trim()) {
+      this.set({ itemErrors: { end_date: 'dossier.error.required' } });
+      this.say('dossier.invalid');
+      return false;
+    }
+    // ICPC uit de naslag: code en titel horen bij elkaar (besluit 9).
+    if (form.kind === EPISODE_KIND && Object.prototype.hasOwnProperty.call(inputs, 'icpc_code')) {
+      const code = String(inputs.icpc_code || '').trim().toUpperCase();
+      // Dezelfde code zonder nieuwe keuze: het bewaarde paar blijft. Opnieuw
+      // gekozen in de lijst: titel, versie en vlag uit de ingeladen tabel
+      // (review PR #65, R2).
+      const keepSaved = saved && saved.data.icpc_code === code && inputs.icpc_reselect !== true;
+      const row = keepSaved ? null : (this.icpc ? this.icpc.lookup(code) : null);
+      if (keepSaved) {
+        merged.icpc_title = saved.data.icpc_title;
+        merged.icpc_version = saved.data.icpc_version;
+        merged.icpc_addition = saved.data.icpc_addition === true;
+      } else if (row) {
+        merged.icpc_code = row.code;
+        merged.icpc_title = row.title;
+        merged.icpc_version = this.icpc.version;
+        merged.icpc_addition = row.addition;
+      } else {
+        this.set({ itemErrors: { icpc_code: code ? 'dossier.error.icpcUnknown' : 'dossier.error.required' } });
+        this.say('dossier.invalid');
+        return false;
+      }
+    }
+    const result = validateItem(form.kind, merged, { today: this.today() });
+    if (result.errors) {
+      this.set({ itemErrors: result.errors });
+      this.say('dossier.invalid');
+      return false;
+    }
+    return this.guard(async (gen) => {
+      const it = await this.writeItem(form.kind, form.id, result.data, form.mode === 'correct' ? 'correction' : undefined);
+      this.alive(gen);
+      this.storeItems([it]);
+      this.set({ openItemId: it.id, itemForm: null });
+      this.showScreen('patients', 'item');
+      if (form.mode === 'correct') this.say('dossier.corrected');
+      else if (form.mode === 'edit') this.say('dossier.updated');
+      else this.say('dossier.saved');
+    });
+  }
+
+  // Afsluiten met een einddatum; de attentievlag blijft zoals hij is
+  // (besluit 13).
+  async closeItem(endDate) {
+    if (this.state.view !== 'ready') return false;
+    const it = this.openItem();
+    if (!it || !isOpen(it) || it.data.patient_id !== this.state.openPatientId) return false;
+    // Zonder einddatum is er niets af te sluiten (review PR #65, R1).
+    if (!String(endDate || '').trim()) {
+      this.set({ itemErrors: { end_date: 'dossier.error.required' } });
+      this.say('dossier.invalid');
+      return false;
+    }
+    const result = validateItem(it.kind, Object.assign({}, it.data, { end_date: endDate }), { today: this.today() });
+    if (result.errors) {
+      this.set({ itemErrors: { end_date: result.errors.end_date || 'dossier.error.date' } });
+      this.say('dossier.invalid');
+      return false;
+    }
+    return this.guard(async (gen) => {
+      const saved = await this.writeItem(it.kind, it.id, result.data);
+      this.alive(gen);
+      this.storeItems([saved]);
+      this.say('dossier.closedDone');
+    });
+  }
+
+  // Heropenen van een afgesloten gegeven: een nieuwe versie zonder
+  // einddatum (besluit 12; voor overgevoeligheden ook, besluit B1 bij
+  // review PR #65, R3).
+  async reopenItem() {
+    if (this.state.view !== 'ready') return false;
+    const it = this.openItem();
+    if (!it || isOpen(it) || it.data.patient_id !== this.state.openPatientId) return false;
+    const data = Object.assign({}, it.data);
+    delete data.end_date;
+    return this.guard(async (gen) => {
+      const saved = await this.writeItem(it.kind, it.id, data);
+      this.alive(gen);
+      this.storeItems([saved]);
+      this.say('dossier.reopened');
+    });
+  }
+
+  showDestroy() {
+    if (!this.state.openPatientId) return;
+    this.showScreen('patients', 'destroy');
+  }
+
+  // Dossier vernietigen op verzoek van de patiënt: bevestigen met het
+  // patiëntnummer, dan in één transactie alle records van de patiënt weg
+  // (destroy per record, zonder inhoud). De teller blijft staan, dus het
+  // nummer komt niet terug. Daarna de melding over de back-up (formaat §13).
+  async destroyDossier(confirmation) {
+    if (this.state.view !== 'ready') return false;
+    const id = this.state.openPatientId;
+    const p = this.state.patients.find((x) => x.id === id);
+    if (!p) return false;
+    const number = p.data.number;
+    if (String(confirmation || '').trim().toUpperCase() !== number) {
+      this.say('destroy.confirmWrong', { number });
+      return false;
+    }
+    const itemIds = this.state.dossier.filter((it) => it.data.patient_id === id).map((it) => it.id);
+    return this.guard(async (gen) => {
+      await this.queue.run(this.session, (store, s, now) => V.destroyRecordsTx(store, s, { ids: [id].concat(itemIds), now }));
+      this.alive(gen);
+      const gone = new Set(itemIds);
+      this.pendingCheck = null;
+      this.set({
+        patients: this.state.patients.filter((x) => x.id !== id),
+        dossier: this.state.dossier.filter((it) => !gone.has(it.id)),
+        openPatientId: null, openItemId: null, itemForm: null, itemErrors: {},
+        destroyedNumber: number, lastFullCheckAt: this.session.lastFullCheckAt,
+      });
+      this.showScreen('patients', 'destroyed');
+    });
+  }
+
+  // --- Naslag (ICPC, buiten de kluis) -----------------------------------------------
+
+  loadNaslag() {
+    const loaded = this.deps.naslagStore.load();
+    this.applyNaslag(loaded);
+  }
+
+  applyNaslag(loaded) {
+    this.icpc = loaded ? loaded.table : null;
+    this.set({
+      naslag: loaded ? {
+        version: loaded.table.version, published: loaded.table.published, count: loaded.table.count,
+        additions: loaded.table.additionCount, loadedAt: loaded.loadedAt,
+      } : null,
+    });
+  }
+
+  // Een gekozen ICPC-bestand inladen (Instellingen → Naslag). Een ongeldig
+  // bestand verandert niets.
+  importNaslag(textValue) {
+    if (this.state.view !== 'ready' || this.state.busy) return false;
+    try {
+      this.applyNaslag(this.deps.naslagStore.save(textValue, this.now()));
+    } catch (err) {
+      this.say(err instanceof NaslagError ? 'naslag.invalid' : 'error.unexpected', { name: err.name || 'Error' });
+      return false;
+    }
+    this.say('naslag.loaded');
+    return true;
+  }
+
+  searchIcpc(query) {
+    return this.icpc ? this.icpc.search(query) : [];
+  }
+
+  lookupIcpc(code) {
+    return this.icpc ? this.icpc.lookup(code) : null;
   }
 
   // --- Instellingen -----------------------------------------------------------------
@@ -1395,6 +1672,7 @@ export class AppController {
       audit: null, checking: false, backup: null, fileCheck: null, work: defaultWork(),
       prescriber: {}, prescriberErrors: {}, signature: null,
       patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
+      ...EMPTY_DOSSIER,
     });
     this.prescriberId = null;
     this.highestNumber = 0;
@@ -1442,6 +1720,7 @@ export class AppController {
     this.set({
       busy: true, message: null, prescriber: {}, prescriberErrors: {}, signature: null,
       patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
+      ...EMPTY_DOSSIER,
     });
     const storage = this.storage;
     let ok = true;
@@ -1461,6 +1740,9 @@ export class AppController {
     this.storage = null;
     this.erasing = false;
     try { await this.deps.workStore.clear(); } catch (err) { /* nu niets bewaard */ }
+    // Ook de naslag op het toestel (besluit 8).
+    this.deps.naslagStore.clear();
+    this.icpc = null;
     if (!ok) {
       this.set({ busy: false, view: 'error', message: { key: 'erase.failed', params: {} } });
       return false;

@@ -144,6 +144,14 @@ gebruiker met deze organisaties veranderen niets aan de MDR en andere
 wetgeving en normen (onder meer AVG, WGBO, NEN 7510); de regel over
 doseeradvies en interactiecontrole (§1 *Nooit*) blijft gelden.
 
+**Inzage alleen onder fair use.** Alleen een gebruiker die onder fair use
+valt, heeft inzage in tabellen en documenten waarvoor de ontwikkelaar geen
+(commerciële) licentie heeft, zoals NHG-Tabel 24 (ICPC). Zulke inhoud komt
+niet in de repository, op de Pages-site, in issues of in tests. Claude maakt
+het bestand klaar buiten de repository en geeft het aan de gebruiker, die het
+zelf in de app inlaadt. De app bevat alleen de lezer; tests gebruiken
+verzonnen voorbeelden.
+
 **Kennisbronnen.** De gebruiker heeft toegang tot de KNMP Kennisbank,
 inclusief het Informatorium Medicamentorum. Heeft Claude achtergrondkennis of
 gegevens over geneesmiddelen nodig, of wil het weten of iets daarin staat,

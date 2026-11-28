@@ -1,0 +1,200 @@
+// Dossier van een patiënt (fase 2, taak E3: docs/plans/2026-11-28-e3-dossier.md).
+//
+// Elk gegeven is een eigen record met `patient_id` in de versleutelde inhoud
+// (raakpunt R1, optie B):
+// - `med_hypersensitivity`: medicatie-overgevoeligheid (NHG: Contra-indicaties
+//   en overgevoeligheden), het middel als tekst; geen medicatiebewaking (MDR);
+// - `other_hypersensitivity`: overige overgevoeligheid;
+// - `episode`: episode met verplichte ICPC-code uit de naslag (besluit 10,
+//   bewuste afwijking van het referentiemodel), plus de ICPC-titel en de
+//   tabelversie op het moment van kiezen (besluit 9).
+// Niet meer actueel = afsluiten met een einddatum; verwijderen kan niet.
+// Ernst volgens NHG-Tabel 55: 1 licht, 2 matig, 3 ernstig.
+//
+// Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1);
+// geen inhoud van NHG-Tabel 24 (CLAUDE.md §4, inzage alleen onder fair use).
+
+export const MED_KIND = 'med_hypersensitivity';
+export const OTHER_KIND = 'other_hypersensitivity';
+export const EPISODE_KIND = 'episode';
+export const DOSSIER_KINDS = Object.freeze([MED_KIND, OTHER_KIND, EPISODE_KIND]);
+export const HYPERSENSITIVITY_KINDS = Object.freeze([MED_KIND, OTHER_KIND]);
+export const DOSSIER_SCHEMA = 1;
+
+// NHG-Tabel 55 (ernst overgevoeligheidsreactie).
+export const SEVERITIES = Object.freeze(['1', '2', '3']);
+
+export const ICPC_CODE_RE = /^[ABDFHKLNPRSTUWXYZ]\d{2}(?:\.\d{2})?$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+const EARLIEST = '1900-01-01';
+
+export function isCalendarDate(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
+
+function text(max) {
+  return { max, check: (v) => v.length <= max };
+}
+
+function date() {
+  return {
+    max: 10,
+    // Ook dd-mm-jjjj; opgeslagen als jjjj-mm-dd.
+    normalize: (v) => {
+      const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(v);
+      return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : v;
+    },
+    check: (v, ctx) => isCalendarDate(v) && v >= EARLIEST && (!ctx.today || v <= ctx.today),
+    error: 'dossier.error.date',
+  };
+}
+
+const PATIENT_ID = Object.freeze({ field: 'patient_id', max: 36, required: true, check: (v) => UUID_RE.test(v), error: 'dossier.error.unknown' });
+const SEVERITY = Object.freeze({ field: 'severity', max: 1, check: (v) => SEVERITIES.includes(v), error: 'dossier.error.choice' });
+const REACTION = Object.freeze(Object.assign({ field: 'reaction', error: 'dossier.error.text' }, text(200)));
+const START = Object.freeze(Object.assign({ field: 'start_date', required: true }, date()));
+const END = Object.freeze(Object.assign({ field: 'end_date' }, date()));
+
+// Velden per kind in de volgorde van het formulier. Vlaggen (alleen `true`
+// wordt bewaard) staan in FLAGS.
+export const DOSSIER_FIELDS = Object.freeze({
+  [MED_KIND]: Object.freeze([
+    PATIENT_ID,
+    Object.freeze(Object.assign({ field: 'agent', required: true, error: 'dossier.error.text' }, text(100))),
+    REACTION,
+    SEVERITY,
+    Object.freeze(Object.assign({ field: 'source', error: 'dossier.error.text' }, text(100))),
+    START,
+    END,
+  ]),
+  [OTHER_KIND]: Object.freeze([
+    PATIENT_ID,
+    Object.freeze(Object.assign({ field: 'agent', required: true, error: 'dossier.error.text' }, text(100))),
+    REACTION,
+    SEVERITY,
+    START,
+    END,
+  ]),
+  [EPISODE_KIND]: Object.freeze([
+    PATIENT_ID,
+    Object.freeze(Object.assign({ field: 'name', required: true, error: 'dossier.error.text' }, text(200))),
+    Object.freeze({ field: 'icpc_code', max: 6, required: true, normalize: (v) => v.toUpperCase(), check: (v) => ICPC_CODE_RE.test(v), error: 'dossier.error.icpc' }),
+    Object.freeze(Object.assign({ field: 'icpc_title', required: true, error: 'dossier.error.icpc' }, text(200))),
+    Object.freeze({ field: 'icpc_version', max: 3, required: true, check: (v) => /^[1-9]\d{0,2}$/.test(v), error: 'dossier.error.icpc', number: true }),
+    START,
+    Object.freeze(Object.assign({ field: 'onset_date' }, date())),
+    END,
+  ]),
+});
+
+export const FLAGS = Object.freeze({
+  [MED_KIND]: Object.freeze(['attention']),
+  [OTHER_KIND]: Object.freeze(['attention']),
+  [EPISODE_KIND]: Object.freeze(['attention', 'icpc_addition']),
+});
+
+function fieldsOf(kind) {
+  const fields = DOSSIER_FIELDS[kind];
+  if (!fields) throw new TypeError('Onbekend dossiergegeven');
+  return fields;
+}
+
+function own(src, key) {
+  return Object.prototype.hasOwnProperty.call(src, key) ? src[key] : undefined;
+}
+
+// Eén veld: getrimd en genormaliseerd ({value}, leeg = ''), of een fout.
+function checkValue(f, raw, ctx) {
+  if (raw === undefined || raw === null) raw = '';
+  if (f.number && typeof raw === 'number') raw = Number.isSafeInteger(raw) ? String(raw) : '';
+  if (typeof raw !== 'string') return { error: f.error };
+  let v = raw.normalize('NFC').trim().replace(/ {2,}/g, ' ');
+  if (v === '') return { value: '' };
+  if (CONTROL.test(v)) return { error: f.error };
+  if (f.normalize) v = f.normalize(v);
+  if (v.length > f.max || !f.check(v, ctx)) return { error: f.error };
+  return { value: v };
+}
+
+function stored(f, v) {
+  return f.number ? Number(v) : v;
+}
+
+// Invoer van een formulier (alle velden, ook de bewaarde die niet op het
+// scherm staan). Uitkomst {data} of {errors}; `data` bevat alleen ingevulde
+// velden en vlaggen met `true`. `ctx.today` (jjjj-mm-dd) begrenst de datums.
+export function validateItem(kind, input, ctx = {}) {
+  const src = input && typeof input === 'object' ? input : {};
+  const values = {};
+  const errors = {};
+  for (const f of fieldsOf(kind)) {
+    const r = checkValue(f, own(src, f.field), ctx);
+    if (r.error) errors[f.field] = r.error;
+    else if (r.value === '' && f.required) errors[f.field] = f.field === 'patient_id' ? 'dossier.error.unknown' : 'dossier.error.required';
+    else values[f.field] = r.value;
+  }
+  if (!errors.end_date && values.end_date && values.start_date && values.end_date < values.start_date) {
+    errors.end_date = 'dossier.error.endBeforeStart';
+  }
+  if (Object.keys(errors).length) return { errors };
+  const data = {};
+  for (const f of fieldsOf(kind)) if (values[f.field] !== '') data[f.field] = stored(f, values[f.field]);
+  for (const flag of FLAGS[kind]) if (own(src, flag) === true) data[flag] = true;
+  return { data };
+}
+
+// Opgeslagen data strikt inlezen: alleen geldige velden blijven, of null
+// als het gegeven niet bij een patiënt te plaatsen is.
+export function readItem(kind, data) {
+  if (!DOSSIER_FIELDS[kind] || !data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const out = {};
+  for (const f of fieldsOf(kind)) {
+    if (!Object.prototype.hasOwnProperty.call(data, f.field)) continue;
+    const r = checkValue(f, data[f.field], {});
+    if (!r.error && r.value !== '') out[f.field] = stored(f, r.value);
+  }
+  if (!out.patient_id) return null;
+  if (out.end_date && out.start_date && out.end_date < out.start_date) delete out.end_date;
+  for (const flag of FLAGS[kind]) if (data[flag] === true) out[flag] = true;
+  return out;
+}
+
+export function isOpen(item) {
+  return !item.data.end_date;
+}
+
+// Gegevens van één patiënt per soort: actueel eerst (nieuwste begindatum
+// bovenaan), dan afgesloten (laatst afgesloten bovenaan).
+export function itemsOf(items, patientId, kinds) {
+  const list = items.filter((it) => it.data.patient_id === patientId && kinds.includes(it.kind));
+  const byStart = (a, b) => (b.data.start_date || '').localeCompare(a.data.start_date || '') || a.id.localeCompare(b.id);
+  const byEnd = (a, b) => (b.data.end_date || '').localeCompare(a.data.end_date || '') || byStart(a, b);
+  return {
+    open: list.filter(isOpen).sort(byStart),
+    closed: list.filter((it) => !isOpen(it)).sort(byEnd),
+  };
+}
+
+// Invoer van een formulier samenstellen: velden op het scherm (`inputs`)
+// gaan voor, anders de bewaarde waarde (`saved`). Zo blijven de einddatum en
+// de ICPC-gegevens staan als ze niet op het scherm staan.
+export function mergeInput(kind, { inputs = {}, saved = null } = {}) {
+  const out = {};
+  const keep = saved || {};
+  for (const f of fieldsOf(kind)) {
+    if (Object.prototype.hasOwnProperty.call(inputs, f.field)) out[f.field] = inputs[f.field];
+    else if (keep[f.field] !== undefined) out[f.field] = f.number ? keep[f.field] : String(keep[f.field]);
+    else out[f.field] = '';
+  }
+  for (const flag of FLAGS[kind]) {
+    out[flag] = Object.prototype.hasOwnProperty.call(inputs, flag) ? inputs[flag] === true : keep[flag] === true;
+  }
+  return out;
+}

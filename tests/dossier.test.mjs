@@ -1,0 +1,97 @@
+// Tests van app/js/dossier.js (E3): velden en regels per soort, strikt
+// inlezen, samenvoegen met het bewaarde gegeven en de volgorde in het dossier.
+// Alleen verzonnen gegevens; geen inhoud van NHG-Tabel 24 (CLAUDE.md §4).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MED_KIND, OTHER_KIND, EPISODE_KIND, validateItem, readItem, mergeInput, itemsOf, isOpen,
+} from '../app/js/dossier.js';
+
+const PID = '11111111-2222-4333-8444-555555555555';
+const OTHER_PID = '11111111-2222-4333-8444-666666666666';
+const CTX = { today: '2026-11-28' };
+
+const MED = Object.freeze({
+  patient_id: PID, agent: ' Testmiddel  A ', reaction: 'Proefreactie', severity: '3', source: 'Proefbron',
+  start_date: '03-02-2019', attention: true,
+});
+const EPISODE = Object.freeze({
+  patient_id: PID, name: 'Eigen proefomschrijving', icpc_code: 'r96', icpc_title: 'Proefklacht luchtweg',
+  icpc_version: 99, start_date: '2026-11-28', onset_date: '2005-01-01', attention: true,
+});
+
+test('medicatie-overgevoeligheid: genormaliseerd, alleen ingevulde velden en vlag true', () => {
+  const r = validateItem(MED_KIND, MED, CTX);
+  assert.deepEqual(r.data, {
+    patient_id: PID, agent: 'Testmiddel A', reaction: 'Proefreactie', severity: '3', source: 'Proefbron',
+    start_date: '2019-02-03', attention: true,
+  });
+  const plain = validateItem(OTHER_KIND, { patient_id: PID, agent: 'Proefallergeen', start_date: '2022-07-10', attention: 'true' }, CTX);
+  assert.deepEqual(plain.data, { patient_id: PID, agent: 'Proefallergeen', start_date: '2022-07-10' }, 'alleen true telt');
+  assert.equal(validateItem(OTHER_KIND, Object.assign({}, MED), CTX).data.source, undefined, 'geen bron bij overig');
+});
+
+test('verplichte velden, ernst, datums en einddatum na begindatum', () => {
+  assert.deepEqual(validateItem(MED_KIND, { patient_id: PID }, CTX).errors, { agent: 'dossier.error.required', start_date: 'dossier.error.required' });
+  assert.equal(validateItem(MED_KIND, Object.assign({}, MED, { severity: '4' }), CTX).errors.severity, 'dossier.error.choice');
+  assert.equal(validateItem(MED_KIND, Object.assign({}, MED, { start_date: '2026-11-29' }), CTX).errors.start_date, 'dossier.error.date', 'niet in de toekomst');
+  assert.equal(validateItem(MED_KIND, Object.assign({}, MED, { start_date: '1899-12-31' }), CTX).errors.start_date, 'dossier.error.date');
+  assert.equal(validateItem(MED_KIND, Object.assign({}, MED, { start_date: '2019-02-30' }), CTX).errors.start_date, 'dossier.error.date');
+  assert.equal(validateItem(MED_KIND, Object.assign({}, MED, { end_date: '2018-01-01' }), CTX).errors.end_date, 'dossier.error.endBeforeStart');
+  assert.equal(validateItem(MED_KIND, Object.assign({}, MED, { patient_id: 'geen-uuid' }), CTX).errors.patient_id, 'dossier.error.unknown');
+  assert.equal(validateItem(MED_KIND, Object.assign({}, MED, { agent: 'x'.repeat(101) }), CTX).errors.agent, 'dossier.error.text');
+  assert.equal(validateItem(MED_KIND, Object.assign({}, MED, { reaction: 'regel einde' }), CTX).errors.reaction, 'dossier.error.text');
+});
+
+test('episode: ICPC-code verplicht (besluit 10), titel en tabelversie mee (besluit 9)', () => {
+  const r = validateItem(EPISODE_KIND, EPISODE, CTX);
+  assert.deepEqual(r.data, {
+    patient_id: PID, name: 'Eigen proefomschrijving', icpc_code: 'R96', icpc_title: 'Proefklacht luchtweg',
+    icpc_version: 99, start_date: '2026-11-28', onset_date: '2005-01-01', attention: true,
+  });
+  const without = Object.assign({}, EPISODE);
+  delete without.icpc_code;
+  assert.equal(validateItem(EPISODE_KIND, without, CTX).errors.icpc_code, 'dossier.error.required');
+  assert.equal(validateItem(EPISODE_KIND, Object.assign({}, EPISODE, { icpc_code: 'C01' }), CTX).errors.icpc_code, 'dossier.error.icpc');
+  assert.equal(validateItem(EPISODE_KIND, Object.assign({}, EPISODE, { icpc_version: 0 }), CTX).errors.icpc_version, 'dossier.error.icpc');
+  assert.equal(validateItem(EPISODE_KIND, Object.assign({}, EPISODE, { name: '' }), CTX).errors.name, 'dossier.error.required');
+  assert.equal(validateItem(EPISODE_KIND, Object.assign({}, EPISODE, { icpc_addition: true }), CTX).data.icpc_addition, true);
+});
+
+test('strikt inlezen: ongeldige velden vallen weg; zonder patient_id geen gegeven', () => {
+  const stored = validateItem(EPISODE_KIND, EPISODE, CTX).data;
+  assert.deepEqual(readItem(EPISODE_KIND, stored), stored);
+  const expected = Object.assign({}, stored);
+  delete expected.attention;
+  assert.deepEqual(readItem(EPISODE_KIND, Object.assign({}, stored, { onbekend: 'x', severity: '3', attention: 'ja' })), expected);
+  assert.equal(readItem(EPISODE_KIND, Object.assign({}, stored, { patient_id: 1 })), null);
+  assert.equal(readItem(EPISODE_KIND, null), null);
+  assert.equal(readItem('onbekend', stored), null);
+  const badEnd = readItem(MED_KIND, Object.assign({}, validateItem(MED_KIND, MED, CTX).data, { end_date: '2000-01-01' }));
+  assert.equal(badEnd.end_date, undefined, 'einddatum vóór begindatum telt niet');
+});
+
+test('samenvoegen: velden op het scherm gaan voor, bewaarde blijven staan', () => {
+  const saved = validateItem(EPISODE_KIND, Object.assign({}, EPISODE, { end_date: '2026-11-28' }), CTX).data;
+  const merged = mergeInput(EPISODE_KIND, { inputs: { name: 'Nieuwe proefomschrijving', attention: false }, saved });
+  assert.equal(merged.name, 'Nieuwe proefomschrijving');
+  assert.equal(merged.end_date, '2026-11-28');
+  assert.equal(merged.icpc_version, 99);
+  assert.equal(merged.attention, false);
+  assert.equal(merged.icpc_addition, false);
+  assert.deepEqual(validateItem(EPISODE_KIND, merged, CTX).data.end_date, '2026-11-28');
+});
+
+test('volgorde: actueel op nieuwste begindatum, afgesloten op laatste einddatum; alleen deze patiënt', () => {
+  const mk = (id, start, end, pid = PID, kind = MED_KIND) => ({ id, version: 1, kind, data: { patient_id: pid, agent: id, start_date: start, end_date: end } });
+  const items = [
+    mk('a', '2019-01-01'), mk('b', '2022-01-01'), mk('c', '2015-01-01', '2018-01-01'), mk('d', '2010-01-01', '2020-01-01'),
+    mk('e', '2023-01-01', undefined, OTHER_PID), mk('f', '2024-01-01', undefined, PID, EPISODE_KIND),
+  ];
+  items.forEach((it) => { if (!it.data.end_date) delete it.data.end_date; });
+  const { open, closed } = itemsOf(items, PID, [MED_KIND, OTHER_KIND]);
+  assert.deepEqual(open.map((x) => x.id), ['b', 'a']);
+  assert.deepEqual(closed.map((x) => x.id), ['d', 'c']);
+  assert.equal(isOpen(items[0]), true);
+  assert.equal(isOpen(items[2]), false);
+});

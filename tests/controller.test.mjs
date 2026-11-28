@@ -15,7 +15,10 @@ import { measureChecks } from '../app/js/benchmark.js';
 import { SETTINGS_KIND } from '../app/js/settings.js';
 import {
   TEST_ITERATIONS, REAL_ITERATIONS, TEST_PRESCRIBER, TEST_SIGNATURE, makeTestSignature, TEST_PATIENT, TEST_BSN_FAILING,
+  testNaslagText, MemoryStorage,
 } from './helpers/kluis.mjs';
+import { NaslagStore } from '../app/js/naslag.js';
+import { MED_KIND, OTHER_KIND, EPISODE_KIND } from '../app/js/dossier.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, MAX_PATIENT_NUMBER } from '../app/js/patient.js';
 
 const PASSWORD = 'correct paard batterij nietje';
@@ -2087,3 +2090,241 @@ test('herreview PR #59, R2: een oude bevestiging na het wissen van de waarschuwi
   assert.equal(await app.createPatient(none), true);
   assert.equal(app.state.patients.find((p) => p.data.birth_date === '1990-01-01').data.multiple_birth, undefined);
 });
+
+// --- Dossier (fase 2, E3) ----------------------------------------------------------------------
+
+// Een toestel met naslag in het geheugen; de controller krijgt die als naslagStore.
+async function dossierApp({ naslag = true } = {}) {
+  const dev = device();
+  await onboard(dev);
+  dev.storage = new MemoryStorage();
+  const store = new NaslagStore(dev.storage);
+  if (naslag) store.save(testNaslagText(), T0.getTime());
+  const app = dev.controller({ naslagStore: store });
+  await app.start();
+  await app.unlock({ password: PASSWORD });
+  assert.equal(await app.createPatient(TEST_PATIENT), true);
+  assert.equal(await app.openPatient(app.state.patients[0].id), true);
+  return { dev, app, patientId: app.state.patients[0].id };
+}
+
+const HYP_INPUT = Object.freeze({ agent: 'Testmiddel A', reaction: 'Proefreactie', severity: '3', source: 'Proefbron', start_date: '2019-02-03', attention: true });
+
+test('E3: overgevoeligheid toevoegen, wijzigen, corrigeren en afsluiten; logboek zonder inhoud', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  const before = (await auditContents(dev.backend.disk)).length;
+  app.showItemForm(MED_KIND, 'new');
+  assert.equal(app.state.work.sub, 'item-form');
+  assert.equal(await app.saveItem(HYP_INPUT), true);
+  const id = app.state.openItemId;
+  assert.equal(app.state.work.sub, 'item');
+  assert.equal(app.openItem().data.patient_id, patientId);
+  app.showItemForm(MED_KIND, 'edit');
+  assert.equal(await app.saveItem({ reaction: 'Andere proefreactie' }), true);
+  assert.equal(app.openItem().data.agent, 'Testmiddel A', 'velden die niet op het scherm stonden blijven');
+  app.showItemForm(MED_KIND, 'correct');
+  assert.equal(await app.saveItem({ start_date: '2019-03-03' }), true);
+  assert.equal(app.state.message.key, 'dossier.corrected');
+  assert.equal(await app.closeItem('2026-11-25'), true);
+  assert.equal(app.openItem().data.end_date, '2026-11-25');
+  assert.equal(app.openItem().data.attention, true, 'attentievlag blijft (besluit 13)');
+  assert.equal(await app.closeItem('2026-11-25'), false, 'al afgesloten');
+  assert.equal(await app.reopenItem(), true, 'heropenen kan ook bij een overgevoeligheid (B1, review PR #65 R3)');
+  assert.equal(app.openItem().data.end_date, undefined);
+  assert.equal(app.state.message.key, 'dossier.reopened');
+  const audit = (await auditContents(dev.backend.disk)).slice(before);
+  assert.deepEqual(audit.map((a) => [a.action, a.kind, a.version, a.detail]), [
+    ['create', MED_KIND, 1, null], ['update', MED_KIND, 2, null], ['update', MED_KIND, 3, 'correction'], ['update', MED_KIND, 4, null],
+    ['update', MED_KIND, 5, null],
+  ]);
+  const text = JSON.stringify(audit);
+  for (const secret of ['Testmiddel', 'Proefreactie', 'Proefbron', '2019-0']) assert.ok(!text.includes(secret), secret);
+  assert.ok(audit.every((a) => a.record_id === id));
+});
+
+test('E3: soort wisselen bij een nieuwe overgevoeligheid; fouten schrijven niets', async () => {
+  const { dev, app } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  app.setItemKind(OTHER_KIND);
+  assert.equal(app.state.itemForm.kind, OTHER_KIND);
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.saveItem({ agent: '', start_date: '2030-01-01' }), false);
+  assert.deepEqual(app.state.itemErrors, { agent: 'dossier.error.required', start_date: 'dossier.error.date' });
+  assert.equal(canon(dev.backend.disk), before);
+  assert.equal(await app.saveItem({ agent: 'Proefallergeen', start_date: '2022-07-10', source: 'genegeerd' }), true);
+  assert.equal(app.openItem().kind, OTHER_KIND);
+  assert.equal(app.openItem().data.source, undefined);
+});
+
+test('E3: episode met ICPC uit de naslag; titel en tabelversie bewaard; afsluiten en heropenen', async () => {
+  const { app } = await dossierApp();
+  app.showItemForm(EPISODE_KIND, 'new');
+  assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'Z01', start_date: '2026-11-25' }), false);
+  assert.equal(app.state.itemErrors.icpc_code, 'dossier.error.icpcUnknown');
+  assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: '', start_date: '2026-11-25' }), false);
+  assert.equal(app.state.itemErrors.icpc_code, 'dossier.error.required', 'ICPC verplicht (besluit 10)');
+  assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'r96', start_date: '2026-11-25', onset_date: '2005-01-01' }), true);
+  const ep = app.openItem();
+  assert.deepEqual([ep.data.icpc_code, ep.data.icpc_title, ep.data.icpc_version, ep.data.icpc_addition], ['R96', 'Proefklacht luchtweg', 99, undefined]);
+  assert.equal(await app.closeItem('2026-11-24'), false, 'einddatum vóór startdatum');
+  assert.equal(app.state.itemErrors.end_date, 'dossier.error.endBeforeStart');
+  assert.equal(await app.closeItem('2026-11-25'), true);
+  assert.equal(await app.reopenItem(), true);
+  assert.equal(app.openItem().data.end_date, undefined);
+  // Eigen toevoeging: vlag icpc_addition.
+  app.showDossier();
+  app.showItemForm(EPISODE_KIND, 'new');
+  assert.equal(await app.saveItem({ name: 'Proefadvies', icpc_code: 'A45', start_date: '2026-11-25' }), true);
+  assert.equal(app.openItem().data.icpc_addition, true);
+  // Wijzigen zonder nieuwe code houdt titel en versie.
+  app.showItemForm(EPISODE_KIND, 'edit');
+  assert.equal(await app.saveItem({ name: 'Ander proefadvies', icpc_code: 'A45' }), true);
+  assert.equal(app.openItem().data.icpc_title, 'Proefverrichting advies');
+  assert.equal(app.searchIcpc('proefklacht luchtweg')[0].code, 'R96');
+});
+
+test('E3: zonder ingeladen ICPC-tabel geen nieuwe episode (besluit 11); inladen via de naslag', async () => {
+  const { dev, app } = await dossierApp({ naslag: false });
+  assert.equal(app.state.naslag, null);
+  app.showItemForm(EPISODE_KIND, 'new');
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.saveItem({ name: 'Proef', icpc_code: 'R96', start_date: '2026-11-25' }), false);
+  assert.equal(app.state.message.key, 'dossier.noIcpc');
+  assert.equal(canon(dev.backend.disk), before);
+  assert.equal(app.importNaslag('{"kapot": true}'), false);
+  assert.equal(app.state.message.key, 'naslag.invalid');
+  assert.equal(app.importNaslag(testNaslagText()), true);
+  assert.equal(app.state.naslag.version, 99);
+  assert.equal(app.state.naslag.count, 5);
+  assert.equal(app.state.naslag.additions, 1);
+  assert.equal(await app.saveItem({ name: 'Proef', icpc_code: 'R96', start_date: '2026-11-25' }), true);
+  assert.equal(canon(dev.backend.disk) === before, false);
+  assert.ok(!JSON.stringify(dev.backend.disk).includes('Proefklacht'), 'de naslag staat niet in de kluis');
+});
+
+test('E3: dossier blijft na vergrendelen bewaard en is na ontgrendelen weer in het geheugen', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  await app.saveItem(HYP_INPUT);
+  await app.lock();
+  assert.deepEqual(app.state.dossier, []);
+  assert.equal(app.state.openItemId, null);
+  dev.open = false;
+  const again = dev.controller({ naslagStore: new NaslagStore(dev.storage) });
+  await again.start();
+  assert.equal(again.state.naslag.version, 99, 'de naslag overleeft vergrendelen');
+  await again.unlock({ password: PASSWORD });
+  assert.equal(again.state.dossier.length, 1);
+  assert.equal(again.state.dossier[0].data.patient_id, patientId);
+});
+
+test('E3: dossier vernietigen: alle records weg, teller blijft, nummer niet opnieuw', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  await app.saveItem(HYP_INPUT);
+  app.showDossier();
+  app.showItemForm(EPISODE_KIND, 'new');
+  await app.saveItem({ name: 'Proef', icpc_code: 'R96', start_date: '2026-11-25' });
+  const ids = [patientId].concat(app.state.dossier.map((it) => it.id));
+  assert.equal(ids.length, 3);
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.destroyDossier('DH000002'), false);
+  assert.equal(app.state.message.key, 'destroy.confirmWrong');
+  assert.equal(canon(dev.backend.disk), before);
+  const auditBefore = (await auditContents(dev.backend.disk)).length;
+  assert.equal(await app.destroyDossier(' dh000001 '), true);
+  assert.equal(app.state.work.sub, 'destroyed');
+  assert.equal(app.state.destroyedNumber, 'DH000001');
+  assert.deepEqual(app.state.patients, []);
+  assert.deepEqual(app.state.dossier, []);
+  assert.ok(dev.backend.disk.records.every((r) => !ids.includes(r.id)), 'alle versies weg');
+  assert.equal(dev.backend.disk.records.filter((r) => r.kind === PATIENT_COUNTER_KIND).length > 0, true, 'teller blijft');
+  const audit = (await auditContents(dev.backend.disk)).slice(auditBefore);
+  assert.deepEqual(audit.map((a) => a.action), ['destroy', 'destroy', 'destroy']);
+  assert.deepEqual(audit.map((a) => a.record_id).sort(), ids.slice().sort());
+  assert.ok(audit.every((a) => a.vh === null && a.version === null));
+  assert.equal(await app.createPatient(TEST_PATIENT), true);
+  assert.equal(app.state.patients[0].data.number, 'DH000002', 'het nummer komt niet terug');
+});
+
+test('E3: alles wissen wist ook de naslag op het toestel', async () => {
+  const { dev, app } = await dossierApp();
+  assert.ok(dev.storage.map.size > 0);
+  assert.equal(await app.eraseAll(ERASE_WORD), true);
+  assert.equal(dev.storage.map.size, 0);
+  assert.deepEqual(app.state.dossier, []);
+});
+
+test('E3: een gegeven van een andere patiënt is niet te openen of te wijzigen', async () => {
+  const { app } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  await app.saveItem(HYP_INPUT);
+  const itemId = app.state.openItemId;
+  app.closePatient();
+  assert.equal(await app.createPatient(SECOND_PATIENT), true);
+  const other = app.state.patients.find((p) => p.data.number === 'DH000002');
+  await app.openPatient(other.id);
+  app.showItem(itemId);
+  assert.notEqual(app.state.work.sub, 'item');
+  assert.equal(app.state.openItemId, null);
+});
+
+// --- Review PR #65 -------------------------------------------------------------------------------
+
+test('review PR #65, R1: afsluiten zonder einddatum schrijft niets', async () => {
+  const { dev, app } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  await app.saveItem(HYP_INPUT);
+  const before = canon(dev.backend.disk);
+  for (const empty of ['', '   ', undefined]) {
+    assert.equal(await app.closeItem(empty), false);
+    assert.deepEqual(app.state.itemErrors, { end_date: 'dossier.error.required' });
+    assert.equal(app.state.message.key, 'dossier.invalid');
+  }
+  assert.equal(canon(dev.backend.disk), before, 'geen nieuwe versie en geen logregel');
+  assert.equal(app.openItem().data.end_date, undefined);
+});
+
+test('review PR #65, R2: bewaarde ICPC-titel en versie blijven; opnieuw kiezen neemt de ingeladen tabel over', async () => {
+  const { app } = await dossierApp();
+  app.showItemForm(EPISODE_KIND, 'new');
+  assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'R96', start_date: '2026-11-25' }), true);
+  // Een nieuwere tabel met een andere titel voor dezelfde code.
+  const newer = JSON.parse(testNaslagText());
+  newer.version = 100;
+  newer.entries = newer.entries.map(([c, tl]) => (c === 'R96' ? [c, 'Hernoemde proefklacht'] : [c, tl]));
+  newer.additions = [];
+  assert.equal(app.importNaslag(JSON.stringify(newer)), true);
+  // Alleen de tekst corrigeren: het bewaarde paar blijft.
+  app.showItemForm(EPISODE_KIND, 'correct');
+  assert.equal(await app.saveItem({ name: 'Verbeterde proefomschrijving', icpc_code: 'R96', icpc_reselect: false }), true);
+  let d = app.openItem().data;
+  assert.deepEqual([d.icpc_title, d.icpc_version], ['Proefklacht luchtweg', 99]);
+  // Dezelfde code bewust opnieuw gekozen: titel en versie samen uit de nieuwe tabel.
+  app.showItemForm(EPISODE_KIND, 'edit');
+  assert.equal(await app.saveItem({ icpc_code: 'R96', icpc_reselect: true }), true);
+  d = app.openItem().data;
+  assert.deepEqual([d.icpc_title, d.icpc_version, d.icpc_addition], ['Hernoemde proefklacht', 100, undefined]);
+  assert.equal(d.name, 'Verbeterde proefomschrijving', 'de eigen tekst blijft');
+});
+
+test('review PR #65, R3: einddatum van een afgesloten gegeven is aan te passen, niet leeg te maken', async () => {
+  const { dev, app } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  await app.saveItem(HYP_INPUT);
+  assert.equal(await app.closeItem('2026-11-20'), true);
+  for (const mode of ['edit', 'correct']) {
+    app.showItemForm(MED_KIND, mode);
+    const before = canon(dev.backend.disk);
+    assert.equal(await app.saveItem({ end_date: '' }), false, mode);
+    assert.deepEqual(app.state.itemErrors, { end_date: 'dossier.error.required' });
+    assert.equal(canon(dev.backend.disk), before);
+  }
+  app.showItemForm(MED_KIND, 'correct');
+  assert.equal(await app.saveItem({ end_date: '2026-11-21' }), true);
+  assert.equal(app.openItem().data.end_date, '2026-11-21');
+  // Heropenen alleen met de eigen knop.
+  assert.equal(await app.reopenItem(), true);
+  assert.equal(app.openItem().data.end_date, undefined);
+});
+

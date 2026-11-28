@@ -430,6 +430,16 @@ vh  = SHA-256(aad ‖ iv ‖ ct)                   (versiehash)
 | `signature` | 1 | app 0.5.2 | Handtekening van de voorschrijver: `data` = `{type: "image/png", width, height, png}` met `png` in base64, een PNG zwart op transparant van hooguit 600 × 240 pixels en 200 KiB, waarvan breedte en hoogte in de IHDR gelijk zijn aan `width` en `height` (`app/js/signature.js`). Een ongeldige inhoud geldt als ontbrekend. Wordt samen met `prescriber` in één transactie geschreven. Eén record per installatie |
 | `patient` | 1 | app 0.6.0 (fase 2, E1) | Persoonsgegevens van één patiënt (dossierdeel Persoonsgegevens van het NHG HIS-Referentiemodel): `data` is een object met tekstvelden uit `app/js/patient.js` (onder meer `family_name`, `family_prefix`, `partner_name`, `name_usage` volgens NHG-Tabel 42, `sex` volgens NHG-Tabel 4, `birth_date` als `jjjj-mm-dd`, `relation`, optioneel `bsn`) plus `number` (`DH` + 6 cijfers) en, vanaf app 0.6.1, optioneel `multiple_birth: true` (meerling, NHG: aangemerkt als meerling; alleen `true` wordt bewaard). Alleen ingevulde velden; onbekende velden vallen weg, een ongeldig veld geldt als ontbrekend. Eén record per patiënt; andere dossiergegevens worden eigen records met `patient_id` in de inhoud (raakpunt R1) |
 | `patient_counter` | 1 | app 0.6.0 (fase 2, E1) | Hoogste uitgegeven patiëntnummer: `data` = `{last: n}`, 0 ≤ n ≤ 999.999. Wordt in dezelfde transactie bijgewerkt als de nieuwe `patient`; een nummer wordt nooit hergebruikt. Eén record per installatie; gaat mee in de back-up |
+| `med_hypersensitivity` | 1 | app 0.7.0 (fase 2, E3) | Medicatie-overgevoeligheid van één patiënt (NHG: Contra-indicaties en overgevoeligheden), velden uit `app/js/dossier.js`: `patient_id` (id van het `patient`-record), `agent` (middel, groep of stof als tekst, verplicht), `reaction`, `severity` (NHG-Tabel 55: `1`, `2`, `3`), `source`, `start_date` (verplicht), `end_date` (ingevuld = afgesloten), en `attention: true` (attentievlag). Alleen bewaren en tonen: geen medicatiebewaking (MDR) |
+| `other_hypersensitivity` | 1 | app 0.7.0 (fase 2, E3) | Overige overgevoeligheid; als `med_hypersensitivity`, zonder `source` |
+| `episode` | 1 | app 0.7.0 (fase 2, E3) | Episode van één patiënt: `patient_id`, `name` (eigen omschrijving, verplicht), `icpc_code` (verplicht; bewuste afwijking van het referentiemodel, dat een naam óf een ICPC vraagt), `icpc_title` en `icpc_version` (de ICPC-titel en de tabelversie van NHG-Tabel 24 op het moment van kiezen, verplicht), `icpc_addition: true` (eigen toevoeging A30–A68, buiten het referentiemodel), `start_date` (verplicht), `onset_date` (begindatum aandoening), `end_date` (ingevuld = afgesloten; heropenen = een nieuwe versie zonder) en `attention: true` |
+
+Dossiergegevens (de laatste drie) zijn records met `patient_id` in de
+versleutelde inhoud (raakpunt R1). Datums zijn `jjjj-mm-dd`, niet in de
+toekomst en niet vóór 1900. Vernietigen van een dossier (§13) wist in één
+transactie het `patient`-record en alle records met die `patient_id`; de
+`patient_counter` blijft. De ICPC-tabel zelf staat niet in de kluis of de
+back-up: dat is naslag op het toestel (plan E3, `CLAUDE.md` §4).
 
 Tests gebruiken `test_*`.
 
@@ -471,9 +481,9 @@ h_seq = SHA-256(h_vorige ‖ be64(seq) ‖ be32(kid) ‖ iv ‖ ct)
 |---|---|---|
 | `create` | record of installatie aangemaakt | `install` bij onboarding |
 | `view` | record geopend | |
-| `update` | nieuwe versie | |
+| `update` | nieuwe versie | `correction` bij *Corrigeren* van een dossiergegeven (een fout herstellen, app 0.7.0); anders leeg |
 | `delete` | versie met `deleted: true` | |
-| `destroy` | alle versies gewist | |
+| `destroy` | alle versies gewist (bij een dossier: één regel per record, in één transactie) | |
 | `unlock` | ontgrendeld | `password` of `recovery` |
 | `unlock_failed` | mislukte pogingen sinds de vorige ontgrendeling | aantal |
 | `lock` | vergrendeld | `timeout`, `hidden` of `manual` |

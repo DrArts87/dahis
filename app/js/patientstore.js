@@ -4,6 +4,7 @@
 
 import * as V from './vault.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, readPatient, readCounter } from './patient.js';
+import { DOSSIER_KINDS, readItem } from './dossier.js';
 
 function idsOf(store, kind) {
   return Array.from(new Set(store.records.filter((r) => r.kind === kind).map((r) => r.id))).sort();
@@ -26,6 +27,22 @@ export async function readAllPatients(store, session) {
     patients.push({ id, version: rec.row.version, data });
   }
   return { patients, highest };
+}
+
+// Alle dossiergegevens van alle patiënten (E3): nieuwste versie, verwijderde
+// niet, en alleen als ze bij een patiënt te plaatsen zijn. Eén doorgang na
+// ontgrendelen; de patient_id staat in de versleutelde inhoud.
+export async function readAllDossier(store, session) {
+  const items = [];
+  for (const kind of DOSSIER_KINDS) {
+    for (const id of idsOf(store, kind)) {
+      const rec = await V.readRecord(store, session, id);
+      if (!rec || rec.content.deleted) continue;
+      const data = readItem(kind, rec.content.data);
+      if (data) items.push({ id, version: rec.row.version, kind, data });
+    }
+  }
+  return items;
 }
 
 // Toont het logboek ooit een patiënt of een teller? Alleen nodig als de teller

@@ -16,6 +16,9 @@ import {
   PATIENT_FIELDS, NAME_USAGES, SEXES, RELATIONS, MULTIPLE_BIRTH, formValues as patientStart,
   displayName, formatDate, matchesQuery, readPatientForm,
 } from './patient.js';
+import {
+  MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen,
+} from './dossier.js';
 
 // Nooit in een frame draaien (de header frame-ancestors werkt pas zodra de
 // service worker de pagina serveert).
@@ -37,6 +40,11 @@ const ui = {
   clearInputs: false,
   other: {},                // instellingen waarbij "Anders" open staat (#29); per tabblad
   patientQuery: '',         // zoektekst patiënten: alleen in het geheugen, nooit in de werkstand (E2)
+  closedOpen: {},           // afgesloten gegevens uitgeklapt: {hyp, ep} (E3)
+  closing: false,           // paneel "afsluiten" open bij het geopende gegeven
+  icpcQuery: '',            // zoektekst ICPC in het formulier van een episode
+  icpcChoice: null,         // gekozen ICPC-code in het formulier
+  icpcPicked: false,        // code in dit formulier opnieuw gekozen in de lijst (review PR #65, R2)
 };
 
 const sw = {
@@ -468,7 +476,7 @@ function backLink(label, onclick) {
   return el('button', { type: 'button', class: 'back', onclick }, symbol('i-back'), label);
 }
 
-function header({ title, sub, back, chip, lock }) {
+function header({ title, sub, subClass, back, chip, lock }) {
   return el('header', { class: 'top' },
     el('img', { class: 'fern', src: 'img/varen-mos.png', alt: '' }),
     el('div', { class: 'row' },
@@ -477,7 +485,7 @@ function header({ title, sub, back, chip, lock }) {
       el('span', { class: 'spacer' }),
       lock ? lockButton() : null),
     el('h1', {}, title),
-    sub ? el('p', { class: 'sub' }, sub) : null);
+    sub ? el('p', { class: subClass ? 'sub ' + subClass : 'sub' }, sub) : null);
 }
 
 function updateBanner() {
@@ -1204,7 +1212,7 @@ function patientForm(mode) {
       else if (bad) bad.focus();
       return;
     }
-    if (mode === 'edit') app.showScreen('patients', 'patient');
+    if (mode === 'edit') app.showScreen('patients', 'patient-data');
     else { ui.patientQuery = ''; app.showScreen('patients', null); }
   };
   const groups = PATIENT_GROUPS.map(([title, names]) => el('section', { class: 'card form-group' },
@@ -1228,7 +1236,7 @@ function patientForm(mode) {
     el('button', { type: 'submit', class: 'btn primary', disabled: app.state.busy }, app.state.busy ? t('common.busy') : t('common.save')),
     button(t('common.cancel'), () => {
       app.clearPatientMessages(); app.say(null);
-      if (mode === 'edit') app.showScreen('patients', 'patient'); else app.showScreen('patients', null);
+      if (mode === 'edit') app.showScreen('patients', 'patient-data'); else app.showScreen('patients', null);
     }, 'secondary')),
     el('p', { class: 'muted' }, t('patient.encrypted')),
   ];
@@ -1236,17 +1244,154 @@ function patientForm(mode) {
 
 function patientFormScreen(mode) {
   const back = mode === 'edit'
-    ? backLink(t('patient.backToPatient'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('patients', 'patient'); })
+    ? backLink(t('patient.personal'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('patients', 'patient-data'); })
     : backLink(t('nav.patients'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('patients', null); });
+  const p = mode === 'edit' ? openPatient() : null;
   return page({
-    head: header({ title: mode === 'edit' ? t('patient.editTitle') : t('patients.new'), back, lock: true }),
+    head: header({
+      title: mode === 'edit' ? t('patient.editTitle') : t('patients.new'), back, lock: true,
+      sub: p ? patientLine(p.data) : null, subClass: 'patient-line',
+    }),
     body: patientForm(mode),
     navbar: true,
   });
 }
 
-// Persoonsgegevens van de geopende patiënt (alleen na een regel `view`).
-function patientScreen() {
+// --- Dossier van de geopende patiënt (E3) ------------------------------------------------
+//
+// Alle patiëntschermen tonen in de kop de schermtitel en daaronder één regel:
+// geslachtssymbool, naam, geboortedatum en patiëntnummer (canvas E3).
+
+const SEX_SYMBOL = { M: '\u2642\uFE0E', V: '\u2640\uFE0E', N: '\u26A7\uFE0E' };   // N: transgendersymbool (besluit 2026-11-28)
+const KIND_LABEL = { [MED_KIND]: k('dossier.kind.med'), [OTHER_KIND]: k('dossier.kind.other') };
+const SEVERITY_LABEL = { '': k('dossier.severity.none'), 1: k('dossier.severity.1'), 2: k('dossier.severity.2'), 3: k('dossier.severity.3') };
+const DOSSIER_ERRORS = [
+  k('dossier.error.required'), k('dossier.error.text'), k('dossier.error.choice'), k('dossier.error.date'),
+  k('dossier.error.icpc'), k('dossier.error.icpcUnknown'), k('dossier.error.endBeforeStart'), k('dossier.error.unknown'),
+];
+
+function patientLine(d) {
+  const sex = d.sex && SEX_SYMBOL[d.sex] ? d.sex : null;
+  return [
+    el('span', { class: 'sex', 'aria-hidden': 'true' }, sex ? SEX_SYMBOL[sex] : '?'),
+    el('span', { class: 'sr-only' }, t('patient.field.sex') + ' ' + t(d.sex ? SEX_LABEL[d.sex] : k('patient.sex.none')).toLowerCase() + ', '),
+    el('strong', {}, displayName(d)),
+    ' · ' + [formatDate(d.birth_date), d.number].filter(Boolean).join(' · '),
+  ];
+}
+
+function patientHeader(title, back) {
+  const p = openPatient();
+  return header({ title, back, lock: true, sub: patientLine(p.data), subClass: 'patient-line' });
+}
+
+function toDossier() {
+  ui.closing = false;
+  app.clearItemErrors();
+  app.say(null);
+  app.showDossier();
+}
+
+function dossierError(key) {
+  return DOSSIER_ERRORS.includes(key) ? t(key) : t('dossier.error.text');
+}
+
+function flagIcon(on, label = true) {
+  if (!on) return el('span', { class: 'noflag' });
+  return el('span', { class: 'flag' }, symbol('i-flag', 'flag'), label ? el('span', { class: 'sr-only' }, t('dossier.attention')) : null);
+}
+
+function sinceText(d) {
+  return d.end_date
+    ? formatDate(d.start_date) + ' – ' + formatDate(d.end_date)
+    : t('dossier.since', { date: formatDate(d.start_date) });
+}
+
+function hypDetail(it) {
+  const d = it.data;
+  return [t(KIND_LABEL[it.kind]), d.reaction, d.severity ? t(SEVERITY_LABEL[d.severity]).toLowerCase() : null, sinceText(d)]
+    .filter(Boolean).join(' · ');
+}
+
+function itemRow(it) {
+  const d = it.data;
+  const isEpisode = it.kind === EPISODE_KIND;
+  const content = [
+    flagIcon(d.attention),
+    isEpisode ? el('span', { class: 'code' }, d.icpc_code) : null,
+    el('span', { class: 'stack' },
+      el('span', { class: isEpisode ? '' : 'title' }, isEpisode ? d.name : d.agent),
+      el('span', { class: 'detail' }, isEpisode ? sinceText(d) : hypDetail(it))),
+  ];
+  return el('li', {}, el('button', {
+    type: 'button', class: 'row-btn', disabled: app.state.busy,
+    onclick: () => { ui.closing = false; app.say(null); app.showItem(it.id); },
+  }, content, symbol('i-chev', 'chev')));
+}
+
+function closedGroup(key, list) {
+  if (!list.length) return null;
+  const open = ui.closedOpen[key] === true;
+  return [
+    el('li', {}, el('button', {
+      type: 'button', class: 'row-btn', 'aria-expanded': open ? 'true' : 'false',
+      onclick: () => { ui.closedOpen = Object.assign({}, ui.closedOpen, { [key]: !open }); render(); },
+    }, symbol('i-down', 'lead'), el('span', { class: 'label muted' }, t('dossier.closedCount', { n: list.length })))),
+    open ? list.map(itemRow) : null,
+  ];
+}
+
+function addButton(label, onclick) {
+  return el('button', { type: 'button', class: 'add-btn', disabled: app.state.busy, onclick }, symbol('i-plus'), label);
+}
+
+function kvStack(rows) {
+  return el('dl', { class: 'kv-list kv-stack' }, rows.filter(([, v]) => v).map(([key, v]) => el('div', { class: 'kv' }, el('dt', {}, t(key)), el('dd', {}, v))));
+}
+
+function addressLines(d) {
+  const lines = [d.address, [d.postcode, d.city].filter(Boolean).join(' ')].filter(Boolean);
+  return lines.length ? lines.flatMap((line, i) => (i ? [el('br'), line] : [line])) : null;
+}
+
+function dossierScreen() {
+  const p = openPatient();
+  const d = p.data;
+  const hyp = itemsOf(app.state.dossier, p.id, HYPERSENSITIVITY_KINDS);
+  const eps = itemsOf(app.state.dossier, p.id, [EPISODE_KIND]);
+  return page({
+    head: patientHeader(t('dossier.title'), backLink(t('nav.patients'), () => { ui.closedOpen = {}; app.say(null); app.closePatient(); })),
+    body: [
+      el('h3', {}, t('patient.personal')),
+      el('section', { class: 'card' },
+        kvStack([
+          ['patient.field.relation', d.relation ? t(RELATION_LABEL[d.relation]) : ''],
+          ['patient.field.address', addressLines(d)],
+          ['patient.field.phone', d.phone],
+          ['patient.field.email', d.email],
+        ]),
+        el('ul', { class: 'list' }, listItem(null, t('dossier.allPersonal'), { onclick: () => { app.say(null); app.showPatientData(); } }))),
+      el('h3', {}, t('dossier.hypersensitivities')),
+      el('section', { class: 'card' },
+        el('ul', { class: 'list dossier' }, hyp.open.map(itemRow), closedGroup('hyp', hyp.closed)),
+        addButton(t('dossier.addHypersensitivity'), () => { app.say(null); app.showItemForm(MED_KIND, 'new'); })),
+      el('h3', {}, t('dossier.episodes')),
+      el('section', { class: 'card' },
+        el('ul', { class: 'list dossier' }, eps.open.map(itemRow), closedGroup('ep', eps.closed)),
+        addButton(t('dossier.addEpisode'), () => {
+          ui.icpcQuery = ''; ui.icpcChoice = null; ui.icpcPicked = false; app.say(null); app.showItemForm(EPISODE_KIND, 'new');
+        })),
+      el('h3', {}, t('dossier.actions')),
+      el('section', { class: 'card' },
+        el('p', { class: 'muted' }, t('dossier.destroyText', { number: d.number })),
+        button(t('dossier.destroy'), () => { app.say(null); app.showDestroy(); }, 'warn-outline')),
+    ],
+    navbar: true,
+  });
+}
+
+// Alle persoonsgegevens (het scherm van vóór E3), met Wijzigen.
+function patientDataScreen() {
   const p = openPatient();
   const d = p.data;
   const rows = [];
@@ -1264,25 +1409,372 @@ function patientScreen() {
   add('patient.multipleBirth', d[MULTIPLE_BIRTH] ? t('common.yes') : '');
   add('patient.field.relation', d.relation ? t(RELATION_LABEL[d.relation]) : '');
   add('patient.field.bsn', d.bsn);
-  add('patient.field.address', [d.address, [d.postcode, d.city].filter(Boolean).join(' ')].filter(Boolean).join(', '));
+  add('patient.field.address', addressLines(d));
   add('patient.field.phone', d.phone);
   add('patient.field.email', d.email);
   add('patient.field.gp', d.gp);
   add('patient.field.pharmacy', d.pharmacy);
   add('patient.field.insurer', [d.insurer, d.policy_number].filter(Boolean).join(' · '));
   return page({
-    head: header({
-      title: displayName(d), sub: d.number, lock: true,
-      back: backLink(t('nav.patients'), () => { app.say(null); app.closePatient(); }),
-    }),
+    head: patientHeader(t('patient.personal'), backLink(t('dossier.title'), toDossier)),
     body: [
-      el('h3', {}, t('patient.personal')),
       el('section', { class: 'card' }, el('dl', { class: 'kv-list' }, rows)),
       button(t('patient.edit'), () => { app.say(null); app.showPatientForm('edit'); }, 'primary'),
-      el('p', { class: 'muted' }, t('patient.moreLater')),
     ],
     navbar: true,
   });
+}
+
+// --- Eén gegeven bekijken ------------------------------------------------------------------
+
+function itemScreen() {
+  const it = app.openItem();
+  const d = it.data;
+  const isEpisode = it.kind === EPISODE_KIND;
+  const open = isOpen(it);
+  const attention = d.attention
+    ? el('span', { class: 'with-icon' }, flagIcon(true, false), t('common.yes'))
+    : t('common.no');
+  const facts = isEpisode
+    ? [
+      [k('dossier.status'), open ? t('dossier.open') : t('dossier.closed')],
+      [k('dossier.field.start_date'), formatDate(d.start_date)],
+      [k('dossier.field.end_date'), formatDate(d.end_date)],
+      [k('dossier.field.onset_date'), formatDate(d.onset_date)],
+      [k('dossier.attention'), attention],
+    ]
+    : [
+      [k('dossier.kind'), t(KIND_LABEL[it.kind])],
+      [it.kind === MED_KIND ? k('dossier.field.agent') : k('dossier.field.agentOther'), d.agent],
+      [k('dossier.field.reaction'), d.reaction],
+      [k('dossier.field.severity'), d.severity ? t(SEVERITY_LABEL[d.severity]) : ''],
+      [k('dossier.field.source'), d.source],
+      [k('dossier.field.start_date_hyp'), formatDate(d.start_date)],
+      [k('dossier.field.end_date'), formatDate(d.end_date)],
+      [k('dossier.status'), open ? t('dossier.current') : t('dossier.closed')],
+      [k('dossier.attention'), attention],
+    ];
+  const errors = app.state.itemErrors;
+  const closePanel = ui.closing && open ? el('section', { class: 'card form-group' },
+    el('h3', {}, isEpisode ? t('dossier.closeEpisode') : t('dossier.closeHyp')),
+    el('label', { for: 'it-end' }, t('dossier.field.end_date') + ' ' + t('patient.required')),
+    el('input', {
+      id: 'it-end', type: 'date', value: app.today(), 'aria-invalid': errors.end_date ? 'true' : null, 'aria-describedby': 'it-end-hint',
+    }),
+    el('p', { class: errors.end_date ? 'hint error' : 'hint', id: 'it-end-hint' },
+      errors.end_date ? dossierError(errors.end_date) : t(d.attention ? k('dossier.flagStaysOn') : k('dossier.flagStaysOff'))),
+    el('div', { class: 'pair' },
+      button(t('common.cancel'), () => { ui.closing = false; app.clearItemErrors(); app.say(null); render(); }, 'secondary'),
+      button(t('dossier.close'), async () => {
+        if (await app.closeItem(value('it-end'))) { ui.closing = false; render(); }
+      }, 'primary'))) : null;
+  return page({
+    head: patientHeader(isEpisode ? t('dossier.episode') : t('dossier.hypersensitivity'), backLink(t('dossier.title'), toDossier)),
+    body: [
+      isEpisode ? [
+        el('h3', {}, t('dossier.icpc')),
+        el('section', { class: 'card' },
+          el('p', { class: 'icpc-big' }, el('span', { class: 'code' }, d.icpc_code), el('span', {}, d.icpc_title)),
+          el('p', { class: 'hint' }, t('dossier.icpcVersion', { version: d.icpc_version }) + (d.icpc_addition ? ' · ' + t('dossier.icpcAddition') : ''))),
+        el('h3', {}, t('dossier.ownText')),
+        el('section', { class: 'card' }, el('p', { class: 'big-text' }, d.name)),
+      ] : null,
+      el('h3', {}, t('dossier.facts')),
+      el('section', { class: 'card' }, kvStack(facts)),
+      el('div', { class: 'pair' },
+        button(t('dossier.edit'), () => { app.say(null); startItemForm(it, 'edit'); }, 'primary'),
+        button(t('dossier.correct'), () => { app.say(null); startItemForm(it, 'correct'); }, 'secondary')),
+      el('p', { class: 'hint' }, t('dossier.editOrCorrect')),
+      open && !ui.closing ? button(isEpisode ? t('dossier.closeEpisodeStart') : t('dossier.closeHypStart'), () => { ui.closing = true; app.say(null); render(); }, 'secondary') : null,
+      closePanel,
+      !open ? [
+        button(t('dossier.reopen'), () => { app.say(null); app.reopenItem(); }, 'secondary'),
+        el('p', { class: 'hint' }, t('dossier.reopenHint')),
+      ] : null,
+    ],
+    navbar: true,
+  });
+}
+
+function startItemForm(it, mode) {
+  ui.icpcQuery = '';
+  ui.icpcChoice = it.kind === EPISODE_KIND ? it.data.icpc_code : null;
+  ui.icpcPicked = false;
+  ui.closing = false;
+  app.showItemForm(it.kind, mode);
+}
+
+// --- Formulier van een gegeven -------------------------------------------------------------
+
+function itemField(name, start) {
+  const form = app.state.work.form;
+  const id = 'it-' + name;
+  if (form && Object.prototype.hasOwnProperty.call(form.fields, id)) return form.fields[id];
+  if (name === 'attention') return start.attention ? 'true' : 'false';
+  return start[name] === undefined ? '' : String(start[name]);
+}
+
+function itemInput(name, label, start, errors, { type = 'text', hint = null, required = false, extra = {} } = {}) {
+  const id = 'it-' + name;
+  const err = errors[name];
+  const described = err || hint ? id + '-hint' : null;
+  return [
+    el('label', { for: id }, label + (required ? ' ' + t('patient.required') : '')),
+    el('input', Object.assign({
+      id, name: id, type, 'data-work': '', spellcheck: 'false', value: itemField(name, start),
+      'aria-invalid': err ? 'true' : null, 'aria-describedby': described,
+      oninput: (event) => app.setWorkField(id, event.target.value),
+    }, extra)),
+    described ? el('p', { class: err ? 'hint error' : 'hint', id: id + '-hint' }, err ? dossierError(err) : hint) : null,
+  ];
+}
+
+function attentionInput(start) {
+  return el('label', { class: 'check' },
+    el('input', {
+      id: 'it-attention', type: 'checkbox', checked: itemField('attention', start) === 'true',
+      onchange: (event) => app.setWorkField('it-attention', String(event.target.checked)),
+    }),
+    el('span', {}, t('dossier.attention')));
+}
+
+function severityInput(start, errors) {
+  const cur = itemField('severity', start);
+  return el('div', { class: 'field-group' },
+    el('p', { class: 'field-label', id: 'it-severity-label' }, t('dossier.field.severity')),
+    el('div', { class: 'choices severity', role: 'group', 'aria-labelledby': 'it-severity-label', 'aria-describedby': 'it-severity-hint' },
+      [''].concat(SEVERITIES).map((v) => el('button', {
+        type: 'button', class: cur === v ? 'choice on' : 'choice', 'aria-pressed': cur === v ? 'true' : 'false',
+        onclick: () => { app.setWorkField('it-severity', v); render(); },
+      }, t(SEVERITY_LABEL[v])))),
+    el('p', { class: errors.severity ? 'hint error' : 'hint', id: 'it-severity-hint' }, errors.severity ? dossierError(errors.severity) : t('dossier.severityHint')));
+}
+
+// Velden op het scherm (voor de controller); wat er niet staat, komt uit
+// het bewaarde gegeven.
+function itemInputs(kind) {
+  const inputs = {};
+  for (const f of DOSSIER_FIELDS[kind]) {
+    const node = document.getElementById('it-' + f.field);
+    if (node) inputs[f.field] = node.value;
+  }
+  const form = app.state.work.form;
+  if (HYPERSENSITIVITY_KINDS.includes(kind) && form && Object.prototype.hasOwnProperty.call(form.fields, 'it-severity')) inputs.severity = form.fields['it-severity'];
+  const flag = document.getElementById('it-attention');
+  if (flag) inputs.attention = flag.checked;
+  if (kind === EPISODE_KIND) {
+    inputs.icpc_code = ui.icpcChoice || '';
+    inputs.icpc_reselect = ui.icpcPicked;
+  }
+  return inputs;
+}
+
+const FORM_TITLE = {
+  hyp: { new: k('dossier.form.hypNew'), edit: k('dossier.form.hypEdit'), correct: k('dossier.form.hypCorrect') },
+  ep: { new: k('dossier.form.epNew'), edit: k('dossier.form.epEdit'), correct: k('dossier.form.epCorrect') },
+};
+
+function itemFormScreen() {
+  const { kind, mode } = app.state.itemForm;
+  const saved = mode === 'new' ? null : app.openItem();
+  const isEpisode = kind === EPISODE_KIND;
+  const start = saved ? Object.assign({}, saved.data) : { start_date: isEpisode ? app.today() : '' };
+  const errors = app.state.itemErrors;
+  const cancel = () => {
+    app.clearItemErrors(); app.say(null);
+    if (saved) app.showItem(saved.id); else app.showDossier();
+  };
+  const save = async () => {
+    const ok = await app.saveItem(itemInputs(kind));
+    if (!ok) {
+      const bad = root.querySelector('[aria-invalid="true"]');
+      if (bad) bad.focus();
+    }
+  };
+  let body;
+  if (isEpisode && mode === 'new' && !app.state.naslag) {
+    body = el('section', { class: 'note warn' },
+      el('p', { class: 'strong' }, t('dossier.noIcpcTitle')),
+      el('p', {}, t('dossier.noIcpcText')),
+      button(t('dossier.toSettings'), () => { app.say(null); app.showScreen('settings', null); }, 'primary'));
+  } else {
+    const groups = isEpisode ? episodeGroups(start, errors, mode) : hypGroups(kind, start, errors, mode, saved);
+    body = [
+      mode === 'correct' ? el('p', { class: 'note' }, t('dossier.correctText')) : null,
+      el('form', {
+        novalidate: true,
+        onsubmit: (event) => { event.preventDefault(); if (!app.state.busy) save(); },
+      }, groups,
+      el('button', { type: 'submit', class: 'btn primary', disabled: app.state.busy }, app.state.busy ? t('common.busy') : t('common.save')),
+      button(t('common.cancel'), cancel, 'secondary')),
+      !saved && !isEpisode ? el('p', { class: 'muted' }, t('dossier.closeLater')) : null,
+    ];
+  }
+  return page({
+    head: patientHeader(t(FORM_TITLE[isEpisode ? 'ep' : 'hyp'][mode]), backLink(t('dossier.title'), toDossier)),
+    body,
+    navbar: true,
+  });
+}
+
+function hypGroups(kind, start, errors, mode, saved) {
+  const med = kind === MED_KIND;
+  return [
+    el('section', { class: 'card form-group' },
+      el('h3', {}, t('dossier.kind')),
+      mode === 'new'
+        ? el('div', { class: 'choices', role: 'group', 'aria-label': t('dossier.kind') },
+          HYPERSENSITIVITY_KINDS.map((kd) => el('button', {
+            type: 'button', class: kind === kd ? 'choice on' : 'choice', 'aria-pressed': kind === kd ? 'true' : 'false',
+            onclick: () => { app.setItemKind(kd); },
+          }, t(KIND_LABEL[kd]))))
+        : el('p', {}, t(KIND_LABEL[kind])),
+      itemInput('agent', med ? t('dossier.field.agent') : t('dossier.field.agentOther'), start, errors, {
+        required: true, hint: med ? t('dossier.agentHint') : t('dossier.agentOtherHint'),
+      })),
+    el('section', { class: 'card form-group' },
+      el('h3', {}, t('dossier.field.reaction')),
+      itemInput('reaction', t('dossier.field.reaction'), start, errors),
+      severityInput(start, errors),
+      med ? itemInput('source', t('dossier.field.source'), start, errors, { hint: t('dossier.sourceHint') }) : null),
+    el('section', { class: 'card form-group' },
+      el('h3', {}, t('dossier.dateAndAttention')),
+      itemInput('start_date', t('dossier.field.start_date_hyp'), start, errors, { type: 'date', required: true, hint: t('dossier.yearHint') }),
+      saved && saved.data.end_date ? itemInput('end_date', t('dossier.field.end_date'), start, errors, { type: 'date' }) : null,
+      attentionInput(start)),
+  ];
+}
+
+function episodeGroups(start, errors, mode) {
+  const table = app.state.naslag;
+  const chosen = ui.icpcChoice;
+  // Zonder nieuwe keuze het bewaarde paar tonen, zoals het wordt opgeslagen;
+  // na een keuze in de lijst de ingeladen tabel (review PR #65, R2).
+  const keep = !ui.icpcPicked && chosen && start.icpc_code === chosen;
+  const row = !keep && chosen ? app.lookupIcpc(chosen) : null;
+  const chosenTitle = keep ? start.icpc_title : (row ? row.title : null);
+  const chosenVersion = keep ? start.icpc_version : (row ? table.version : null);
+  const results = table && ui.icpcQuery ? app.searchIcpc(ui.icpcQuery) : [];
+  const pick = (r) => {
+    ui.icpcChoice = r.code;
+    ui.icpcPicked = true;
+    ui.icpcQuery = '';
+    const nameNode = document.getElementById('it-name');
+    if (nameNode && !nameNode.value.trim()) { nameNode.value = r.title; app.setWorkField('it-name', r.title); }
+    app.clearItemErrors();
+    render();
+  };
+  return [
+    el('section', { class: 'card form-group' },
+      el('h3', {}, t('dossier.icpc')),
+      table ? [
+        el('label', { for: 'it-icpc-q' }, t('dossier.icpcSearch') + (mode === 'new' ? ' ' + t('patient.required') : '')),
+        el('div', { class: 'search' }, symbol('i-search'),
+          el('input', {
+            id: 'it-icpc-q', type: 'search', value: ui.icpcQuery, autocomplete: 'off', spellcheck: 'false',
+            'aria-invalid': errors.icpc_code ? 'true' : null, 'aria-describedby': 'it-icpc-hint',
+            oninput: (event) => { ui.icpcQuery = event.target.value; render(); },
+          })),
+        results.length ? el('ul', { class: 'icpc-results', 'aria-label': t('dossier.icpcFound') },
+          results.map((r) => el('li', {}, el('button', {
+            type: 'button', 'aria-pressed': r.code === chosen ? 'true' : 'false', onclick: () => pick(r),
+          }, el('span', { class: 'code' }, r.code), el('span', {}, r.title))))) : null,
+        ui.icpcQuery && !results.length ? el('p', { class: 'hint' }, t('dossier.icpcNone')) : null,
+      ] : el('p', { class: 'hint' }, t('dossier.icpcNoTableEdit')),
+      chosen && chosenTitle ? el('div', { class: 'chosen' },
+        el('span', { class: 'small' }, t('dossier.icpcChosen', { version: chosenVersion })),
+        el('span', { class: 'big' }, chosen + ' · ' + chosenTitle)) : null,
+      el('p', { class: errors.icpc_code ? 'hint error' : 'hint', id: 'it-icpc-hint' },
+        errors.icpc_code ? dossierError(errors.icpc_code) : t('dossier.icpcHint'))),
+    el('section', { class: 'card form-group' },
+      el('h3', {}, t('dossier.ownText')),
+      itemInput('name', t('dossier.field.name'), start, errors, { required: true, hint: t('dossier.nameHint') })),
+    el('section', { class: 'card form-group' },
+      el('h3', {}, t('dossier.dateAndAttention')),
+      itemInput('start_date', t('dossier.field.start_date'), start, errors, { type: 'date', required: true, hint: t('dossier.startHint') }),
+      itemInput('onset_date', t('dossier.field.onset_date'), start, errors, { type: 'date', hint: t('dossier.yearHint') }),
+      start.end_date ? itemInput('end_date', t('dossier.field.end_date'), start, errors, { type: 'date' }) : null,
+      attentionInput(start)),
+  ];
+}
+
+// --- Dossier vernietigen -------------------------------------------------------------------
+
+function destroyScreen() {
+  const p = openPatient();
+  const number = p.data.number;
+  const matches = (v) => String(v || '').trim().toUpperCase() === number;
+  return page({
+    head: patientHeader(t('destroy.title'), backLink(t('dossier.title'), toDossier)),
+    body: [
+      el('div', { class: 'note warn' },
+        el('p', { class: 'strong' }, t('destroy.onRequest')),
+        el('p', {}, t('destroy.warning', { name: displayName(p.data), number }))),
+      form(() => app.destroyDossier(value('destroy-confirm')),
+        field('destroy-confirm', t('destroy.label', { number }), el('input', {
+          id: 'destroy-confirm', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
+          oninput: (event) => {
+            const btn = document.getElementById('destroy-submit');
+            if (btn) btn.disabled = app.state.busy || !matches(event.target.value);
+          },
+        })),
+        el('button', { type: 'submit', id: 'destroy-submit', class: 'btn danger', disabled: true }, t('destroy.submit')),
+        button(t('common.cancel'), toDossier, 'secondary')),
+    ],
+    navbar: true,
+  });
+}
+
+function destroyedScreen() {
+  return page({
+    head: header({ title: t('destroy.doneTitle'), lock: true }),
+    body: [
+      el('div', { class: 'note ok' },
+        el('p', { class: 'strong' }, t('destroy.done', { number: app.state.destroyedNumber })),
+        el('p', {}, t('destroy.backupText'))),
+      button(t('destroy.makeBackup'), () => { app.say(null); app.showScreen('more', 'backup'); }, 'primary'),
+      button(t('destroy.toPatients'), () => { app.say(null); app.showScreen('patients', null); }, 'secondary'),
+    ],
+    navbar: true,
+  });
+}
+
+// --- Instellingen: naslag (ICPC) -----------------------------------------------------------
+
+const MONTH_YEAR = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric' });
+
+function publishedText(published) {
+  const m = /^(\d{4})-(\d{2})$/.exec(published || '');
+  return m ? MONTH_YEAR.format(new Date(Number(m[1]), Number(m[2]) - 1, 1)) : null;
+}
+
+async function pickNaslagFile(file) {
+  if (!file) return;
+  let textValue = '';
+  try { textValue = await file.text(); } catch (err) { app.say('naslag.invalid'); return; }
+  app.importNaslag(textValue);
+}
+
+function naslagCard() {
+  const n = app.state.naslag;
+  const fmt = new Intl.NumberFormat('nl-NL');
+  const input = el('input', {
+    id: 'naslag-file', type: 'file', accept: '.json,application/json', class: 'file-hidden', disabled: app.state.busy,
+    onchange: (event) => { app.disarmPicker(); pickNaslagFile(event.target.files && event.target.files[0]); event.target.value = ''; },
+    oncancel: () => app.disarmPicker(),
+  });
+  const label = el('label', {
+    for: 'naslag-file', class: n ? 'btn file-btn' : 'btn primary file-btn',
+    onclick: () => app.armPicker(),
+  }, n ? t('naslag.other') : t('naslag.choose'));
+  return el('section', { class: 'card naslag' },
+    el('div', { class: 'head' }, symbol('i-book', 'lead'), el('h4', {}, t('naslag.icpc'))),
+    n ? [
+      el('p', {}, t('naslag.loadedVersion', { version: n.version, published: publishedText(n.published) || '–', count: fmt.format(n.count), additions: fmt.format(n.additions) })),
+      n.loadedAt ? el('p', { class: 'hint' }, t('naslag.loadedAt', { date: dateTime(n.loadedAt) })) : null,
+    ] : el('p', {}, t('naslag.none')),
+    input, label,
+    el('p', { class: 'hint' }, t('naslag.note')));
 }
 
 // --- Schermen: ontgrendelen en herstel ------------------------------------------------------
@@ -1502,6 +1994,8 @@ function settingsTab() {
         onclick: () => { app.showSub('prescriber'); app.say(null); render(); },
       }))),
     el('p', { class: 'muted' }, t('settings.encrypted')),
+    el('h3', {}, t('naslag.title')),
+    naslagCard(),
   ];
 }
 
@@ -1786,8 +2280,14 @@ function readyScreen() {
   if (sub === 'erase') return eraseScreen(false);
   if (sub === 'backup') return backupScreen();
   if (sub === 'patient-new') return patientFormScreen('new');
-  if ((sub === 'patient' || sub === 'patient-edit') && openPatient()) {
-    return sub === 'patient' ? patientScreen() : patientFormScreen('edit');
+  if (sub === 'destroyed' && app.state.destroyedNumber) return destroyedScreen();
+  if (openPatient()) {
+    if (sub === 'patient') return dossierScreen();
+    if (sub === 'patient-data') return patientDataScreen();
+    if (sub === 'patient-edit') return patientFormScreen('edit');
+    if (sub === 'item' && app.openItem()) return itemScreen();
+    if (sub === 'item-form' && app.state.itemForm) return itemFormScreen();
+    if (sub === 'destroy') return destroyScreen();
   }
   const titles = {
     patients: t('nav.patients'), recipes: t('nav.recipes'), settings: t('nav.settings'), more: t('nav.more'),
