@@ -15,10 +15,10 @@
 'use strict';
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
-const VERSION = '0.6.0';
-const CODE_HASH = '4f69b51e40e18bf8a31591e009f7bbd736b1facc61de1519d5b03548cd8ed290';
+const VERSION = '0.6.1';
+const CODE_HASH = '7ab5bc2f18506eb9dd391a98f9dab59f79ac4e043549e1b344717db0afbc269b';
 const FILES = {
-  'css/app.css': '77c6777df3a74b25479f1711c698949db9a94475e593a51ecdc278a76e23f5bc',
+  'css/app.css': '4b3b7db9fd4a935b23dbc53864a21191a1efff2791b4571b3a3b87d6d0af167c',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
   'icons/icon-512.png': 'b343af987b68af8170afc33f05cd4d7df9b0ef2b0743a4839fac4d2719767889',
   'icons/maskable-512.png': '2f31ea3c158ef2f6be8d0db386f4f7ddb3e77b35598c7c861ed169f7a18c6949',
@@ -27,14 +27,15 @@ const FILES = {
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
   'index.html': 'c050c2a78187d9f1e4d9eff9e3483baae7c3019e4afe271a67c7178c5db93941',
-  'js/app.js': '497b246d6250c4a3ed4b3cc54e44116d972b30ba12535b6cb4d72f159d6d343f',
-  'js/benchmark.js': '49f092c2cf461279979bfd5e68fe03eb110cf2307abcc4be689680361add6d52',
-  'js/controller.js': 'c35de589ce8626f9420ff037eb33d9ee62c09c1e128485bb91cf29763e7afef0',
+  'js/app.js': '0163e2edbd7b063b43961d6401d651914db01798ec08c4837ced935112e9208b',
+  'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
+  'js/controller.js': '5a41931f8023c745a193c5f392a2cde475075c598b45d506800bdf67d1ed56e3',
   'js/crypto.js': '662322ad374fda7688fb72115f981d586e3961b072faf3508abc6ea1374ecb5f',
   'js/dom.js': 'd01992736527ffc6a30e9c6654d04494c1ca68c6f3af4685d6448c07633415b9',
   'js/i18n.js': '0558e4cae1a98c22e993077d8d53a67407dc970c2eaa792e28d402a9012acc97',
-  'js/i18n/nl.js': 'd740365b81b67a17cc7c4254d22ee360483e75d465aa447822461976fa78fb03',
-  'js/patient.js': 'e51f2cc37ba96c2b10c4c57b0e615a95ef0f67b1318786431a70909b2b383e58',
+  'js/i18n/nl.js': 'f7137cec44c46e84760fb584a46580b76a9500422fe78db179476ba58714c89d',
+  'js/patient.js': '09584b5014ed7b946bbf28a4fed3f80f2c8df7d999164b99251b5a593cc08fd0',
+  'js/patientstore.js': '75a2efa5ee2fb57bccb15eb8a5462b8b4323512c0f73d25c4c17df66c3e4a782',
   'js/prescriber.js': '782fbe211356a63f2c3f4542455e68376e03a36f919c4b674f53da7a323b1251',
   'js/settings.js': '21880f5f06ea53f9a24784bb19fe1b37c90df2ebec1abb4b28c3482892dffa6e',
   'js/signature.js': '09f103a7dcbdb02a453559f734e352b399142c4e19e4b3a20eaa159faca7e6fd',

@@ -144,3 +144,52 @@ test('naam in de lijst volgens het naamgebruik', () => {
   assert.equal(displayName({ family_name: 'Testpersoon', given_names: 'anna berta', name_usage: 'N' }), 'Testpersoon, A.B.');
   assert.ok(sortKey(Object.assign({ name_usage: 'N' }, base)) < sortKey({ family_name: 'Testpersoon', initials: 'A.', name_usage: 'N' }));
 });
+
+// --- E2: meerling, zoeken, weergave -----------------------------------------------------------
+import { MULTIPLE_BIRTH, fold, twinKey, formatDate, matchesQuery } from '../app/js/patient.js';
+
+test('E2: vlag meerling wordt alleen als true bewaard', () => {
+  assert.equal(valid({ [MULTIPLE_BIRTH]: true }).data[MULTIPLE_BIRTH], true);
+  assert.equal(valid({ [MULTIPLE_BIRTH]: 'true' }).data[MULTIPLE_BIRTH], true);
+  assert.equal(valid({ [MULTIPLE_BIRTH]: false }).data[MULTIPLE_BIRTH], undefined);
+  assert.equal(valid({ [MULTIPLE_BIRTH]: 'ja' }).data[MULTIPLE_BIRTH], undefined);
+  assert.equal(readPatient(Object.assign({ [MULTIPLE_BIRTH]: true }, TEST_PATIENT))[MULTIPLE_BIRTH], true);
+  assert.equal(readPatient(Object.assign({ [MULTIPLE_BIRTH]: 'true' }, TEST_PATIENT))[MULTIPLE_BIRTH], undefined);
+});
+
+test('E2: meerling herkennen zonder hoofdletters en accenten, met voorvoegsels', () => {
+  assert.equal(fold('  Tëst  Persoon '), 'test persoon');
+  assert.equal(twinKey({ family_name: 'Testpersoon', birth_date: '1980-03-12' }), twinKey({ family_name: 'tëstpersoon', birth_date: '1980-03-12' }));
+  assert.notEqual(twinKey({ family_name: 'Proef', family_prefix: 'van der', birth_date: '1975-11-02' }), twinKey({ family_name: 'Proef', birth_date: '1975-11-02' }));
+  assert.equal(twinKey({ family_name: 'Testpersoon' }), null);
+});
+
+test('E2: zoeken op naam, geboortedatum en nummer', () => {
+  const d = { number: 'DH000003', family_name: 'Proef', family_prefix: 'van der', initials: 'B.', call_name: 'Bep', birth_date: '1975-11-02', name_usage: 'N' };
+  assert.equal(formatDate('1975-11-02'), '02-11-1975');
+  for (const q of ['', 'proef', 'van der pr', 'BEP', '02-11-1975', '1975-11', 'dh000003', '000003']) assert.equal(matchesQuery(d, q), true, q);
+  for (const q of ['testpersoon', '03-11-1975', 'DH000004']) assert.equal(matchesQuery(d, q), false, q);
+});
+
+// --- Review PR #59 ----------------------------------------------------------------------------
+import { readPatientForm } from '../app/js/patient.js';
+
+test('review PR #59, R1: wijzigen van alleen de telefoon houdt relatie en verborgen naamvelden', () => {
+  const saved = Object.assign({ number: 'DH000001', name_usage: 'N', partner_name: 'Voorbeeld', pseudonym: 'Proefnaam' }, TEST_PATIENT);
+  // Op het scherm: de zichtbare velden (geen echtgenoot of pseudoniem bij naamgebruik N), telefoon gewijzigd.
+  const inputs = { family_name: 'Testpersoon', initials: 'A.B.', birth_date: '1980-03-12', name_usage: 'N', phone: '000 000 0001' };
+  const form = readPatientForm({ inputs, work: {}, saved });
+  assert.equal(form.relation, 'self', 'relatie uit het dossier');
+  assert.equal(form.partner_name, 'Voorbeeld');
+  assert.equal(form.pseudonym, 'Proefnaam');
+  const r = validatePatient(form, { today: TODAY });
+  assert.equal(r.errors, undefined);
+  assert.equal(r.data.phone, '000 000 0001');
+  assert.equal(r.data.partner_name, 'Voorbeeld');
+  // Een keuze in de werkstand gaat voor het dossier; een nieuwe patiënt heeft geen terugval.
+  assert.equal(readPatientForm({ inputs, work: { 'pt-relation': 'family' }, saved }).relation, 'family');
+  assert.equal(validatePatient(readPatientForm({ inputs, work: {}, saved: null }), { today: TODAY }).errors.relation, 'patient.error.required');
+  // De vlag meerling: vinkje op het scherm, anders werkstand, anders dossier.
+  assert.equal(readPatientForm({ inputs: {}, work: {}, saved: { multiple_birth: true } }).multiple_birth, true);
+  assert.equal(readPatientForm({ inputs: { multiple_birth: false }, work: {}, saved: { multiple_birth: true } }).multiple_birth, false);
+});

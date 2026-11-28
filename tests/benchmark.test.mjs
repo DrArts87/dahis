@@ -40,3 +40,9 @@ test('measureBackup maakt en opent een kleine nep-back-up; te groot geeft een fo
   const tooBig = await measureBackup({ targetBytes: 0, timer: () => { throw new RangeError('nep'); } });
   assert.deepEqual(tooBig, { error: 'RangeError' });
 });
+
+test('E2: meting patiënten op een nep-opslag', async () => {
+  const { measurePatients } = await import('../app/js/benchmark.js');
+  const r = await measurePatients({ count: 20 });
+  for (const key of ['buildMs', 'readMs', 'createMs']) assert.ok(Number.isInteger(r[key]) && r[key] >= 0, key);
+});

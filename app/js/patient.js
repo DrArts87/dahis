@@ -138,6 +138,13 @@ export const PATIENT_FIELDS = Object.freeze([
 
 export const PATIENT_KEYS = Object.freeze(PATIENT_FIELDS.map((f) => f.field));
 
+// Vlag "meerling" (R3, besluit 2026-11-28): alleen `true` wordt bewaard.
+export const MULTIPLE_BIRTH = 'multiple_birth';
+
+function flagOf(raw) {
+  return raw === true || raw === 'true' || raw === 'on';
+}
+
 function fieldOf(key) {
   return PATIENT_FIELDS.find((f) => f.field === key);
 }
@@ -203,6 +210,7 @@ export function validatePatient(input, ctx = {}) {
   if (Object.keys(errors).length) return { errors, warnings };
   const data = {};
   for (const key of PATIENT_KEYS) if (values[key] !== '') data[key] = values[key];
+  if (flagOf(own(src, MULTIPLE_BIRTH))) data[MULTIPLE_BIRTH] = true;
   return { data, warnings };
 }
 
@@ -212,6 +220,7 @@ export function readPatient(data) {
   const out = {};
   if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
   if (typeof data.number === 'string' && NUMBER_RE.test(data.number)) out.number = data.number;
+  if (data[MULTIPLE_BIRTH] === true) out[MULTIPLE_BIRTH] = true;
   for (const key of PATIENT_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
     const r = checkField(key, data[key]);
@@ -296,4 +305,57 @@ function firstPrefix(data) {
 
 export function sortKey(data) {
   return displayName(data).toLocaleLowerCase('nl');
+}
+
+// --- Meerling en zoeken (E2) -----------------------------------------------------------------
+
+// Zonder hoofdletters, accenten en dubbele spaties; voor vergelijken en zoeken.
+export function fold(text) {
+  return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+// Mogelijke meerling (NHG: zelfde achternaam en geboortedatum): de eigen
+// geslachtsnaam met voorvoegsels, en de geboortedatum.
+export function twinKey(data) {
+  if (!data || !data.family_name || !data.birth_date) return null;
+  return fold(joinName(data.family_prefix, data.family_name)) + '|' + data.birth_date;
+}
+
+// jjjj-mm-dd -> dd-mm-jjjj (weergave).
+export function formatDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
+}
+
+// Zoeken in het geheugen: een deel van de naam (ook roepnaam, eigen naam of
+// naam echtgenoot), de geboortedatum (dd-mm-jjjj of jjjj-mm-dd, ook een deel)
+// of het patiëntnummer. Lege zoektekst: alles.
+export function matchesQuery(data, query) {
+  const q = fold(query);
+  if (!q) return true;
+  const names = [displayName(data), surname(data), joinName(data.family_prefix, data.family_name), data.given_names, data.call_name, data.partner_name, data.pseudonym];
+  if (names.some((n) => n && fold(n).includes(q))) return true;
+  if (data.number && data.number.toLowerCase().includes(q.replace(/\s/g, ''))) return true;
+  if (data.birth_date && (data.birth_date.includes(q) || formatDate(data.birth_date).includes(q))) return true;
+  return false;
+}
+
+// Invoer van het formulier samenstellen (review PR #59, R1). Bron per veld:
+// 1. het invoerveld op het scherm (`inputs`, alleen velden die er staan);
+// 2. anders de werkstand (`work`, sleutels 'pt-<veld>');
+// 3. anders het bewaarde dossier (`saved`) bij wijzigen.
+// Zo blijven verborgen velden (naam echtgenoot, pseudoniem) en de relatie
+// bewaard als de gebruiker ze niet aanraakt.
+export function readPatientForm({ inputs = {}, work = {}, saved = null } = {}) {
+  const out = {};
+  const keep = saved || {};
+  for (const key of PATIENT_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(inputs, key)) out[key] = inputs[key];
+    else if (Object.prototype.hasOwnProperty.call(work, 'pt-' + key)) out[key] = work['pt-' + key];
+    else out[key] = typeof keep[key] === 'string' ? keep[key] : '';
+  }
+  if (Object.prototype.hasOwnProperty.call(inputs, MULTIPLE_BIRTH)) out[MULTIPLE_BIRTH] = inputs[MULTIPLE_BIRTH] === true;
+  else if (Object.prototype.hasOwnProperty.call(work, 'pt-' + MULTIPLE_BIRTH)) out[MULTIPLE_BIRTH] = work['pt-' + MULTIPLE_BIRTH] === 'true';
+  else out[MULTIPLE_BIRTH] = keep[MULTIPLE_BIRTH] === true;
+  return out;
 }

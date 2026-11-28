@@ -1672,6 +1672,14 @@ async function auditContents(store, secret = { password: PASSWORD }) {
   return out;
 }
 
+// Zoals het formulier: eerst opslaan; bij een waarschuwing daarna de getoonde
+// waarschuwing bevestigen (herreview PR #59, R2).
+async function createConfirmed(app, input, options = { acceptWarnings: true }) {
+  if (await app.createPatient(input)) return true;
+  if (!Object.keys(app.state.patientWarnings).length) return false;
+  return app.createPatient(input, options);
+}
+
 const SECOND_PATIENT = Object.freeze({
   family_name: 'Proef', family_prefix: 'van der', initials: 'B.', birth_date: '1975-11-02', relation: 'acquaintance',
 });
@@ -1682,7 +1690,7 @@ test('E1: patiënten aanmaken met oplopend nummer; patiënt en teller in één t
   const app = await unlocked(dev);
   assert.deepEqual(app.state.patients, []);
   const before = (await auditContents(dev.backend.disk)).length;
-  assert.equal(await app.createPatient(Object.assign({ bsn: TEST_BSN_FAILING }, TEST_PATIENT), { acceptWarnings: true }), true);
+  assert.equal(await createConfirmed(app, Object.assign({ bsn: TEST_BSN_FAILING }, TEST_PATIENT)), true);
   assert.equal(app.state.message.key, 'patient.saved');
   assert.equal(app.state.message.params.number, 'DH000001');
   assert.equal(await app.createPatient(SECOND_PATIENT), true);
@@ -1762,7 +1770,7 @@ test('E1: de teller gaat mee in de back-up; na terugzetten telt de app verder', 
   b.open = false;
   const opened = await unlocked(b);
   assert.equal(opened.state.patients.length, 2);
-  assert.equal(await opened.createPatient(Object.assign({}, TEST_PATIENT, { initials: 'C.' })), true);
+  assert.equal(await createConfirmed(opened, Object.assign({}, TEST_PATIENT, { initials: 'C.' })), true);
   assert.equal(opened.state.message.params.number, 'DH000003');
 });
 
@@ -1816,7 +1824,7 @@ async function withTwoPatients() {
 
 async function refusesNewNumber(dev, app) {
   const before = canon(dev.backend.disk);
-  assert.equal(await app.createPatient(Object.assign({}, TEST_PATIENT, { initials: 'C.' })), false);
+  assert.equal(await createConfirmed(app, Object.assign({}, TEST_PATIENT, { initials: 'C.' })), false);
   assert.equal(app.state.message.key, 'patient.numberUnsafe');
   assert.equal(canon(dev.backend.disk), before, 'niets geschreven');
   assert.equal(new Set(app.state.patients.map((p) => p.data.number)).size, app.state.patients.length);
@@ -1880,10 +1888,11 @@ test('review PR #56, P3: namen met accenten in Nederlandse volgorde, gelijke nam
   await onboard(dev);
   const app = await unlocked(dev);
   const make = (family, initials) => Object.assign({}, TEST_PATIENT, { family_name: family, initials });
-  assert.equal(await app.createPatient(make('Zzproef', 'A.')), true);
-  assert.equal(await app.createPatient(make('Éénproef', 'A.')), true);
-  assert.equal(await app.createPatient(make('Eenproef', 'A.')), true);
-  assert.equal(await app.createPatient(make('Aaproef', 'A.')), true);
+  // Éénproef en Eenproef zijn voor de meerlingcontrole gelijk: bevestigen.
+  assert.equal(await createConfirmed(app, make('Zzproef', 'A.')), true);
+  assert.equal(await createConfirmed(app, make('Éénproef', 'A.')), true);
+  assert.equal(await createConfirmed(app, make('Eenproef', 'A.')), true);
+  assert.equal(await createConfirmed(app, make('Aaproef', 'A.')), true);
   assert.deepEqual(app.state.patients.map((p) => p.data.family_name + ' ' + p.data.number), [
     'Aaproef DH000004', 'Éénproef DH000002', 'Eenproef DH000003', 'Zzproef DH000001',
   ]);
@@ -1904,7 +1913,7 @@ test('herreview PR #56: tellerhistorie houdt het nummer van een vernietigd dossi
 
 test('herreview PR #56: vangnet op de hoogste bestaande patiënt, ook met een tellerhistorie die nooit hoger was', async () => {
   const { dev, app, counterId } = await withTwoPatients();
-  assert.equal(await app.createPatient(Object.assign({}, TEST_PATIENT, { initials: 'D.' })), true);   // DH000003
+  assert.equal(await createConfirmed(app, Object.assign({}, TEST_PATIENT, { initials: 'D.' })), true);   // DH000003
   await app.queue.run(app.session, (store, s, now) => V.destroyRecordTx(store, s, { id: counterId, now }));
   await app.queue.run(app.session, (store, s, now) => V.putRecordsTx(store, s, {
     items: [{ kind: PATIENT_COUNTER_KIND, data: { last: 1 } }], now,
@@ -1925,4 +1934,156 @@ test('herreview PR #56: alles vernietigd, maar het logboek toont eerdere patiën
   }
   assert.equal(dev.backend.disk.records.filter((x) => x.kind === PATIENT_KIND || x.kind === PATIENT_COUNTER_KIND).length, 0);
   await refusesNewNumber(dev, app);
+});
+
+// --- E2: openen met view, meerling, meting ---------------------------------------------------
+
+test('E2: een patiënt openen schrijft eerst één regel view, zonder inhoud', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.createPatient(TEST_PATIENT);
+  const id = app.state.patients[0].id;
+  const before = (await auditContents(dev.backend.disk)).length;
+  assert.equal(await app.openPatient(id), true);
+  assert.equal(app.state.openPatientId, id);
+  assert.deepEqual(app.state.work, { tab: 'patients', sub: 'patient', form: null });
+  let audit = (await auditContents(dev.backend.disk)).slice(before);
+  assert.deepEqual(audit.map((c) => [c.action, c.kind, c.record_id, c.version]), [['view', 'patient', id, 1]]);
+  assert.ok(!JSON.stringify(audit).includes('Testpersoon'));
+  // Wijzigen en terug geeft geen nieuwe regel; opnieuw openen wel.
+  app.showPatientForm('edit');
+  assert.equal(app.state.work.sub, 'patient-edit');
+  assert.equal(await app.updatePatient(id, Object.assign({}, TEST_PATIENT, { call_name: 'Anna' })), true);
+  app.closePatient();
+  assert.equal(app.state.openPatientId, null);
+  assert.equal(app.state.work.sub, null);
+  assert.equal(await app.openPatient(id), true);
+  audit = (await auditContents(dev.backend.disk)).slice(before);
+  assert.deepEqual(audit.map((c) => c.action + ':' + c.version), ['view:1', 'update:2', 'view:2']);
+  assert.equal(await app.openPatient('bestaat-niet'), false);
+  await app.lock();
+  assert.equal(app.state.openPatientId, null);
+});
+
+test('E2: openen lukt niet als het logboek niet kan worden geschreven', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.createPatient(TEST_PATIENT);
+  const id = app.state.patients[0].id;
+  const original = app.queue.run.bind(app.queue);
+  app.queue.run = async () => { throw new Error('schrijven mislukt'); };
+  assert.equal(await app.openPatient(id), false);
+  assert.equal(app.state.openPatientId, null);
+  assert.equal(app.state.work.sub, null);
+  app.queue.run = original;
+});
+
+test('E2: mogelijke meerling: waarschuwing; "Meerling" markeert beide in één transactie', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.createPatient(TEST_PATIENT);
+  const twin = Object.assign({}, TEST_PATIENT, { family_name: 'tëstpersoon', initials: 'C.' });
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.createPatient(twin), false);
+  assert.deepEqual(app.state.patientWarnings, { twin: 'patient.warn.twin' });
+  assert.deepEqual(app.state.patientTwins.map((x) => x.number), ['DH000001']);
+  assert.equal(canon(dev.backend.disk), before, 'niets geschreven');
+  const auditBefore = (await auditContents(dev.backend.disk)).length;
+  assert.equal(await app.createPatient(twin, { acceptWarnings: true, multipleBirth: true }), true);
+  const audit = (await auditContents(dev.backend.disk)).slice(auditBefore);
+  assert.deepEqual(audit.map((c) => c.action + ':' + c.kind), ['create:patient', 'update:patient_counter', 'update:patient']);
+  assert.ok(app.state.patients.every((p) => p.data.multiple_birth === true));
+  // Een derde met dezelfde gegevens en de vlag: geen waarschuwing meer tegen de gemarkeerden.
+  assert.equal(await app.createPatient(Object.assign({}, twin, { initials: 'D.', multiple_birth: true })), true);
+  assert.equal(app.state.patients.length, 3);
+});
+
+test('E2: "Geen meerling, toch opslaan" bewaart zonder vlag', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.createPatient(TEST_PATIENT);
+  assert.equal(await createConfirmed(app, Object.assign({}, TEST_PATIENT, { initials: 'C.' })), true);
+  assert.ok(app.state.patients.every((p) => p.data.multiple_birth === undefined));
+  // Wijzigen naar dezelfde gegevens als een ander geeft ook de waarschuwing.
+  const other = app.state.patients.find((p) => p.data.initials === 'C.');
+  assert.equal(await app.updatePatient(other.id, Object.assign({}, TEST_PATIENT, { initials: 'E.' })), false);
+  assert.equal(app.state.patientWarnings.twin, 'patient.warn.twin');
+});
+
+test('E2: meting patiënten via de controller (nep-opslag, niets opgeslagen)', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = dev.controller({ measurePatients: async ({ count }) => ({ buildMs: 1, readMs: count, createMs: 2 }) });
+  await app.start();
+  await app.unlock({ password: PASSWORD });
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.measurePatientCount(1000), true);
+  assert.deepEqual(app.state.patientMeasurements[1000], { buildMs: 1, readMs: 1000, createMs: 2 });
+  assert.equal(await app.measurePatientCount(7), false);
+  assert.equal(canon(dev.backend.disk), before);
+});
+
+// --- Review PR #59 ----------------------------------------------------------------------------
+
+test('review PR #59, R2: een oude meerlingwaarschuwing markeert geen ander dossier', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.createPatient(TEST_PATIENT);          // A: DH000001, Testpersoon 1980-03-12
+  await app.createPatient(SECOND_PATIENT);        // B: DH000002, van der Proef 1975-11-02
+  const forA = Object.assign({}, TEST_PATIENT, { initials: 'C.' });
+  assert.equal(await app.createPatient(forA), false);
+  assert.deepEqual(app.state.patientTwins.map((x) => x.number), ['DH000001']);
+  // De invoer verandert zodat hij bij B past; de oude bevestiging mag niets doen.
+  const forB = Object.assign({}, SECOND_PATIENT, { initials: 'C.' });
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.createPatient(forB, { acceptWarnings: true, multipleBirth: true }), false);
+  assert.equal(canon(dev.backend.disk), before, 'niets opgeslagen of gemarkeerd');
+  assert.deepEqual(app.state.patientTwins.map((x) => x.number), ['DH000002'], 'eerst een nieuwe waarschuwing voor B');
+  // Pas de bevestiging van die nieuwe waarschuwing markeert B.
+  assert.equal(await app.createPatient(forB, { acceptWarnings: true, multipleBirth: true }), true);
+  const flagged = app.state.patients.filter((p) => p.data.multiple_birth).map((p) => p.data.number).sort();
+  assert.deepEqual(flagged, ['DH000002', 'DH000003']);
+});
+
+test('review PR #59, R2: "Toch opslaan" geldt niet voor een daarna gewijzigd BSN', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  assert.equal(await app.createPatient(Object.assign({ bsn: TEST_BSN_FAILING }, TEST_PATIENT)), false);
+  const changed = Object.assign({ bsn: '987654321' }, TEST_PATIENT);   // haalt de 11-proef ook niet
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.createPatient(changed, { acceptWarnings: true }), false);
+  assert.equal(canon(dev.backend.disk), before);
+  assert.deepEqual(app.state.patientWarnings, { bsn: 'patient.warn.bsn' });
+  assert.equal(await app.createPatient(changed, { acceptWarnings: true }), true);
+  assert.equal(app.state.patients[0].data.bsn, '987654321');
+});
+
+test('herreview PR #59, R2: een oude bevestiging na het wissen van de waarschuwing schrijft niets', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.createPatient(TEST_PATIENT);          // A
+  await app.createPatient(SECOND_PATIENT);        // B
+  const forA = Object.assign({}, TEST_PATIENT, { initials: 'C.' });
+  const forB = Object.assign({}, SECOND_PATIENT, { initials: 'C.' });
+  const none = Object.assign({}, TEST_PATIENT, { initials: 'C.', birth_date: '1990-01-01' });
+  for (const [input, expectTwins] of [[forB, ['DH000002']], [none, []]]) {
+    assert.equal(await app.createPatient(forA), false);                 // waarschuwing voor A
+    app.clearPatientMessages();                                         // zoals het formulier na een wijziging
+    const before = canon(dev.backend.disk);
+    assert.equal(await app.createPatient(input, { acceptWarnings: true, multipleBirth: true }), false);
+    assert.equal(canon(dev.backend.disk), before, 'opslag ongewijzigd');
+    assert.deepEqual(app.state.patientTwins.map((x) => x.number), expectTwins);
+    assert.equal(app.state.message.key, expectTwins.length ? 'patient.check' : 'patient.changed');
+  }
+  assert.ok(app.state.patients.every((p) => p.data.multiple_birth === undefined), 'geen vlag gezet');
+  // Zonder bevestiging slaat de invoer zonder kandidaat gewoon op, zonder vlag.
+  assert.equal(await app.createPatient(none), true);
+  assert.equal(app.state.patients.find((p) => p.data.birth_date === '1990-01-01').data.multiple_birth, undefined);
 });
