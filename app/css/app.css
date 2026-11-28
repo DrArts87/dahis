@@ -285,7 +285,50 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .search input { padding-left: 42px; border-radius: 12px; }
 
 .empty { text-align: center; padding: 28px 8px; color: var(--muted); }
-.empty-mark { width: 44px; height: 80px; color: var(--leaf); opacity: 0.6; }
+/* Lege toestand met de galago op de achtergrond (#46). De SVG is zelf al
+   gedempt (dekking 0,32); de tekst staat erboven en houdt het contrast. */
+.empty { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.empty.with-galago { min-height: 300px; }
+.empty-galago {
+  position: absolute; left: 50%; top: 50%; width: min(300px, 80%); height: auto;
+  transform: translate(-50%, -60%); pointer-events: none; user-select: none;
+}
+.empty p { position: relative; margin: 0 0 4px; max-width: 300px; }
+.empty .empty-title { color: var(--text); font-weight: 600; }
+.empty.with-galago .empty-title { margin-top: 140px; }
+.center { text-align: center; }
+.count { margin: 4px 2px 8px; }
+
+/* Patiënten (E2) */
+.list.patients .stack { display: flex; flex-direction: column; min-width: 0; }
+.list.patients .name { font-weight: 600; overflow-wrap: anywhere; }
+.list.patients .value { text-align: left; }
+.list.patients .row-btn { min-height: 64px; gap: 10px; }
+.pill {
+  flex: none; font-size: 0.8rem; color: var(--accent); background: var(--ok-bg);
+  border-radius: 999px; padding: 2px 10px;
+}
+.card.form-group { margin-top: 14px; }
+.card.form-group h3 { margin-top: 0; }
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.choice {
+  min-height: 44px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--card); color: var(--text); font: inherit; font-size: 0.95rem; cursor: pointer;
+}
+.choice.on { border: 2px solid var(--accent); background: var(--ok-bg); color: var(--accent); font-weight: 700; }
+label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; }
+label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: none; }
+.preview { margin: 12px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--ok-bg); color: var(--ok); font-size: 0.9rem; }
+.check-panel { margin-bottom: 12px; }
+.check-panel ul { margin: 6px 0 10px; padding-left: 1.2em; }
+.check-panel li { margin-bottom: 6px; }
+.check-panel .btn { margin-top: 8px; }
+.strong { font-weight: 700; margin: 0; }
+.kv-list { display: block; margin: 0; }
+.kv { display: grid; grid-template-columns: 9.5em 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.kv:last-child { border-bottom: none; }
+.kv dt { color: var(--muted); font-size: 0.9rem; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
 
 /* --- Navigatielint ------------------------------------------------------------- */
 .navbar {

@@ -42,15 +42,16 @@ import {
   AlreadyOpenError, IdbBackend, openStorage, storageStatus, requestPersist,
 } from './store.js';
 import { SETTINGS_KIND, SETTINGS_SCHEMA, defaultSettings, normalizeSettings, withSetting } from './settings.js';
-import { measureChecks, measureBackup } from './benchmark.js';
+import { measureChecks, measureBackup, measurePatients } from './benchmark.js';
 import {
   PRESCRIBER_KIND, PRESCRIBER_SCHEMA, readPrescriber, validatePrescriber, isComplete,
 } from './prescriber.js';
 import { SIGNATURE_KIND, SIGNATURE_SCHEMA, readSignature, isValidSignature } from './signature.js';
 import {
   PATIENT_KIND, PATIENT_SCHEMA, PATIENT_COUNTER_KIND, PATIENT_COUNTER_SCHEMA, MAX_PATIENT_NUMBER,
-  validatePatient, readPatient, readCounter, formatNumber, sortKey,
+  MULTIPLE_BIRTH, validatePatient, formatNumber, sortKey, displayName, twinKey,
 } from './patient.js';
+import { readAllPatients, safeLastNumber, counterId } from './patientstore.js';
 
 export const ERASE_WORD = 'WISSEN';
 export const RECOVERY_GROUPS = 14;
@@ -64,6 +65,8 @@ export const MEASURE_CHECK_SIZES = Object.freeze([
 // Meting van grote back-ups (taak 7): ongeveer deze bestandsgroottes, de
 // laatste net onder de grens van 256 MiB (formaat §2.4).
 export const MEASURE_BACKUP_MIB = Object.freeze([64, 128, 250]);
+// Meting patiënten (E2, #58): inlezen en registreren bij zoveel dossiers.
+export const MEASURE_PATIENTS = Object.freeze([100, 1000, 5000]);
 
 // Herinnering aan een back-up (plan fase 1: na 7 dagen).
 export const BACKUP_REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -137,7 +140,7 @@ export const SECRET_SUBS = new Set(['password']);
 // Schermen van de werkstand. Een onbekende waarde (bijvoorbeeld uit een
 // latere opslag) valt terug op het hoofdscherm.
 export const WORK_TABS = Object.freeze(['patients', 'recipes', 'settings', 'more']);
-export const WORK_SUBS = Object.freeze(['password', 'about', 'measure', 'erase', 'audit', 'backup', 'prescriber']);
+export const WORK_SUBS = Object.freeze(['password', 'about', 'measure', 'erase', 'audit', 'backup', 'prescriber', 'patient', 'patient-new', 'patient-edit']);
 const MAX_WORK_FIELD = 10000;
 
 // Zo lang wacht vergrendelen of ontgrendelen hooguit op de opslag van de
@@ -199,67 +202,6 @@ class PatientNumberError extends Error {
   constructor() { super('Patiëntnummer niet zeker'); this.name = 'PatientNumberError'; }
 }
 
-// Het hoogste uitgegeven patiëntnummer, of null als dat niet zeker is
-// (review PR #56). Uitgifte gaat alleen door als alles klopt:
-// - er is hooguit één teller; de laatste versie is geldig en niet verwijderd;
-// - geen eerdere tellerstand is hoger (een teruggevallen teller zou het
-//   nummer van een vernietigd dossier opnieuw uitgeven);
-// - geen bestaande patiënt heeft een hoger nummer (vangnet);
-// - ontbreekt de teller, dan mogen er geen patiënten zijn en mag het logboek
-//   geen eerdere patiënt of teller tonen (ook niet als alles is vernietigd).
-// Een teruggezette oudere back-up is een apart geval: die bevat ook een
-// oudere geschiedenis (restrisico, plan E1).
-async function safeLastNumber(store, session) {
-  const counters = Array.from(new Set(store.records.filter((r) => r.kind === PATIENT_COUNTER_KIND).map((r) => r.id)));
-  if (counters.length > 1) return null;
-  let last;
-  if (counters.length === 1) {
-    const versions = await V.readRecordVersions(store, session, counters[0]);
-    const latest = versions[versions.length - 1];
-    if (!latest || latest.content.deleted) return null;
-    last = readCounter(latest.content.data);
-    if (last === null) return null;
-    for (const v of versions.slice(0, -1)) {
-      if (v.content.deleted) continue;
-      const earlier = readCounter(v.content.data);
-      if (earlier === null || earlier > last) return null;
-    }
-  } else {
-    if (store.records.some((r) => r.kind === PATIENT_KIND)) return null;
-    if (await auditShowsPatients(store, session)) return null;
-    last = 0;
-  }
-  if ((await highestPatientNumber(store, session)) > last) return null;
-  return last;
-}
-
-async function highestPatientNumber(store, session) {
-  const ids = Array.from(new Set(store.records.filter((r) => r.kind === PATIENT_KIND).map((r) => r.id)));
-  let highest = 0;
-  for (const id of ids) {
-    // Ook verwijderde versies tellen: ook dat nummer is uitgegeven.
-    for (const v of await V.readRecordVersions(store, session, id)) {
-      const n = v.content.deleted ? null : readPatient(v.content.data).number;
-      if (n) highest = Math.max(highest, Number(n.slice(NUMBER_DIGITS_FROM)));
-    }
-  }
-  return highest;
-}
-
-const NUMBER_DIGITS_FROM = 2;   // 'DH' + 6 cijfers
-
-// Toont het logboek ooit een patiënt of een teller? Alleen nodig als de teller
-// ontbreekt, dus in de praktijk één keer: bij de eerste patiënt.
-async function auditShowsPatients(store, session) {
-  let before = null;
-  do {
-    const page = await V.readAuditPage(store, session, { before });
-    if (page.entries.some((e) => e.kind === PATIENT_KIND || e.kind === PATIENT_COUNTER_KIND)) return true;
-    before = page.next;
-  } while (before !== null);
-  return false;
-}
-
 // Patiënten op naam in Nederlandse volgorde (achternaam zonder voorvoegsels
 // vooraan; accenten tellen niet), dan op nummer (review PR #56, P3).
 const NAME_ORDER = new Intl.Collator('nl', { sensitivity: 'base', numeric: true });
@@ -307,6 +249,7 @@ export class AppController {
       deleteDatabase: (options) => IdbBackend.deleteDatabase(undefined, options),
       measureChecks,
       measureBackup,
+      measurePatients,
       reload: () => globalThis.location.reload(),
       clock: () => new Date(),
       timer: () => globalThis.performance.now(),
@@ -358,6 +301,7 @@ export class AppController {
       audit: null,                // logboek: {entries, next}
       measurements: {},
       checkMeasurements: {},      // index in MEASURE_CHECK_SIZES -> {buildMs, fullMs, quickMs}
+      patientMeasurements: {},    // aantal uit MEASURE_PATIENTS -> {buildMs, readMs, createMs}
       backupMeasurements: {},     // MiB uit MEASURE_BACKUP_MIB -> {bytes, buildMs, writeMs, readMs} of {error}
       lastBackupAt: null,         // ms of null (meta.last_backup_at)
       backup: null,               // klaar om te delen: {id, name, bytes, createdAt, previousAt, saved, warned}
@@ -367,12 +311,15 @@ export class AppController {
       prescriber: {},             // geldige velden van de voorschrijver (stap D2)
       prescriberErrors: {},       // veld -> tekstsleutel van de fout bij opslaan
       signature: null,            // opgeslagen handtekening {type, width, height, png} (0.5.2)
-      patients: [],               // [{id, data}] na ontsleutelen, op naam (fase 2, E1)
+      patients: [],               // [{id, version, data}] na ontsleutelen, op naam (fase 2, E1)
       patientErrors: {},          // veld -> tekstsleutel van de fout bij opslaan
-      patientWarnings: {},        // veld -> tekstsleutel van een waarschuwing (bijv. 11-proef)
+      patientWarnings: {},        // veld -> tekstsleutel van een waarschuwing (11-proef, meerling)
+      patientTwins: [],           // mogelijke meerlingen bij de waarschuwing: [{id, number, name}]
+      openPatientId: null,        // geopende patiënt (E2)
     };
     this.prescriberId = null;
     this.signatureId = null;
+    this.highestNumber = 0;       // hoogste bestaande patiëntnummer (vangnet, besluit B1)
   }
 
   // --- Toestand ----------------------------------------------------------------
@@ -577,7 +524,7 @@ export class AppController {
     this.set({
       view: 'halted', backup: null, haltCode: code, haltCheck: this.checkKind, checking: false,
       step: null, recoveryKey: null, audit: null, prescriber: {}, prescriberErrors: {}, signature: null,
-      patients: [], patientErrors: {}, patientWarnings: {},
+      patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
     });
     this.checkKind = null;
     this.auditToken += 1;
@@ -738,7 +685,7 @@ export class AppController {
       this.applySettings(settings);
       this.applyPrescriber(prescriber);
       this.applySignature(signature);
-      this.set({ patients });
+      this.applyPatients(patients);
       const work = await this.loadWork(session);
       this.alive(gen);
       this.set({ work });
@@ -877,19 +824,18 @@ export class AppController {
     if (Object.keys(this.state.prescriberErrors).length) this.set({ prescriberErrors: {} });
   }
 
-  // --- Patiënten (fase 2, E1) --------------------------------------------------------
+  // --- Patiënten (fase 2: E1, E2) --------------------------------------------------
 
   // Leest en ontsleutelt alle patiënten; verandert niets aan de toestand.
-  // Een verwijderde versie telt niet mee.
+  // Geeft ook het hoogste patiëntnummer (vangnet bij de uitgifte, besluit B1).
   async readPatients(session) {
-    const store = this.backend.store;
-    const ids = Array.from(new Set(store.records.filter((r) => r.kind === PATIENT_KIND).map((r) => r.id))).sort();
-    const out = [];
-    for (const id of ids) {
-      const rec = await V.readRecord(store, session, id);
-      if (rec && !rec.content.deleted) out.push({ id, data: readPatient(rec.content.data) });
-    }
-    return sortPatients(out);
+    const { patients, highest } = await readAllPatients(this.backend.store, session);
+    return { patients: sortPatients(patients), highest };
+  }
+
+  applyPatients({ patients, highest }) {
+    this.highestNumber = highest;
+    this.set({ patients });
   }
 
   // De datum van vandaag (jjjj-mm-dd, lokale tijd): grens voor de geboortedatum.
@@ -898,82 +844,137 @@ export class AppController {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  // Controle vóór opslaan. Fouten: niets geschreven. Waarschuwingen (zoals een
-  // BSN dat de 11-proef niet haalt): alleen opslaan met acceptWarnings.
-  checkPatient(input, acceptWarnings) {
+  // Mogelijke meerlingen (R3): andere patiënten met dezelfde geslachtsnaam en
+  // geboortedatum, behalve als beide al als meerling zijn gemarkeerd.
+  possibleTwins(data, selfId = null) {
+    const key = twinKey(data);
+    if (!key) return [];
+    return this.state.patients.filter((p) => p.id !== selfId && twinKey(p.data) === key
+      && !(data[MULTIPLE_BIRTH] && p.data[MULTIPLE_BIRTH]));
+  }
+
+  // Controle vóór opslaan. Fouten: niets geschreven. Waarschuwingen (een BSN
+  // dat de 11-proef niet haalt, een mogelijke meerling): alleen opslaan met
+  // acceptWarnings. `multipleBirth`: de gebruiker koos "Meerling": de nieuwe
+  // en de gevonden patiënten krijgen de vlag.
+  checkPatient(input, { acceptWarnings = false, multipleBirth = false, selfId = null } = {}) {
     const result = validatePatient(input, { today: this.today() });
     if (result.errors) {
-      this.set({ patientErrors: result.errors, patientWarnings: result.warnings });
+      this.set({ patientErrors: result.errors, patientWarnings: result.warnings, patientTwins: [] });
       this.say('patient.invalid');
       return null;
     }
-    if (Object.keys(result.warnings).length && !acceptWarnings) {
-      this.set({ patientErrors: {}, patientWarnings: result.warnings });
+    const data = multipleBirth ? Object.assign({}, result.data, { [MULTIPLE_BIRTH]: true }) : result.data;
+    const twins = this.possibleTwins(data, selfId);
+    const warnings = Object.assign({}, result.warnings);
+    if (twins.length && !multipleBirth) warnings.twin = 'patient.warn.twin';
+    if (Object.keys(warnings).length && !acceptWarnings) {
+      this.set({ patientErrors: {}, patientWarnings: warnings, patientTwins: twins.map((p) => ({ id: p.id, number: p.data.number, name: displayName(p.data) })) });
       this.say('patient.check');
       return null;
     }
-    return result.data;
+    const marks = multipleBirth
+      ? twins.filter((p) => !p.data[MULTIPLE_BIRTH]).map((p) => ({ id: p.id, data: Object.assign({}, p.data, { [MULTIPLE_BIRTH]: true }) }))
+      : [];
+    return { data, marks };
   }
 
-  // Nieuwe patiënt. Het nummer komt uit de teller; patiënt en teller gaan in
-  // één transactie. De teller wordt binnen de schrijfwachtrij gelezen, dus
-  // twee patiënten kunnen nooit hetzelfde nummer krijgen.
-  async createPatient(input, { acceptWarnings = false } = {}) {
+  // Na opslaan: de lijst bijwerken met de opgeslagen records.
+  storePatients(saved) {
+    const byId = new Map(this.state.patients.map((p) => [p.id, p]));
+    for (const p of saved) byId.set(p.id, p);
+    this.set({
+      patients: sortPatients(Array.from(byId.values())),
+      patientErrors: {}, patientWarnings: {}, patientTwins: [], lastFullCheckAt: this.session.lastFullCheckAt,
+    });
+  }
+
+  // Nieuwe patiënt. Het nummer komt uit de teller; patiënt, teller en zo nodig
+  // de vlag bij een meerling gaan in één transactie. De teller wordt binnen de
+  // schrijfwachtrij gelezen (safeLastNumber), dus een nummer wordt nooit
+  // opnieuw uitgegeven.
+  async createPatient(input, options = {}) {
     if (this.state.view !== 'ready') return false;
-    const data = this.checkPatient(input, acceptWarnings);
-    if (!data) return false;
+    const checked = this.checkPatient(input, options);
+    if (!checked) return false;
     return this.guard(async (gen) => {
-      let record = null;
-      await this.queue.run(this.session, async (store, s, now) => {
-        // Alles op de opslag van deze transactie, binnen de schrijfwachtrij.
-        const last = await safeLastNumber(store, s);
+      let saved = null;
+      let issued = 0;
+      const tx = await this.queue.run(this.session, async (store, s, now) => {
+        const last = await safeLastNumber(store, s, this.highestNumber);
         if (last === null) throw new PatientNumberError();
-        const counter = store.records.find((r) => r.kind === PATIENT_COUNTER_KIND);
         if (last >= MAX_PATIENT_NUMBER) throw new PatientLimitError();
-        record = Object.assign({ number: formatNumber(last + 1) }, data);
-        const tx = await V.putRecordsTx(store, s, {
+        issued = last + 1;
+        const record = Object.assign({ number: formatNumber(issued) }, checked.data);
+        saved = [{ data: record }].concat(checked.marks);
+        return V.putRecordsTx(store, s, {
           items: [
             { kind: PATIENT_KIND, data: record, schema: PATIENT_SCHEMA },
-            { id: counter ? counter.id : undefined, kind: PATIENT_COUNTER_KIND, data: { last: last + 1 }, schema: PATIENT_COUNTER_SCHEMA },
-          ],
+            { id: counterId(store), kind: PATIENT_COUNTER_KIND, data: { last: issued }, schema: PATIENT_COUNTER_SCHEMA },
+          ].concat(checked.marks.map((m) => ({ id: m.id, kind: PATIENT_KIND, data: m.data, schema: PATIENT_SCHEMA }))),
           now,
         });
-        record = { id: tx.putRecords[0].id, data: record };
-        return tx;
       });
       this.alive(gen);
-      this.set({
-        patients: sortPatients(this.state.patients.concat([record])),
-        patientErrors: {}, patientWarnings: {}, lastFullCheckAt: this.session.lastFullCheckAt,
-      });
-      this.say('patient.saved', { number: record.data.number });
+      this.highestNumber = Math.max(this.highestNumber, issued);
+      const rows = [tx.putRecords[0]].concat(tx.putRecords.slice(2));
+      this.storePatients(saved.map((p, i) => ({ id: rows[i].id, version: rows[i].version, data: p.data })));
+      this.say('patient.saved', { number: saved[0].data.number });
     }, { messages: { PatientLimitError: 'patient.full', PatientNumberError: 'patient.numberUnsafe' } });
   }
 
   // Persoonsgegevens wijzigen; het nummer blijft.
-  async updatePatient(id, input, { acceptWarnings = false } = {}) {
+  async updatePatient(id, input, options = {}) {
     if (this.state.view !== 'ready') return false;
     const current = this.state.patients.find((p) => p.id === id);
     if (!current) return false;
-    const data = this.checkPatient(input, acceptWarnings);
-    if (!data) return false;
-    const record = Object.assign({ number: current.data.number }, data);
+    const checked = this.checkPatient(input, Object.assign({}, options, { selfId: id }));
+    if (!checked) return false;
+    const record = Object.assign({ number: current.data.number }, checked.data);
+    const items = [{ id, data: record }].concat(checked.marks);
     return this.guard(async (gen) => {
-      await this.queue.run(this.session, (store, s, now) => V.putRecordsTx(store, s, {
-        items: [{ id, kind: PATIENT_KIND, data: record, schema: PATIENT_SCHEMA }], now,
+      const tx = await this.queue.run(this.session, (store, s, now) => V.putRecordsTx(store, s, {
+        items: items.map((p) => ({ id: p.id, kind: PATIENT_KIND, data: p.data, schema: PATIENT_SCHEMA })), now,
       }));
       this.alive(gen);
-      this.set({
-        patients: sortPatients(this.state.patients.map((p) => (p.id === id ? { id, data: record } : p))),
-        patientErrors: {}, patientWarnings: {}, lastFullCheckAt: this.session.lastFullCheckAt,
-      });
+      this.storePatients(items.map((p, i) => ({ id: p.id, version: tx.putRecords[i].version, data: p.data })));
       this.say('patient.updated', { number: record.number });
     });
   }
 
+  // Een patiënt openen (E2): eerst een regel `view` in het logboek, dan pas
+  // de gegevens op het scherm; mislukt het loggen, dan opent het dossier niet.
+  // Eén regel per keer dat de gebruiker het dossier opent (besluit 5 plan
+  // fase 2); opnieuw tekenen of terugkomen geeft geen nieuwe regel.
+  async openPatient(id) {
+    if (this.state.view !== 'ready') return false;
+    const p = this.state.patients.find((x) => x.id === id);
+    if (!p) return false;
+    return this.guard(async (gen) => {
+      await this.queue.run(this.session, (store, s, now) => V.auditTx(store, s, [
+        { action: 'view', kind: PATIENT_KIND, record_id: id, version: p.version },
+      ], { now }));
+      this.alive(gen);
+      this.set({ openPatientId: id, patientErrors: {}, patientWarnings: {}, patientTwins: [], lastFullCheckAt: this.session.lastFullCheckAt });
+      this.showScreen('patients', 'patient');
+    });
+  }
+
+  closePatient() {
+    this.set({ openPatientId: null, patientErrors: {}, patientWarnings: {}, patientTwins: [] });
+    this.showScreen('patients', null);
+  }
+
+  // Formulier van een nieuwe patiënt, of wijzigen van de geopende patiënt.
+  showPatientForm(mode) {
+    if (mode === 'edit' && !this.state.openPatientId) return;
+    this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
+    this.showScreen('patients', mode === 'edit' ? 'patient-edit' : 'patient-new');
+  }
+
   clearPatientMessages() {
     if (Object.keys(this.state.patientErrors).length || Object.keys(this.state.patientWarnings).length) {
-      this.set({ patientErrors: {}, patientWarnings: {} });
+      this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
     }
   }
 
@@ -1334,6 +1335,17 @@ export class AppController {
     });
   }
 
+  // Duur van patiënten inlezen en registreren bij veel verzonnen dossiers, in
+  // het geheugen (benchmark.js, E2 en #58); er wordt niets opgeslagen.
+  async measurePatientCount(count) {
+    if (!MEASURE_PATIENTS.includes(count)) return false;
+    return this.guard(async (gen) => {
+      const result = await this.deps.measurePatients({ count, timer: this.deps.timer, now: this.deps.clock() });
+      this.alive(gen);
+      this.set({ patientMeasurements: Object.assign({}, this.state.patientMeasurements, { [count]: result }) });
+    });
+  }
+
   // --- Vergrendelen en wissen ---------------------------------------------------------
 
   // Laat sessie en geheimen los, sluit opslag en slot, en herlaadt de pagina:
@@ -1356,9 +1368,10 @@ export class AppController {
       view: 'locking', step: null, recoveryKey: null, groups: null, busy: false, message: null,
       audit: null, checking: false, backup: null, fileCheck: null, work: defaultWork(),
       prescriber: {}, prescriberErrors: {}, signature: null,
-      patients: [], patientErrors: {}, patientWarnings: {},
+      patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
     });
     this.prescriberId = null;
+    this.highestNumber = 0;
     this.signatureId = null;
     try {
       // Nu NullWorkStore: er wordt niets bewaard. Vergrendelen wacht hooguit
@@ -1396,10 +1409,11 @@ export class AppController {
     // Ontsleutelde gegevens meteen uit het geheugen, zoals bij vergrendelen,
     // ook als het wissen daarna lang duurt of mislukt (review PR #56, P2).
     this.prescriberId = null;
+    this.highestNumber = 0;
     this.signatureId = null;
     this.set({
       busy: true, message: null, prescriber: {}, prescriberErrors: {}, signature: null,
-      patients: [], patientErrors: {}, patientWarnings: {},
+      patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
     });
     const storage = this.storage;
     let ok = true;

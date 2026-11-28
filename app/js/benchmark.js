@@ -18,8 +18,12 @@ import {
   writeKeysDigest, keyringDigest, sealCheckpoint,
 } from './crypto.js';
 import {
-  applyTx, createInstallation, emptyStore, fullCheck, quickCheck, buildBackupFile, inspectBackup,
+  applyTx, createInstallation, emptyStore, fullCheck, quickCheck, buildBackupFile, inspectBackup, putRecordsTx,
 } from './vault.js';
+import {
+  PATIENT_KIND, PATIENT_SCHEMA, PATIENT_COUNTER_KIND, PATIENT_COUNTER_SCHEMA, formatNumber,
+} from './patient.js';
+import { readAllPatients, safeLastNumber, counterId } from './patientstore.js';
 
 export const BENCH_KIND = 'meting';
 
@@ -32,7 +36,9 @@ function throwawayPassword() {
 
 // Geeft {store, session, password}. now: tijdstip van alle regels.
 // padBytes: opvulling per recordversie (standaard ongeveer 1 KiB per versie).
-export async function buildBenchStore({ auditRows, recordVersions, now = new Date(), padBytes = 800 }) {
+// makeRecord(i): optioneel {kind, content} voor record i (meting patiënten);
+// anders nepinhoud van kind BENCH_KIND.
+export async function buildBenchStore({ auditRows, recordVersions, now = new Date(), padBytes = 800, makeRecord = null }) {
   const password = throwawayPassword();
   const { tx, session } = await createInstallation({ password, now });
   const store = emptyStore();
@@ -48,8 +54,8 @@ export async function buildBenchStore({ auditRows, recordVersions, now = new Dat
     const id = globalThis.crypto.randomUUID();
     ids.push(id);
     // Standaard ongeveer 1 KiB per versie, zoals een kort dossierstuk.
-    const content = { schema: 1, data: { n: i, pad: '0'.repeat(padBytes) } };
-    const row = await sealRecord(keys.record, epoch, { id, version: 1, kid, kind: BENCH_KIND, updated_at: ts }, content);
+    const made = makeRecord ? makeRecord(i) : { kind: BENCH_KIND, content: { schema: 1, data: { n: i, pad: '0'.repeat(padBytes) } } };
+    const row = await sealRecord(keys.record, epoch, { id, version: 1, kid, kind: made.kind, updated_at: ts }, made.content);
     store.records.push(row);
     recordRows.push(row);
   }
@@ -133,4 +139,43 @@ export async function measureBackup({ targetBytes, timer = () => globalThis.perf
   } catch (err) {
     return { error: (err && err.name) || 'Error' };
   }
+}
+
+// --- Meting patiënten (fase 2, E2; #58) ------------------------------------------------------
+
+// Verzonnen patiënt voor de meting: geen echte persoon, geen BSN.
+function benchPatient(i) {
+  return {
+    number: formatNumber(i + 1), family_name: 'Meting', initials: 'A.', name_usage: 'N',
+    birth_date: '1980-01-01', relation: 'other',
+  };
+}
+
+// Bouwt een nep-opslag met `count` patiënten en een teller, en meet:
+// - readMs: alle patiënten inlezen zoals na ontgrendelen (readAllPatients);
+// - createMs: één nieuwe patiënt voorbereiden zoals de schrijfwachtrij doet
+//   (safeLastNumber met het bekende hoogste nummer, putRecordsTx).
+// Er wordt niets opgeslagen. Geeft {buildMs, readMs, createMs}.
+export async function measurePatients({ count, timer = () => globalThis.performance.now(), now = new Date() }) {
+  const t0 = timer();
+  const { store, session } = await buildBenchStore({
+    auditRows: 1, recordVersions: count + 1, now,
+    makeRecord: (i) => (i < count
+      ? { kind: PATIENT_KIND, content: { schema: PATIENT_SCHEMA, data: benchPatient(i) } }
+      : { kind: PATIENT_COUNTER_KIND, content: { schema: PATIENT_COUNTER_SCHEMA, data: { last: count } } }),
+  });
+  const t1 = timer();
+  const { highest } = await readAllPatients(store, session);
+  const t2 = timer();
+  const last = await safeLastNumber(store, session, highest);
+  if (last !== count) throw new Error('Meting: onverwacht patiëntnummer');
+  await putRecordsTx(store, session, {
+    items: [
+      { kind: PATIENT_KIND, data: benchPatient(last), schema: PATIENT_SCHEMA },
+      { id: counterId(store), kind: PATIENT_COUNTER_KIND, data: { last: last + 1 }, schema: PATIENT_COUNTER_SCHEMA },
+    ],
+    now,
+  });
+  const t3 = timer();
+  return { buildMs: Math.round(t1 - t0), readMs: Math.round(t2 - t1), createMs: Math.round(t3 - t2) };
 }

@@ -23,7 +23,11 @@ bewaren (record `patient`, met een patiëntnummer `DH000001`, …; formaat
 §6.3). Tot de review van de keten en het vaststellen van formaat 1 alleen
 **testgegevens** ([vóór echte dossiers](voor-echte-dossiers.md)). Het
 patiëntnummer is het pseudoniem in het incidentenregister; de koppeling met
-de persoon staat alleen in de versleutelde app.
+de persoon staat alleen in de versleutelde app. Vanaf 0.6.1 (E2) zijn er
+schermen: lijst, zoeken, nieuwe patiënt, persoonsgegevens bekijken en
+wijzigen. Zoeken gebeurt alleen in het geheugen; de zoektekst wordt nergens
+bewaard. Elke keer dat een patiënt wordt geopend, staat er een regel in het
+logboek (zonder inhoud).
 
 ## Verwerking: persoonlijk patiëntendossier
 

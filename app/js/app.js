@@ -7,11 +7,15 @@ import {
 } from './dom.js';
 import { t } from './i18n.js';
 import {
-  AppController, ERASE_WORD, MEASURE_ITERATIONS, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, backupDue,
+  AppController, ERASE_WORD, MEASURE_ITERATIONS, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, MEASURE_PATIENTS, backupDue,
 } from './controller.js';
 import { SETTINGS, PRESETS, isPreset } from './settings.js';
 import { PRESCRIBER_FIELDS, PRESCRIBER_INPUT, formValues } from './prescriber.js';
 import { SignatureError, fromSource, fromFile, drawSignature } from './signature.js';
+import {
+  PATIENT_FIELDS, NAME_USAGES, SEXES, RELATIONS, MULTIPLE_BIRTH, formValues as patientStart,
+  displayName, formatDate, matchesQuery,
+} from './patient.js';
 
 // Nooit in een frame draaien (de header frame-ancestors werkt pas zodra de
 // service worker de pagina serveert).
@@ -32,6 +36,7 @@ const ui = {
   file: null,               // gekozen back-upbestand (File); overleeft opnieuw tekenen
   clearInputs: false,
   other: {},                // instellingen waarbij "Anders" open staat (#29); per tabblad
+  patientQuery: '',         // zoektekst patiënten: alleen in het geheugen, nooit in de werkstand (E2)
 };
 
 const sw = {
@@ -254,7 +259,7 @@ setInterval(() => app.idleTick(), 10 * 1000);
 
 const SUCCESS = new Set([
   k('recovery.done'), k('password.changed'), k('settings.saved'), k('check.ok'), k('backup.ready'), k('fileCheck.ok'),
-  k('prescriber.saved'),
+  k('prescriber.saved'), k('patient.saved'), k('patient.updated'),
 ]);
 
 const HALT_TEXT = {
@@ -1006,6 +1011,267 @@ function prescriberEditScreen() {
   });
 }
 
+// --- Schermen: patiënten (fase 2, E2) ------------------------------------------------------
+//
+// Formulier volgens patient.js (NHG HIS-Referentiemodel, dossierdeel
+// Persoonsgegevens). Velden zijn werkvelden (alleen in het geheugen, nu
+// NullWorkStore); keuzelijsten, relatie en de vlag meerling staan ook in de
+// werkstand, zodat ze opnieuw tekenen overleven.
+
+const PATIENT_GROUPS = [
+  [k('patient.group.name'), ['family_name', 'family_prefix', 'given_names', 'initials', 'call_name', 'name_usage', 'partner_name', 'partner_prefix', 'pseudonym']],
+  [k('patient.group.birth'), ['birth_date', 'sex', MULTIPLE_BIRTH]],
+  [k('patient.group.relation'), ['relation']],
+  [k('patient.group.id'), ['bsn']],
+  [k('patient.group.contact'), ['address', 'postcode', 'city', 'phone', 'email']],
+  [k('patient.group.care'), ['gp', 'pharmacy', 'insurer', 'policy_number']],
+];
+
+const PATIENT_LABEL = {
+  family_name: k('patient.field.family_name'), family_prefix: k('patient.field.family_prefix'),
+  partner_name: k('patient.field.partner_name'), partner_prefix: k('patient.field.partner_prefix'),
+  name_usage: k('patient.field.name_usage'), pseudonym: k('patient.field.pseudonym'),
+  given_names: k('patient.field.given_names'), initials: k('patient.field.initials'), call_name: k('patient.field.call_name'),
+  sex: k('patient.field.sex'), birth_date: k('patient.field.birth_date'), relation: k('patient.field.relation'),
+  bsn: k('patient.field.bsn'), address: k('patient.field.address'), postcode: k('patient.field.postcode'),
+  city: k('patient.field.city'), phone: k('patient.field.phone'), email: k('patient.field.email'),
+  gp: k('patient.field.gp'), pharmacy: k('patient.field.pharmacy'), insurer: k('patient.field.insurer'),
+  policy_number: k('patient.field.policy_number'), [MULTIPLE_BIRTH]: k('patient.multipleBirth'),
+};
+const PATIENT_HINT = {
+  family_name: k('patient.hint.family_name'), family_prefix: k('patient.hint.family_prefix'),
+  initials: k('patient.hint.initials'), name_usage: k('patient.hint.name_usage'), sex: k('patient.hint.sex'),
+  bsn: k('patient.hint.bsn'), relation: k('patient.hint.relation'),
+};
+const USAGE_LABEL = {
+  N: k('patient.usage.N'), E: k('patient.usage.E'), EN: k('patient.usage.EN'), NE: k('patient.usage.NE'), P: k('patient.usage.P'),
+};
+const SEX_LABEL = { O: k('patient.sex.O'), M: k('patient.sex.M'), V: k('patient.sex.V'), N: k('patient.sex.N') };
+const PATIENT_ERRORS = [
+  k('patient.error.required'), k('patient.error.text'), k('patient.error.choice'), k('patient.error.initials'),
+  k('patient.error.date'), k('patient.error.bsn'), k('patient.error.postcode'), k('patient.error.phone'),
+  k('patient.error.email'), k('patient.error.nameOrInitials'), k('patient.error.unknown'),
+];
+const PATIENT_WARNINGS = [k('patient.warn.bsn'), k('patient.warn.twin')];
+const REQUIRED = new Set(['family_name', 'name_usage', 'birth_date', 'relation']);
+const PATIENT_INPUT = {
+  family_name: { autocapitalize: 'words' }, partner_name: { autocapitalize: 'words' }, pseudonym: { autocapitalize: 'words' },
+  given_names: { autocapitalize: 'words' }, call_name: { autocapitalize: 'words' },
+  family_prefix: { autocapitalize: 'none' }, partner_prefix: { autocapitalize: 'none' }, initials: { autocapitalize: 'characters' },
+  birth_date: { type: 'date' }, bsn: { inputmode: 'numeric' }, address: { autocapitalize: 'words' },
+  postcode: { autocapitalize: 'characters' }, city: { autocapitalize: 'words' },
+  phone: { type: 'tel', inputmode: 'tel' }, email: { type: 'email', autocapitalize: 'none' },
+};
+
+function openPatient() {
+  return app.state.patients.find((p) => p.id === app.state.openPatientId) || null;
+}
+
+// Huidige waarde van een veld: de werkstand, anders de beginwaarde.
+function patientField(name, start) {
+  const form = app.state.work.form;
+  const id = 'pt-' + name;
+  if (form && Object.prototype.hasOwnProperty.call(form.fields, id)) return form.fields[id];
+  if (name === MULTIPLE_BIRTH) return start[MULTIPLE_BIRTH] ? 'true' : 'false';
+  return start[name] || '';
+}
+
+function patientValues() {
+  const out = {};
+  for (const f of PATIENT_FIELDS) {
+    const node = document.getElementById('pt-' + f.field);
+    out[f.field] = node ? node.value : patientField(f.field, {});
+  }
+  out.relation = patientField('relation', {});
+  const flag = document.getElementById('pt-' + MULTIPLE_BIRTH);
+  out[MULTIPLE_BIRTH] = flag ? flag.checked : false;
+  return out;
+}
+
+function updatePreview() {
+  const node = document.getElementById('pt-preview');
+  if (node) node.textContent = displayName(patientValues()) || '–';
+}
+
+function choose(name, val) {
+  app.setWorkField('pt-' + name, val);
+  render();
+}
+
+function patientInput(name, start, errors) {
+  const id = 'pt-' + name;
+  const err = errors[name];
+  const hintKey = err ? null : PATIENT_HINT[name];
+  const label = t(PATIENT_LABEL[name]) + (REQUIRED.has(name) ? ' ' + t('patient.required') : '');
+  const described = err || hintKey ? id + '-hint' : null;
+  let input;
+  if (name === 'name_usage' || name === 'sex') {
+    const options = name === 'name_usage'
+      ? NAME_USAGES.map((c) => [c, t(USAGE_LABEL[c])])
+      : [['', t('patient.sex.none')]].concat(SEXES.map((c) => [c, t(SEX_LABEL[c])]));
+    const cur = patientField(name, start) || (name === 'name_usage' ? 'N' : '');
+    input = el('select', {
+      id, name: id, 'aria-invalid': err ? 'true' : null, 'aria-describedby': described,
+      onchange: (event) => choose(name, event.target.value),
+    }, options.map(([v, text]) => el('option', { value: v, selected: v === cur }, text)));
+  } else if (name === 'relation') {
+    const cur = patientField(name, start);
+    return el('div', { class: 'field-group' },
+      el('p', { class: 'field-label', id: id + '-label' }, label),
+      el('div', { class: 'choices', role: 'group', 'aria-labelledby': id + '-label', 'aria-describedby': described },
+        RELATIONS.map((r) => el('button', {
+          type: 'button', class: cur === r ? 'choice on' : 'choice', 'aria-pressed': cur === r ? 'true' : 'false',
+          onclick: () => choose('relation', r),
+        }, t(RELATION_LABEL[r])))),
+      described ? el('p', { class: err ? 'hint error' : 'hint', id: id + '-hint' }, err ? patientErrorText(err) : t(hintKey)) : null);
+  } else if (name === MULTIPLE_BIRTH) {
+    return el('label', { class: 'check' },
+      el('input', {
+        id, type: 'checkbox', checked: patientField(name, start) === 'true',
+        onchange: (event) => app.setWorkField(id, String(event.target.checked)),
+      }),
+      el('span', {}, t('patient.multipleBirthLabel')));
+  } else {
+    input = el('input', Object.assign({
+      id, name: id, type: 'text', 'data-work': '', spellcheck: 'false', value: patientField(name, start),
+      'aria-invalid': err ? 'true' : null, 'aria-describedby': described,
+      oninput: ['family_name', 'family_prefix', 'given_names', 'initials', 'partner_name', 'partner_prefix', 'pseudonym'].includes(name) ? updatePreview : null,
+    }, PATIENT_INPUT[name] || {}));
+  }
+  return [
+    el('label', { for: id }, label),
+    input,
+    described ? el('p', { class: err ? 'hint error' : 'hint', id: id + '-hint' }, err ? patientErrorText(err) : t(hintKey)) : null,
+  ];
+}
+
+function patientErrorText(key) {
+  return PATIENT_ERRORS.includes(key) ? t(key) : t('patient.error.text');
+}
+
+function visibleField(name, start) {
+  const usage = patientField('name_usage', start) || 'N';
+  if (name === 'partner_name' || name === 'partner_prefix') return ['E', 'EN', 'NE'].includes(usage);
+  if (name === 'pseudonym') return usage === 'P';
+  return true;
+}
+
+// Controle bij opslaan (BSN, meerling): eigen keuze, niets opgeslagen tot de
+// gebruiker kiest.
+function patientWarningPanel(save) {
+  const w = app.state.patientWarnings;
+  const keys = Object.keys(w);
+  if (!keys.length) return null;
+  const twins = app.state.patientTwins;
+  return el('div', { class: 'note warn check-panel', role: 'alert', tabindex: '-1' },
+    el('p', { class: 'strong' }, t('patient.checkTitle')),
+    el('ul', {}, keys.map((key) => el('li', {},
+      PATIENT_WARNINGS.includes(w[key]) ? t(w[key]) : t('patient.warn.bsn'),
+      key === 'twin' && twins.length ? el('span', { class: 'twins' }, ' ' + twins.map((x) => x.name + ' (' + x.number + ')').join(', ')) : null))),
+    w.twin ? button(t('patient.saveTwin'), () => save({ acceptWarnings: true, multipleBirth: true }), 'primary') : null,
+    button(w.twin ? t('patient.saveNoTwin') : t('patient.saveAnyway'), () => save({ acceptWarnings: true }), w.twin ? '' : 'primary'),
+    button(t('patient.backToForm'), () => { app.clearPatientMessages(); app.say(null); }, 'link'));
+}
+
+function patientForm(mode) {
+  const current = mode === 'edit' ? openPatient() : null;
+  const start = patientStart(current ? current.data : null);
+  if (current && current.data[MULTIPLE_BIRTH]) start[MULTIPLE_BIRTH] = true;
+  const errors = app.state.patientErrors;
+  const save = async (options = {}) => {
+    const values = patientValues();
+    const ok = mode === 'edit'
+      ? await app.updatePatient(current.id, values, options)
+      : await app.createPatient(values, options);
+    if (!ok) {
+      // Waarschuwing of fout: bovenaan het paneel, of het eerste foute veld, in beeld.
+      const bad = root.querySelector('[aria-invalid="true"]');
+      const panel = root.querySelector('.check-panel');
+      if (panel) { const inner = root.querySelector('.inner'); if (inner) inner.scrollTop = 0; panel.focus(); }
+      else if (bad) bad.focus();
+      return;
+    }
+    if (mode === 'edit') app.showScreen('patients', 'patient');
+    else { ui.patientQuery = ''; app.showScreen('patients', null); }
+  };
+  const groups = PATIENT_GROUPS.map(([title, names]) => el('section', { class: 'card form-group' },
+    el('h3', {}, t(title)),
+    names.filter((n) => visibleField(n, start)).map((n) => patientInput(n, start, errors)),
+    title === 'patient.group.name'
+      ? el('p', { class: 'preview' }, t('patient.preview') + ' ', el('strong', { id: 'pt-preview' }, displayName(Object.assign({}, start, {
+        family_name: patientField('family_name', start), family_prefix: patientField('family_prefix', start),
+        given_names: patientField('given_names', start), initials: patientField('initials', start),
+        partner_name: patientField('partner_name', start), partner_prefix: patientField('partner_prefix', start),
+        pseudonym: patientField('pseudonym', start), name_usage: patientField('name_usage', start) || 'N',
+      })) || '–'))
+      : null));
+  return [
+    patientWarningPanel(save),
+    el('p', {}, mode === 'edit' ? t('patient.editText') : t('patient.newText')),
+    el('form', {
+      novalidate: true,
+      onsubmit: (event) => { event.preventDefault(); if (!app.state.busy) save(); },
+    }, groups,
+    el('button', { type: 'submit', class: 'btn primary', disabled: app.state.busy }, app.state.busy ? t('common.busy') : t('common.save')),
+    button(t('common.cancel'), () => {
+      app.clearPatientMessages(); app.say(null);
+      if (mode === 'edit') app.showScreen('patients', 'patient'); else app.showScreen('patients', null);
+    }, 'secondary')),
+    el('p', { class: 'muted' }, t('patient.encrypted')),
+  ];
+}
+
+function patientFormScreen(mode) {
+  const back = mode === 'edit'
+    ? backLink(t('patient.backToPatient'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('patients', 'patient'); })
+    : backLink(t('nav.patients'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('patients', null); });
+  return page({
+    head: header({ title: mode === 'edit' ? t('patient.editTitle') : t('patients.new'), back, lock: true }),
+    body: patientForm(mode),
+    navbar: true,
+  });
+}
+
+// Persoonsgegevens van de geopende patiënt (alleen na een regel `view`).
+function patientScreen() {
+  const p = openPatient();
+  const d = p.data;
+  const rows = [];
+  const add = (key, val) => { if (val) rows.push(el('div', { class: 'kv' }, el('dt', {}, t(key)), el('dd', {}, val))); };
+  add(k('patient.field.number'), d.number);
+  add('patient.field.family_name', [d.family_prefix, d.family_name].filter(Boolean).join(' '));
+  add('patient.field.partner_name', [d.partner_prefix, d.partner_name].filter(Boolean).join(' '));
+  add('patient.field.name_usage', d.name_usage ? t(USAGE_LABEL[d.name_usage]) : '');
+  add('patient.field.pseudonym', d.pseudonym);
+  add('patient.field.given_names', d.given_names);
+  add('patient.field.initials', d.initials);
+  add('patient.field.call_name', d.call_name);
+  add('patient.field.birth_date', formatDate(d.birth_date));
+  add('patient.field.sex', d.sex ? t(SEX_LABEL[d.sex]) : '');
+  add('patient.multipleBirth', d[MULTIPLE_BIRTH] ? t('common.yes') : '');
+  add('patient.field.relation', d.relation ? t(RELATION_LABEL[d.relation]) : '');
+  add('patient.field.bsn', d.bsn);
+  add('patient.field.address', [d.address, [d.postcode, d.city].filter(Boolean).join(' ')].filter(Boolean).join(', '));
+  add('patient.field.phone', d.phone);
+  add('patient.field.email', d.email);
+  add('patient.field.gp', d.gp);
+  add('patient.field.pharmacy', d.pharmacy);
+  add('patient.field.insurer', [d.insurer, d.policy_number].filter(Boolean).join(' · '));
+  return page({
+    head: header({
+      title: displayName(d), sub: d.number, lock: true,
+      back: backLink(t('nav.patients'), () => { app.say(null); app.closePatient(); }),
+    }),
+    body: [
+      el('h3', {}, t('patient.personal')),
+      el('section', { class: 'card' }, el('dl', { class: 'kv-list' }, rows)),
+      button(t('patient.edit'), () => { app.say(null); app.showPatientForm('edit'); }, 'primary'),
+      el('p', { class: 'muted' }, t('patient.moreLater')),
+    ],
+    navbar: true,
+  });
+}
+
 // --- Schermen: ontgrendelen en herstel ------------------------------------------------------
 
 function lockedScreen() {
@@ -1083,8 +1349,13 @@ function recoveryPasswordScreen() {
 
 // --- Schermen: ontgrendeld ---------------------------------------------------------------------
 
-function emptyState(text) {
-  return el('div', { class: 'empty' }, symbol('logo-g', 'empty-mark'), el('p', {}, text));
+// Lege toestand met de galago op de achtergrond (#46): decoratief, geen tekst
+// voor schermlezers.
+function emptyState(title, text) {
+  return el('div', { class: 'empty with-galago' },
+    el('img', { class: 'empty-galago', src: 'img/galago-open.svg', alt: '' }),
+    el('p', { class: 'empty-title' }, title),
+    text ? el('p', {}, text) : null);
 }
 
 function backupReminder() {
@@ -1105,17 +1376,51 @@ function awayNotice() {
 }
 
 function patientsTab() {
-  return [
+  const all = app.state.patients;
+  const head = [
     awayNotice(),
     backupReminder(),
-    el('div', { class: 'search' }, symbol('i-search'),
-      el('input', { type: 'search', placeholder: t('patients.search'), disabled: true, 'aria-label': t('patients.search') })),
-    emptyState(t('patients.empty')),
+    button(t('patients.new'), () => { app.showPatientForm('new'); app.say(null); render(); }, 'primary'),
   ];
+  if (!all.length) return head.concat([emptyState(t('patients.emptyTitle'), t('patients.emptyText')), el('p', { class: 'muted center' }, t('patients.testOnly'))]);
+  const q = ui.patientQuery;
+  const found = all.filter((p) => matchesQuery(p.data, q));
+  return head.concat([
+    el('div', { class: 'search' }, symbol('i-search'),
+      el('input', {
+        id: 'patient-search', type: 'search', value: q, placeholder: t('patients.search'),
+        'aria-label': t('patients.searchLabel'), autocomplete: 'off', spellcheck: 'false',
+        oninput: (event) => { ui.patientQuery = event.target.value; render(); },
+      })),
+    el('p', { class: 'muted count', role: 'status' }, q
+      ? t(found.length === 1 ? k('patients.foundOne') : k('patients.found'), { n: found.length })
+      : t('patients.count', { n: all.length })),
+    found.length
+      ? el('section', { class: 'card' }, el('ul', { class: 'list patients', 'aria-label': t('nav.patients') }, found.map(patientRow)))
+      : el('div', { class: 'empty' }, el('p', { class: 'empty-title' }, t('patients.noneFound')), el('p', {}, t('patients.noneFoundHint'))),
+  ]);
+}
+
+const RELATION_LABEL = {
+  self: k('patient.relation.self'), household: k('patient.relation.household'), family: k('patient.relation.family'),
+  acquaintance: k('patient.relation.acquaintance'), business: k('patient.relation.business'), other: k('patient.relation.other'),
+};
+
+function patientRow(p) {
+  return el('li', {}, el('button', {
+    type: 'button', class: 'row-btn', disabled: app.state.busy,
+    onclick: () => { app.say(null); app.openPatient(p.id); },
+  },
+  el('span', { class: 'label stack' },
+    el('span', { class: 'name' }, displayName(p.data)),
+    el('span', { class: 'value' }, formatDate(p.data.birth_date) + ' · ' + (p.data.number || ''))),
+  p.data[MULTIPLE_BIRTH] ? el('span', { class: 'pill' }, t('patient.multipleBirth')) : null,
+  el('span', { class: 'pill' }, t(RELATION_LABEL[p.data.relation] || k('patient.relation.other'))),
+  symbol('i-chev', 'chev')));
 }
 
 function recipesTab() {
-  return [el('h3', {}, t('recipes.recent')), emptyState(t('recipes.empty'))];
+  return [el('h3', {}, t('recipes.recent')), emptyState(t('recipes.emptyTitle'), t('recipes.empty'))];
 }
 
 // Keuzelijst in minuten voor een instelling; 0 heet "Direct".
@@ -1389,6 +1694,14 @@ function backupMeasureItem(mib) {
   return listItem(null, t('measure.backupSize', { mb: mib }), { value: val, onclick: () => app.measureBackup(mib) });
 }
 
+function patientMeasureItem(count) {
+  const r = app.state.patientMeasurements[count];
+  return listItem(null, t('measure.patientsSize', { n: new Intl.NumberFormat('nl-NL').format(count) }), {
+    value: r ? t('measure.patientsResult', { read: seconds(r.readMs, 2), create: seconds(r.createMs, 2) }) : t('measure.notYet'),
+    onclick: () => app.measurePatientCount(count),
+  });
+}
+
 function measureScreen() {
   const m = app.state.measurements;
   return page({
@@ -1412,6 +1725,9 @@ function measureScreen() {
       el('p', {}, t('measure.backupText')),
       el('section', { class: 'card' }, el('ul', { class: 'list' }, MEASURE_BACKUP_MIB.map(backupMeasureItem))),
       el('p', { class: 'muted' }, t('measure.backupNote')),
+      el('h3', {}, t('measure.patientsTitle')),
+      el('p', {}, t('measure.patientsText')),
+      el('section', { class: 'card' }, el('ul', { class: 'list' }, MEASURE_PATIENTS.map(patientMeasureItem))),
     ],
     navbar: true,
   });
@@ -1456,6 +1772,10 @@ function readyScreen() {
   if (sub === 'audit') return auditScreen();
   if (sub === 'erase') return eraseScreen(false);
   if (sub === 'backup') return backupScreen();
+  if (sub === 'patient-new') return patientFormScreen('new');
+  if ((sub === 'patient' || sub === 'patient-edit') && openPatient()) {
+    return sub === 'patient' ? patientScreen() : patientFormScreen('edit');
+  }
   const titles = {
     patients: t('nav.patients'), recipes: t('nav.recipes'), settings: t('nav.settings'), more: t('nav.more'),
   };
