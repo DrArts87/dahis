@@ -241,6 +241,7 @@ export default Object.freeze({
   'patient.updated': 'Gegevens van {number} opgeslagen.',
   'patient.numberUnsafe': 'Niet opgeslagen: het volgende patiëntnummer is niet zeker. Zet zo nodig een back-up terug.',
   'patient.warn.twin': 'Er is al een patiënt met dezelfde achternaam en geboortedatum. Gaat het om een meerling, of is dit dezelfde persoon?',
+  'patient.changed': 'Niet opgeslagen: de invoer is veranderd. Kijk het formulier na en sla opnieuw op.',
   'patient.full': 'Er kunnen geen nieuwe patiënten meer worden toegevoegd: alle nummers zijn uitgegeven.',
   'prescriber.encrypted': 'Je gegevens worden versleuteld bewaard en gaan mee in de back-up.',
   'prescriber.save': 'Opslaan',

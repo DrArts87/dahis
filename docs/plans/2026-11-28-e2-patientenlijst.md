@@ -169,3 +169,12 @@ een proef op de OnePlus; nog steeds alleen testgegevens.
 |---|---|
 | R1 [P2] Bij wijzigen gingen relatie en verborgen naamvelden verloren | `readPatientForm` (`patient.js`): per veld het invoerveld, anders de werkstand, anders het bewaarde dossier; `app.js` gebruikt het bij nieuw en wijzigen. Getest: alleen de telefoon wijzigen houdt relatie, naam echtgenoot en pseudoniem; een nieuwe patiënt heeft geen terugval |
 | R2 [P2] Een oude meerlingwaarschuwing kon een ander dossier markeren | Bevestigen (*Meerling*, *Toch opslaan*) geldt alleen voor de getoonde waarschuwing: vingerafdruk van invoer, waarschuwingen en kandidaten; anders eerst een nieuwe waarschuwing en niets opgeslagen. Een wijziging in het formulier laat het paneel vervallen. Getest voor meerling en BSN |
+
+Herreview (Codex, 2026-11-28): R1 opgelost; R2 deels. Een bevestiging werd
+nog geaccepteerd als er geen actieve waarschuwing meer was (na het wissen
+door een wijziging in het formulier). Verwerkt: *Toch opslaan* en *Meerling*
+gelden alleen bij een actieve waarschuwing met dezelfde vingerafdruk; zonder
+passende waarschuwing wordt niets opgeslagen of gemarkeerd (opnieuw
+waarschuwen, of de melding dat de invoer is veranderd), en de vlag meerling
+wordt alleen gezet als er kandidaten zijn. Getest voor invoer die bij een
+ander dossier past en voor invoer zonder kandidaat.

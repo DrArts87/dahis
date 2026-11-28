@@ -865,7 +865,6 @@ export class AppController {
       this.say('patient.invalid');
       return null;
     }
-    const data = multipleBirth ? Object.assign({}, result.data, { [MULTIPLE_BIRTH]: true }) : result.data;
     // Waarschuwingen en kandidaten voor de getoonde invoer (zonder de keuze
     // "Meerling"), zodat een bevestiging precies daarbij hoort.
     const shownTwins = this.possibleTwins(result.data, selfId);
@@ -876,7 +875,18 @@ export class AppController {
     // dezelfde waarschuwingen en dezelfde mogelijke meerlingen (review PR #59,
     // R2). Anders eerst een nieuwe waarschuwing; er wordt niets opgeslagen.
     const fingerprint = JSON.stringify({ selfId, data: result.data, warnings, twins: shownTwins.map((p) => p.id).sort() });
-    const confirmed = acceptWarnings && (this.pendingCheck === null || this.pendingCheck === fingerprint);
+    // Alleen een actieve waarschuwing met dezelfde vingerafdruk kan worden
+    // bevestigd (herreview PR #59, R2). Een bevestiging zonder passende
+    // waarschuwing schrijft niets: opnieuw waarschuwen, of als er niets meer
+    // te waarschuwen is, de melding dat de invoer is veranderd.
+    const confirming = acceptWarnings || multipleBirth;
+    const confirmed = confirming && this.pendingCheck !== null && this.pendingCheck === fingerprint;
+    if (confirming && !confirmed && !shown) {
+      this.pendingCheck = null;
+      this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
+      this.say('patient.changed');
+      return null;
+    }
     if (shown && !confirmed) {
       this.pendingCheck = fingerprint;
       this.set({ patientErrors: {}, patientWarnings: warnings, patientTwins: shownTwins.map((p) => ({ id: p.id, number: p.data.number, name: displayName(p.data) })) });
@@ -884,7 +894,9 @@ export class AppController {
       return null;
     }
     this.pendingCheck = null;
-    const marks = multipleBirth
+    const twin = multipleBirth && shownTwins.length > 0;
+    const data = twin ? Object.assign({}, result.data, { [MULTIPLE_BIRTH]: true }) : result.data;
+    const marks = twin
       ? shownTwins.filter((p) => !p.data[MULTIPLE_BIRTH]).map((p) => ({ id: p.id, data: Object.assign({}, p.data, { [MULTIPLE_BIRTH]: true }) }))
       : [];
     return { data, marks };
