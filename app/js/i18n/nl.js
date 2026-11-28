@@ -505,7 +505,7 @@ export default Object.freeze({
   'dossier.flagStaysOn': 'De attentievlag blijft zoals hij is (nu: aan).',
   'dossier.flagStaysOff': 'De attentievlag blijft zoals hij is (nu: uit).',
   'dossier.reopen': 'Heropenen',
-  'dossier.reopenHint': 'Haalt de einddatum weg; de episode is weer open.',
+  'dossier.reopenHint': 'Haalt de einddatum weg; het gegeven is weer open.',
   'dossier.form.hypNew': 'Overgevoeligheid toevoegen',
   'dossier.form.hypEdit': 'Overgevoeligheid wijzigen',
   'dossier.form.hypCorrect': 'Overgevoeligheid corrigeren',

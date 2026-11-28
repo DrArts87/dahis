@@ -2129,10 +2129,13 @@ test('E3: overgevoeligheid toevoegen, wijzigen, corrigeren en afsluiten; logboek
   assert.equal(app.openItem().data.end_date, '2026-11-25');
   assert.equal(app.openItem().data.attention, true, 'attentievlag blijft (besluit 13)');
   assert.equal(await app.closeItem('2026-11-25'), false, 'al afgesloten');
-  assert.equal(await app.reopenItem(), false, 'heropenen alleen bij een episode (besluit 12)');
+  assert.equal(await app.reopenItem(), true, 'heropenen kan ook bij een overgevoeligheid (B1, review PR #65 R3)');
+  assert.equal(app.openItem().data.end_date, undefined);
+  assert.equal(app.state.message.key, 'dossier.reopened');
   const audit = (await auditContents(dev.backend.disk)).slice(before);
   assert.deepEqual(audit.map((a) => [a.action, a.kind, a.version, a.detail]), [
     ['create', MED_KIND, 1, null], ['update', MED_KIND, 2, null], ['update', MED_KIND, 3, 'correction'], ['update', MED_KIND, 4, null],
+    ['update', MED_KIND, 5, null],
   ]);
   const text = JSON.stringify(audit);
   for (const secret of ['Testmiddel', 'Proefreactie', 'Proefbron', '2019-0']) assert.ok(!text.includes(secret), secret);
@@ -2264,5 +2267,64 @@ test('E3: een gegeven van een andere patiënt is niet te openen of te wijzigen',
   app.showItem(itemId);
   assert.notEqual(app.state.work.sub, 'item');
   assert.equal(app.state.openItemId, null);
+});
+
+// --- Review PR #65 -------------------------------------------------------------------------------
+
+test('review PR #65, R1: afsluiten zonder einddatum schrijft niets', async () => {
+  const { dev, app } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  await app.saveItem(HYP_INPUT);
+  const before = canon(dev.backend.disk);
+  for (const empty of ['', '   ', undefined]) {
+    assert.equal(await app.closeItem(empty), false);
+    assert.deepEqual(app.state.itemErrors, { end_date: 'dossier.error.required' });
+    assert.equal(app.state.message.key, 'dossier.invalid');
+  }
+  assert.equal(canon(dev.backend.disk), before, 'geen nieuwe versie en geen logregel');
+  assert.equal(app.openItem().data.end_date, undefined);
+});
+
+test('review PR #65, R2: bewaarde ICPC-titel en versie blijven; opnieuw kiezen neemt de ingeladen tabel over', async () => {
+  const { app } = await dossierApp();
+  app.showItemForm(EPISODE_KIND, 'new');
+  assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'R96', start_date: '2026-11-25' }), true);
+  // Een nieuwere tabel met een andere titel voor dezelfde code.
+  const newer = JSON.parse(testNaslagText());
+  newer.version = 100;
+  newer.entries = newer.entries.map(([c, tl]) => (c === 'R96' ? [c, 'Hernoemde proefklacht'] : [c, tl]));
+  newer.additions = [];
+  assert.equal(app.importNaslag(JSON.stringify(newer)), true);
+  // Alleen de tekst corrigeren: het bewaarde paar blijft.
+  app.showItemForm(EPISODE_KIND, 'correct');
+  assert.equal(await app.saveItem({ name: 'Verbeterde proefomschrijving', icpc_code: 'R96', icpc_reselect: false }), true);
+  let d = app.openItem().data;
+  assert.deepEqual([d.icpc_title, d.icpc_version], ['Proefklacht luchtweg', 99]);
+  // Dezelfde code bewust opnieuw gekozen: titel en versie samen uit de nieuwe tabel.
+  app.showItemForm(EPISODE_KIND, 'edit');
+  assert.equal(await app.saveItem({ icpc_code: 'R96', icpc_reselect: true }), true);
+  d = app.openItem().data;
+  assert.deepEqual([d.icpc_title, d.icpc_version, d.icpc_addition], ['Hernoemde proefklacht', 100, undefined]);
+  assert.equal(d.name, 'Verbeterde proefomschrijving', 'de eigen tekst blijft');
+});
+
+test('review PR #65, R3: einddatum van een afgesloten gegeven is aan te passen, niet leeg te maken', async () => {
+  const { dev, app } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  await app.saveItem(HYP_INPUT);
+  assert.equal(await app.closeItem('2026-11-20'), true);
+  for (const mode of ['edit', 'correct']) {
+    app.showItemForm(MED_KIND, mode);
+    const before = canon(dev.backend.disk);
+    assert.equal(await app.saveItem({ end_date: '' }), false, mode);
+    assert.deepEqual(app.state.itemErrors, { end_date: 'dossier.error.required' });
+    assert.equal(canon(dev.backend.disk), before);
+  }
+  app.showItemForm(MED_KIND, 'correct');
+  assert.equal(await app.saveItem({ end_date: '2026-11-21' }), true);
+  assert.equal(app.openItem().data.end_date, '2026-11-21');
+  // Heropenen alleen met de eigen knop.
+  assert.equal(await app.reopenItem(), true);
+  assert.equal(app.openItem().data.end_date, undefined);
 });
 

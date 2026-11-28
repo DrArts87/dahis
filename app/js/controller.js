@@ -1116,10 +1116,20 @@ export class AppController {
     if (form.mode === 'new' && form.kind === EPISODE_KIND && !this.icpc) { this.say('dossier.noIcpc'); return false; }
     const merged = mergeInput(form.kind, { inputs, saved: saved ? saved.data : null });
     merged.patient_id = patientId;
+    // Een afgesloten gegeven blijft afgesloten: de einddatum is aan te passen,
+    // niet leeg te maken. Heropenen gaat alleen met Heropenen (review PR #65, R3).
+    if (saved && saved.data.end_date && !String(merged.end_date || '').trim()) {
+      this.set({ itemErrors: { end_date: 'dossier.error.required' } });
+      this.say('dossier.invalid');
+      return false;
+    }
     // ICPC uit de naslag: code en titel horen bij elkaar (besluit 9).
     if (form.kind === EPISODE_KIND && Object.prototype.hasOwnProperty.call(inputs, 'icpc_code')) {
       const code = String(inputs.icpc_code || '').trim().toUpperCase();
-      const keepSaved = saved && saved.data.icpc_code === code;
+      // Dezelfde code zonder nieuwe keuze: het bewaarde paar blijft. Opnieuw
+      // gekozen in de lijst: titel, versie en vlag uit de ingeladen tabel
+      // (review PR #65, R2).
+      const keepSaved = saved && saved.data.icpc_code === code && inputs.icpc_reselect !== true;
       const row = keepSaved ? null : (this.icpc ? this.icpc.lookup(code) : null);
       if (keepSaved) {
         merged.icpc_title = saved.data.icpc_title;
@@ -1160,6 +1170,12 @@ export class AppController {
     if (this.state.view !== 'ready') return false;
     const it = this.openItem();
     if (!it || !isOpen(it) || it.data.patient_id !== this.state.openPatientId) return false;
+    // Zonder einddatum is er niets af te sluiten (review PR #65, R1).
+    if (!String(endDate || '').trim()) {
+      this.set({ itemErrors: { end_date: 'dossier.error.required' } });
+      this.say('dossier.invalid');
+      return false;
+    }
     const result = validateItem(it.kind, Object.assign({}, it.data, { end_date: endDate }), { today: this.today() });
     if (result.errors) {
       this.set({ itemErrors: { end_date: result.errors.end_date || 'dossier.error.date' } });
@@ -1174,12 +1190,13 @@ export class AppController {
     });
   }
 
-  // Heropenen van een afgesloten episode: een nieuwe versie zonder
-  // einddatum (besluit 12).
+  // Heropenen van een afgesloten gegeven: een nieuwe versie zonder
+  // einddatum (besluit 12; voor overgevoeligheden ook, besluit B1 bij
+  // review PR #65, R3).
   async reopenItem() {
     if (this.state.view !== 'ready') return false;
     const it = this.openItem();
-    if (!it || it.kind !== EPISODE_KIND || isOpen(it) || it.data.patient_id !== this.state.openPatientId) return false;
+    if (!it || isOpen(it) || it.data.patient_id !== this.state.openPatientId) return false;
     const data = Object.assign({}, it.data);
     delete data.end_date;
     return this.guard(async (gen) => {

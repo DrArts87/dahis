@@ -44,6 +44,7 @@ const ui = {
   closing: false,           // paneel "afsluiten" open bij het geopende gegeven
   icpcQuery: '',            // zoektekst ICPC in het formulier van een episode
   icpcChoice: null,         // gekozen ICPC-code in het formulier
+  icpcPicked: false,        // code in dit formulier opnieuw gekozen in de lijst (review PR #65, R2)
 };
 
 const sw = {
@@ -1378,7 +1379,7 @@ function dossierScreen() {
       el('section', { class: 'card' },
         el('ul', { class: 'list dossier' }, eps.open.map(itemRow), closedGroup('ep', eps.closed)),
         addButton(t('dossier.addEpisode'), () => {
-          ui.icpcQuery = ''; ui.icpcChoice = null; app.say(null); app.showItemForm(EPISODE_KIND, 'new');
+          ui.icpcQuery = ''; ui.icpcChoice = null; ui.icpcPicked = false; app.say(null); app.showItemForm(EPISODE_KIND, 'new');
         })),
       el('h3', {}, t('dossier.actions')),
       el('section', { class: 'card' },
@@ -1486,7 +1487,7 @@ function itemScreen() {
       el('p', { class: 'hint' }, t('dossier.editOrCorrect')),
       open && !ui.closing ? button(isEpisode ? t('dossier.closeEpisodeStart') : t('dossier.closeHypStart'), () => { ui.closing = true; app.say(null); render(); }, 'secondary') : null,
       closePanel,
-      !open && isEpisode ? [
+      !open ? [
         button(t('dossier.reopen'), () => { app.say(null); app.reopenItem(); }, 'secondary'),
         el('p', { class: 'hint' }, t('dossier.reopenHint')),
       ] : null,
@@ -1498,6 +1499,7 @@ function itemScreen() {
 function startItemForm(it, mode) {
   ui.icpcQuery = '';
   ui.icpcChoice = it.kind === EPISODE_KIND ? it.data.icpc_code : null;
+  ui.icpcPicked = false;
   ui.closing = false;
   app.showItemForm(it.kind, mode);
 }
@@ -1560,7 +1562,10 @@ function itemInputs(kind) {
   if (HYPERSENSITIVITY_KINDS.includes(kind) && form && Object.prototype.hasOwnProperty.call(form.fields, 'it-severity')) inputs.severity = form.fields['it-severity'];
   const flag = document.getElementById('it-attention');
   if (flag) inputs.attention = flag.checked;
-  if (kind === EPISODE_KIND) inputs.icpc_code = ui.icpcChoice || '';
+  if (kind === EPISODE_KIND) {
+    inputs.icpc_code = ui.icpcChoice || '';
+    inputs.icpc_reselect = ui.icpcPicked;
+  }
   return inputs;
 }
 
@@ -1643,12 +1648,16 @@ function hypGroups(kind, start, errors, mode, saved) {
 function episodeGroups(start, errors, mode) {
   const table = app.state.naslag;
   const chosen = ui.icpcChoice;
-  const row = chosen ? app.lookupIcpc(chosen) : null;
-  const chosenTitle = row ? row.title : (start.icpc_code === chosen ? start.icpc_title : null);
-  const chosenVersion = row ? table.version : start.icpc_version;
+  // Zonder nieuwe keuze het bewaarde paar tonen, zoals het wordt opgeslagen;
+  // na een keuze in de lijst de ingeladen tabel (review PR #65, R2).
+  const keep = !ui.icpcPicked && chosen && start.icpc_code === chosen;
+  const row = !keep && chosen ? app.lookupIcpc(chosen) : null;
+  const chosenTitle = keep ? start.icpc_title : (row ? row.title : null);
+  const chosenVersion = keep ? start.icpc_version : (row ? table.version : null);
   const results = table && ui.icpcQuery ? app.searchIcpc(ui.icpcQuery) : [];
   const pick = (r) => {
     ui.icpcChoice = r.code;
+    ui.icpcPicked = true;
     ui.icpcQuery = '';
     const nameNode = document.getElementById('it-name');
     if (nameNode && !nameNode.value.trim()) { nameNode.value = r.title; app.setWorkField('it-name', r.title); }
