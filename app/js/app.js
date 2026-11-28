@@ -14,7 +14,7 @@ import { PRESCRIBER_FIELDS, PRESCRIBER_INPUT, formValues } from './prescriber.js
 import { SignatureError, fromSource, fromFile, drawSignature } from './signature.js';
 import {
   PATIENT_FIELDS, NAME_USAGES, SEXES, RELATIONS, MULTIPLE_BIRTH, formValues as patientStart,
-  displayName, formatDate, matchesQuery,
+  displayName, formatDate, matchesQuery, readPatientForm,
 } from './patient.js';
 
 // Nooit in een frame draaien (de header frame-ancestors werkt pas zodra de
@@ -1076,25 +1076,35 @@ function patientField(name, start) {
   return start[name] || '';
 }
 
-function patientValues() {
-  const out = {};
+// Invoer van het formulier: wat op het scherm staat, anders de werkstand,
+// anders het bewaarde dossier (review PR #59, R1).
+function patientValues(saved = null) {
+  const inputs = {};
   for (const f of PATIENT_FIELDS) {
     const node = document.getElementById('pt-' + f.field);
-    out[f.field] = node ? node.value : patientField(f.field, {});
+    if (node) inputs[f.field] = node.value;
   }
-  out.relation = patientField('relation', {});
   const flag = document.getElementById('pt-' + MULTIPLE_BIRTH);
-  out[MULTIPLE_BIRTH] = flag ? flag.checked : false;
-  return out;
+  if (flag) inputs[MULTIPLE_BIRTH] = flag.checked;
+  const form = app.state.work.form;
+  return readPatientForm({ inputs, work: form ? form.fields : {}, saved });
+}
+
+// Na een wijziging in het formulier vervalt een getoonde waarschuwing: er
+// kan alleen bevestigd worden wat er staat (review PR #59, R2).
+function patientFormChanged() {
+  if (Object.keys(app.state.patientWarnings).length) app.clearPatientMessages();
 }
 
 function updatePreview() {
   const node = document.getElementById('pt-preview');
-  if (node) node.textContent = displayName(patientValues()) || '–';
+  const current = app.state.work.sub === 'patient-edit' ? openPatient() : null;
+  if (node) node.textContent = displayName(patientValues(current ? current.data : null)) || '–';
 }
 
 function choose(name, val) {
   app.setWorkField('pt-' + name, val);
+  patientFormChanged();
   render();
 }
 
@@ -1128,14 +1138,17 @@ function patientInput(name, start, errors) {
     return el('label', { class: 'check' },
       el('input', {
         id, type: 'checkbox', checked: patientField(name, start) === 'true',
-        onchange: (event) => app.setWorkField(id, String(event.target.checked)),
+        onchange: (event) => { app.setWorkField(id, String(event.target.checked)); patientFormChanged(); },
       }),
       el('span', {}, t('patient.multipleBirthLabel')));
   } else {
     input = el('input', Object.assign({
       id, name: id, type: 'text', 'data-work': '', spellcheck: 'false', value: patientField(name, start),
       'aria-invalid': err ? 'true' : null, 'aria-describedby': described,
-      oninput: ['family_name', 'family_prefix', 'given_names', 'initials', 'partner_name', 'partner_prefix', 'pseudonym'].includes(name) ? updatePreview : null,
+      oninput: () => {
+        patientFormChanged();
+        if (['family_name', 'family_prefix', 'given_names', 'initials', 'partner_name', 'partner_prefix', 'pseudonym'].includes(name)) updatePreview();
+      },
     }, PATIENT_INPUT[name] || {}));
   }
   return [
@@ -1179,7 +1192,7 @@ function patientForm(mode) {
   if (current && current.data[MULTIPLE_BIRTH]) start[MULTIPLE_BIRTH] = true;
   const errors = app.state.patientErrors;
   const save = async (options = {}) => {
-    const values = patientValues();
+    const values = patientValues(current ? current.data : null);
     const ok = mode === 'edit'
       ? await app.updatePatient(current.id, values, options)
       : await app.createPatient(values, options);

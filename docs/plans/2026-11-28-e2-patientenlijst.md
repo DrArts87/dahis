@@ -163,3 +163,9 @@ een proef op de OnePlus; nog steeds alleen testgegevens.
   nu 0,29 s, waarvan het grootste deel de toestandsdigest over alle records
   is (§7, ook vóór E1). Meting op de OnePlus: Meer → Snelheid meten →
   Patiënten, in de proef.
+
+## Review van PR #59 (Codex, 2026-11-28)
+| ID | Verwerking |
+|---|---|
+| R1 [P2] Bij wijzigen gingen relatie en verborgen naamvelden verloren | `readPatientForm` (`patient.js`): per veld het invoerveld, anders de werkstand, anders het bewaarde dossier; `app.js` gebruikt het bij nieuw en wijzigen. Getest: alleen de telefoon wijzigen houdt relatie, naam echtgenoot en pseudoniem; een nieuwe patiënt heeft geen terugval |
+| R2 [P2] Een oude meerlingwaarschuwing kon een ander dossier markeren | Bevestigen (*Meerling*, *Toch opslaan*) geldt alleen voor de getoonde waarschuwing: vingerafdruk van invoer, waarschuwingen en kandidaten; anders eerst een nieuwe waarschuwing en niets opgeslagen. Een wijziging in het formulier laat het paneel vervallen. Getest voor meerling en BSN |

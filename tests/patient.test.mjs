@@ -170,3 +170,26 @@ test('E2: zoeken op naam, geboortedatum en nummer', () => {
   for (const q of ['', 'proef', 'van der pr', 'BEP', '02-11-1975', '1975-11', 'dh000003', '000003']) assert.equal(matchesQuery(d, q), true, q);
   for (const q of ['testpersoon', '03-11-1975', 'DH000004']) assert.equal(matchesQuery(d, q), false, q);
 });
+
+// --- Review PR #59 ----------------------------------------------------------------------------
+import { readPatientForm } from '../app/js/patient.js';
+
+test('review PR #59, R1: wijzigen van alleen de telefoon houdt relatie en verborgen naamvelden', () => {
+  const saved = Object.assign({ number: 'DH000001', name_usage: 'N', partner_name: 'Voorbeeld', pseudonym: 'Proefnaam' }, TEST_PATIENT);
+  // Op het scherm: de zichtbare velden (geen echtgenoot of pseudoniem bij naamgebruik N), telefoon gewijzigd.
+  const inputs = { family_name: 'Testpersoon', initials: 'A.B.', birth_date: '1980-03-12', name_usage: 'N', phone: '000 000 0001' };
+  const form = readPatientForm({ inputs, work: {}, saved });
+  assert.equal(form.relation, 'self', 'relatie uit het dossier');
+  assert.equal(form.partner_name, 'Voorbeeld');
+  assert.equal(form.pseudonym, 'Proefnaam');
+  const r = validatePatient(form, { today: TODAY });
+  assert.equal(r.errors, undefined);
+  assert.equal(r.data.phone, '000 000 0001');
+  assert.equal(r.data.partner_name, 'Voorbeeld');
+  // Een keuze in de werkstand gaat voor het dossier; een nieuwe patiënt heeft geen terugval.
+  assert.equal(readPatientForm({ inputs, work: { 'pt-relation': 'family' }, saved }).relation, 'family');
+  assert.equal(validatePatient(readPatientForm({ inputs, work: {}, saved: null }), { today: TODAY }).errors.relation, 'patient.error.required');
+  // De vlag meerling: vinkje op het scherm, anders werkstand, anders dossier.
+  assert.equal(readPatientForm({ inputs: {}, work: {}, saved: { multiple_birth: true } }).multiple_birth, true);
+  assert.equal(readPatientForm({ inputs: { multiple_birth: false }, work: {}, saved: { multiple_birth: true } }).multiple_birth, false);
+});

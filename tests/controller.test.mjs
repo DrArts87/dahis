@@ -2018,3 +2018,40 @@ test('E2: meting patiënten via de controller (nep-opslag, niets opgeslagen)', a
   assert.equal(await app.measurePatientCount(7), false);
   assert.equal(canon(dev.backend.disk), before);
 });
+
+// --- Review PR #59 ----------------------------------------------------------------------------
+
+test('review PR #59, R2: een oude meerlingwaarschuwing markeert geen ander dossier', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.createPatient(TEST_PATIENT);          // A: DH000001, Testpersoon 1980-03-12
+  await app.createPatient(SECOND_PATIENT);        // B: DH000002, van der Proef 1975-11-02
+  const forA = Object.assign({}, TEST_PATIENT, { initials: 'C.' });
+  assert.equal(await app.createPatient(forA), false);
+  assert.deepEqual(app.state.patientTwins.map((x) => x.number), ['DH000001']);
+  // De invoer verandert zodat hij bij B past; de oude bevestiging mag niets doen.
+  const forB = Object.assign({}, SECOND_PATIENT, { initials: 'C.' });
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.createPatient(forB, { acceptWarnings: true, multipleBirth: true }), false);
+  assert.equal(canon(dev.backend.disk), before, 'niets opgeslagen of gemarkeerd');
+  assert.deepEqual(app.state.patientTwins.map((x) => x.number), ['DH000002'], 'eerst een nieuwe waarschuwing voor B');
+  // Pas de bevestiging van die nieuwe waarschuwing markeert B.
+  assert.equal(await app.createPatient(forB, { acceptWarnings: true, multipleBirth: true }), true);
+  const flagged = app.state.patients.filter((p) => p.data.multiple_birth).map((p) => p.data.number).sort();
+  assert.deepEqual(flagged, ['DH000002', 'DH000003']);
+});
+
+test('review PR #59, R2: "Toch opslaan" geldt niet voor een daarna gewijzigd BSN', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  assert.equal(await app.createPatient(Object.assign({ bsn: TEST_BSN_FAILING }, TEST_PATIENT)), false);
+  const changed = Object.assign({ bsn: '987654321' }, TEST_PATIENT);   // haalt de 11-proef ook niet
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.createPatient(changed, { acceptWarnings: true }), false);
+  assert.equal(canon(dev.backend.disk), before);
+  assert.deepEqual(app.state.patientWarnings, { bsn: 'patient.warn.bsn' });
+  assert.equal(await app.createPatient(changed, { acceptWarnings: true }), true);
+  assert.equal(app.state.patients[0].data.bsn, '987654321');
+});

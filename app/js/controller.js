@@ -320,6 +320,7 @@ export class AppController {
     this.prescriberId = null;
     this.signatureId = null;
     this.highestNumber = 0;       // hoogste bestaande patiëntnummer (vangnet, besluit B1)
+    this.pendingCheck = null;     // vingerafdruk van de getoonde waarschuwing (review PR #59, R2)
   }
 
   // --- Toestand ----------------------------------------------------------------
@@ -865,16 +866,26 @@ export class AppController {
       return null;
     }
     const data = multipleBirth ? Object.assign({}, result.data, { [MULTIPLE_BIRTH]: true }) : result.data;
-    const twins = this.possibleTwins(data, selfId);
+    // Waarschuwingen en kandidaten voor de getoonde invoer (zonder de keuze
+    // "Meerling"), zodat een bevestiging precies daarbij hoort.
+    const shownTwins = this.possibleTwins(result.data, selfId);
     const warnings = Object.assign({}, result.warnings);
-    if (twins.length && !multipleBirth) warnings.twin = 'patient.warn.twin';
-    if (Object.keys(warnings).length && !acceptWarnings) {
-      this.set({ patientErrors: {}, patientWarnings: warnings, patientTwins: twins.map((p) => ({ id: p.id, number: p.data.number, name: displayName(p.data) })) });
+    if (shownTwins.length) warnings.twin = 'patient.warn.twin';
+    const shown = Object.keys(warnings).length > 0;
+    // Een bevestiging geldt alleen voor wat er getoond werd: dezelfde invoer,
+    // dezelfde waarschuwingen en dezelfde mogelijke meerlingen (review PR #59,
+    // R2). Anders eerst een nieuwe waarschuwing; er wordt niets opgeslagen.
+    const fingerprint = JSON.stringify({ selfId, data: result.data, warnings, twins: shownTwins.map((p) => p.id).sort() });
+    const confirmed = acceptWarnings && (this.pendingCheck === null || this.pendingCheck === fingerprint);
+    if (shown && !confirmed) {
+      this.pendingCheck = fingerprint;
+      this.set({ patientErrors: {}, patientWarnings: warnings, patientTwins: shownTwins.map((p) => ({ id: p.id, number: p.data.number, name: displayName(p.data) })) });
       this.say('patient.check');
       return null;
     }
+    this.pendingCheck = null;
     const marks = multipleBirth
-      ? twins.filter((p) => !p.data[MULTIPLE_BIRTH]).map((p) => ({ id: p.id, data: Object.assign({}, p.data, { [MULTIPLE_BIRTH]: true }) }))
+      ? shownTwins.filter((p) => !p.data[MULTIPLE_BIRTH]).map((p) => ({ id: p.id, data: Object.assign({}, p.data, { [MULTIPLE_BIRTH]: true }) }))
       : [];
     return { data, marks };
   }
@@ -961,6 +972,7 @@ export class AppController {
   }
 
   closePatient() {
+    this.pendingCheck = null;
     this.set({ openPatientId: null, patientErrors: {}, patientWarnings: {}, patientTwins: [] });
     this.showScreen('patients', null);
   }
@@ -968,11 +980,13 @@ export class AppController {
   // Formulier van een nieuwe patiënt, of wijzigen van de geopende patiënt.
   showPatientForm(mode) {
     if (mode === 'edit' && !this.state.openPatientId) return;
+    this.pendingCheck = null;
     this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
     this.showScreen('patients', mode === 'edit' ? 'patient-edit' : 'patient-new');
   }
 
   clearPatientMessages() {
+    this.pendingCheck = null;
     if (Object.keys(this.state.patientErrors).length || Object.keys(this.state.patientWarnings).length) {
       this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
     }
@@ -1372,6 +1386,7 @@ export class AppController {
     });
     this.prescriberId = null;
     this.highestNumber = 0;
+    this.pendingCheck = null;
     this.signatureId = null;
     try {
       // Nu NullWorkStore: er wordt niets bewaard. Vergrendelen wacht hooguit
@@ -1410,6 +1425,7 @@ export class AppController {
     // ook als het wissen daarna lang duurt of mislukt (review PR #56, P2).
     this.prescriberId = null;
     this.highestNumber = 0;
+    this.pendingCheck = null;
     this.signatureId = null;
     this.set({
       busy: true, message: null, prescriber: {}, prescriberErrors: {}, signature: null,

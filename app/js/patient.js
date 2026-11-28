@@ -339,3 +339,23 @@ export function matchesQuery(data, query) {
   if (data.birth_date && (data.birth_date.includes(q) || formatDate(data.birth_date).includes(q))) return true;
   return false;
 }
+
+// Invoer van het formulier samenstellen (review PR #59, R1). Bron per veld:
+// 1. het invoerveld op het scherm (`inputs`, alleen velden die er staan);
+// 2. anders de werkstand (`work`, sleutels 'pt-<veld>');
+// 3. anders het bewaarde dossier (`saved`) bij wijzigen.
+// Zo blijven verborgen velden (naam echtgenoot, pseudoniem) en de relatie
+// bewaard als de gebruiker ze niet aanraakt.
+export function readPatientForm({ inputs = {}, work = {}, saved = null } = {}) {
+  const out = {};
+  const keep = saved || {};
+  for (const key of PATIENT_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(inputs, key)) out[key] = inputs[key];
+    else if (Object.prototype.hasOwnProperty.call(work, 'pt-' + key)) out[key] = work['pt-' + key];
+    else out[key] = typeof keep[key] === 'string' ? keep[key] : '';
+  }
+  if (Object.prototype.hasOwnProperty.call(inputs, MULTIPLE_BIRTH)) out[MULTIPLE_BIRTH] = inputs[MULTIPLE_BIRTH] === true;
+  else if (Object.prototype.hasOwnProperty.call(work, 'pt-' + MULTIPLE_BIRTH)) out[MULTIPLE_BIRTH] = work['pt-' + MULTIPLE_BIRTH] === 'true';
+  else out[MULTIPLE_BIRTH] = keep[MULTIPLE_BIRTH] === true;
+  return out;
+}
