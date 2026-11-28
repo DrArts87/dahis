@@ -1,0 +1,42 @@
+name: Codex reviewconcept
+
+on:
+  pull_request_target:
+    types: [review_requested, labeled]
+    branches: [main]
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  concept:
+    if: >-
+      github.repository == 'DrArts87/dahis' &&
+      (github.event.requested_reviewer.id == 355968412 ||
+       (github.event.label.name == 'review-gevraagd' && github.event.sender.id == 355968412))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Workflowcode van de vertrouwde tak ophalen
+        run: |
+          git init -q .
+          git fetch -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - name: Concept maken en versleutelen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ secrets.CODEX_OPENAI_API_KEY }}
+          OPENAI_REVIEW_MODEL: ${{ vars.CODEX_REVIEW_MODEL }}
+          REVIEW_PASSPHRASE: ${{ secrets.CODEX_REVIEW_PASSPHRASE }}
+        run: python3 tools/codex_review.py draft
+      - name: Versleuteld concept bewaren
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: codex-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/concept.json.gpg
+          if-no-files-found: error
+          retention-days: 7
