@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isSecretInput, collectInputs, restoreInputs, clearSecretInputs, collectScroll, restoreScroll,
+  collectCaret, restoreCaret,
 } from '../app/js/dom.js';
 
 function input(id, type, value = '', secret = false) {
@@ -73,4 +74,40 @@ test('scrollpositie: zonder scrollgebied gebeurt er niets', () => {
   const saved = collectScroll(null, 'a');
   assert.equal(saved.top, 0);
   assert.doesNotThrow(() => restoreScroll(saved, null, 'a'));
+});
+
+// --- Cursor (#62) ----------------------------------------------------------------------------
+
+function caretInput(id, value, start, end = start) {
+  const node = { id, value, selectionStart: start, selectionEnd: end, selectionDirection: 'none', set: null };
+  node.setSelectionRange = (a, b, dir) => { node.set = [a, b, dir]; node.selectionStart = a; node.selectionEnd = b; };
+  return node;
+}
+
+test('#62: de cursor blijft na opnieuw tekenen op zijn plek (geen omgekeerde letters)', () => {
+  const before = caretInput('patient-search', 'er', 2);
+  const caret = collectCaret(before);
+  assert.deepEqual(caret, { id: 'patient-search', start: 2, end: 2, direction: 'none' });
+  const after = caretInput('patient-search', 'er', 0);   // nieuw veld: cursor aan het begin
+  restoreCaret(caret, after);
+  assert.deepEqual(after.set, [2, 2, 'none']);
+  // Een selectie blijft ook staan; nooit voorbij het einde van de nieuwe waarde.
+  const sel = collectCaret(caretInput('pt-family_name', 'Testpersoon', 2, 6));
+  const shorter = caretInput('pt-family_name', 'Test', 0);
+  restoreCaret(sel, shorter);
+  assert.deepEqual(shorter.set, [2, 4, 'none']);
+});
+
+test('#62: ander veld of veld zonder cursor: niets terugzetten, geen fout', () => {
+  const caret = collectCaret(caretInput('a', 'x', 1));
+  const other = caretInput('b', 'x', 0);
+  restoreCaret(caret, other);
+  assert.equal(other.set, null);
+  const noCaret = { id: 'datum', value: '2026-11-28', get selectionStart() { throw new Error('geen cursor'); } };
+  assert.equal(collectCaret(noCaret), null);
+  assert.equal(collectCaret({ id: 'mail', value: 'x', selectionStart: null, selectionEnd: null }), null);
+  assert.equal(collectCaret(null), null);
+  const throwing = caretInput('a', 'x', 0);
+  throwing.setSelectionRange = () => { throw new Error('geen cursor'); };
+  assert.doesNotThrow(() => restoreCaret(caret, throwing));
 });

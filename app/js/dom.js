@@ -100,3 +100,33 @@ export function clearSecretInputs(inputs) {
   }
   return n;
 }
+
+// --- Cursor bewaren bij opnieuw tekenen (#62) ----------------------------------
+//
+// Opnieuw tekenen maakt nieuwe invoervelden. De focus gaat terug naar het veld
+// met hetzelfde id, maar zonder dit zou de cursor naar het begin springen
+// (getypte letters kwamen in omgekeerde volgorde in het zoekveld, proef
+// 0.6.1). Velden zonder cursor (datum, e-mail) gooien bij selectionStart een
+// fout of geven null; die slaan we over.
+
+export function collectCaret(node) {
+  if (!node || !node.id) return null;
+  try {
+    const start = node.selectionStart;
+    const end = node.selectionEnd;
+    if (typeof start !== 'number' || typeof end !== 'number') return null;
+    return { id: node.id, start, end, direction: node.selectionDirection || 'none' };
+  } catch (err) {
+    return null;
+  }
+}
+
+export function restoreCaret(caret, node) {
+  if (!caret || !node || node.id !== caret.id || typeof node.setSelectionRange !== 'function') return;
+  try {
+    const len = typeof node.value === 'string' ? node.value.length : 0;
+    node.setSelectionRange(Math.min(caret.start, len), Math.min(caret.end, len), caret.direction);
+  } catch (err) {
+    // veld zonder cursor: niets te doen
+  }
+}
