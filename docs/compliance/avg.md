@@ -29,6 +29,15 @@ wijzigen. Zoeken gebeurt alleen in het geheugen; de zoektekst wordt nergens
 bewaard. Elke keer dat een patiënt wordt geopend, staat er een regel in het
 logboek (zonder inhoud).
 
+Vanaf 0.7.0 (E3) heeft elke patiënt een dossier met **overgevoeligheden**
+(medicatie en overig) en **episodes** met een ICPC-code, elk als eigen
+versleuteld record (formaat §6.3). Gegevens worden afgesloten, niet
+verwijderd; een correctie staat apart in het logboek (`correction`). Een heel
+dossier kan **op verzoek van de patiënt** worden vernietigd, na bevestiging
+met het patiëntnummer; het nummer wordt niet opnieuw uitgegeven. De
+ICPC-tabel (NHG-Tabel 24) laadt de gebruiker zelf in; die staat buiten de
+kluis en de back-up op het toestel en bevat geen persoonsgegevens.
+
 ## Verwerking: persoonlijk patiëntendossier
 
 | Onderdeel | Invulling |
@@ -69,7 +78,10 @@ logboek (zonder inhoud).
 - **Correctie/aanvulling** (art. 16, WGBO): wijzigen met versie­geschiedenis;
   een eigen verklaring van de patiënt kan worden toegevoegd.
 - **Vernietiging** (WGBO art. 7:455): op verzoek, tenzij een aanmerkelijk
-  belang van een ander zich verzet. Vastleggen dat het verzoek is uitgevoerd.
+  belang van een ander zich verzet. In de app: *Dossier acties* →
+  *Dossier vernietigen* (vanaf 0.7.0). Het logboek bewaart per record een
+  regel `destroy` zonder inhoud; dat is de vastlegging dat het verzoek is
+  uitgevoerd.
 - **Informeren**: elke betrokkene weet dat er een dossier wordt bijgehouden
   en waarom (mondeling volstaat; vastleggen in het dossier).
 

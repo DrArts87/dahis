@@ -330,6 +330,47 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 .kv dt { color: var(--muted); font-size: 0.9rem; }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 
+/* Dossier (E3) */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.top .sub.patient-line { font-size: 0.95rem; opacity: 0.92; }
+.top .sub .sex { display: inline-block; min-width: 1.1em; font-weight: 700; }
+.top .sub strong { font-weight: 700; }
+.kv-stack .kv { display: block; }
+.kv-stack .kv dt { font-size: 0.85rem; }
+.list.dossier .row-btn, .list.dossier .row-static { min-height: 56px; gap: 10px; }
+.list.dossier .row-static { display: flex; align-items: center; padding: 8px 0; color: var(--muted); border-bottom: 1px solid var(--border); }
+.list.dossier .flag { flex: none; width: 18px; height: 18px; color: var(--warn); }
+.list.dossier .noflag { flex: none; width: 18px; }
+.list.dossier .stack { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.list.dossier .title { font-weight: 600; overflow-wrap: anywhere; }
+.list.dossier .detail { font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+.code { flex: none; min-width: 3.6em; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
+.row-static .code { color: var(--muted); }
+.add-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 0; border: none; background: none; color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.add-btn .icon { width: 20px; height: 20px; }
+.icpc-big { display: flex; gap: 10px; align-items: baseline; margin: 0; font-size: 1.1rem; }
+.icpc-big .code { font-size: 1.2rem; }
+.icpc-results { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.icpc-results button { display: flex; gap: 10px; width: 100%; min-height: 48px; align-items: center; padding: 6px 10px; border: none; border-top: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.icpc-results li:first-child button { border-top: none; }
+.icpc-results button[aria-pressed="true"] { background: var(--ok-bg); }
+.chosen { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--ok-bg); color: var(--ok); }
+.chosen span { display: block; }
+.chosen .small { font-size: 0.85rem; }
+.chosen .big { font-weight: 700; }
+.severity { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.pair .btn { margin: 0; }
+.naslag { display: flex; flex-direction: column; gap: 10px; }
+.naslag .head { display: flex; align-items: center; gap: 10px; }
+.naslag h4 { margin: 0; font-size: 1rem; }
+.naslag p { margin: 0; }
+.btn.warn-outline { border-color: var(--warn); color: var(--warn); background: var(--card); }
+.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.with-icon .flag { color: var(--warn); }
+.with-icon .flag svg, .list.dossier .flag svg { width: 18px; height: 18px; }
+.big-text { margin: 0; font-size: 1.1rem; }
+
 /* --- Navigatielint ------------------------------------------------------------- */
 .navbar {
   flex: none; position: relative; z-index: 2;

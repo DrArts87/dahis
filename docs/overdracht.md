@@ -46,7 +46,8 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #56 | E1, versie 0.6.0 ([plan](plans/2026-11-28-e1-patient.md)): gegevensmodel patiënt (`app/js/patient.js`, records `patient` en `patient_counter`, formaat §6.3), R1 optie B en R2 zonder afwijking van het NHG; uitgifte van patiëntnummers met tellerhistorie, vangnet en logboek (twee reviewrondes van Codex); niet uitgebracht. Vervolgissue #58 |
 | #59 | E2, versie 0.6.1 ([plan](plans/2026-11-28-e2-patientenlijst.md)): lijst, zoeken (alleen in het geheugen), nieuwe patiënt met controle op BSN en meerling (vlag `multiple_birth`, R3), patiënt openen met `view` in het logboek en wijzigen; galago bij lege lijsten (#46); patiëntnummer sneller (#58, besluit B1); Meer → Snelheid meten → Patiënten. Eerste release van fase 2 (met 0.5.3 en 0.6.0); twee reviewrondes van Codex (R1 bewaarde velden bij wijzigen, R2 bevestigen alleen bij een actieve waarschuwing). Uitgebracht als `v0.6.1`; proef op de OnePlus in orde, behalve zoeken (#62) |
 | #63 | Fix 0.6.2 (#62): cursor blijft op zijn plek bij opnieuw tekenen (`collectCaret`/`restoreCaret` in `dom.js`); getypte letters in het zoekveld kwamen in omgekeerde volgorde |
-| (PR) | E2b gestopt ([post-mortem](plans/2026-11-28-e2b-ui-browsertest.md), #27 *not planned*); [plan E3](plans/2026-11-28-e3-dossier.md) (overgevoeligheden, episodes met ICPC uit NHG-Tabel 24, corrigeren, vernietigen; één PR, 0.7.0) |
+| #64 | E2b gestopt ([post-mortem](plans/2026-11-28-e2b-ui-browsertest.md), #27 *not planned*); [plan E3](plans/2026-11-28-e3-dossier.md) (overgevoeligheden, episodes met ICPC uit NHG-Tabel 24, corrigeren, vernietigen; één PR, 0.7.0) |
+| (PR) | E3, versie 0.7.0 ([plan](plans/2026-11-28-e3-dossier.md)): dossier per patiënt met overgevoeligheden (`med_hypersensitivity`, `other_hypersensitivity`) en episodes (`episode`, ICPC verplicht, titel en tabelversie mee), wijzigen, corrigeren (`correction`), afsluiten, heropenen (episode), dossier vernietigen (`destroyRecordsTx`, teller blijft); ICPC-tabel als naslag die de gebruiker zelf inlaadt (`app/js/naslag.js`, `localStorage`, buiten kluis en back-up; `CLAUDE.md` §4 *Inzage alleen onder fair use*); kop van patiëntschermen met schermtitel en geslacht · naam · geboortedatum · nummer. Ontworpen op het canvas |
 
 **Live**: Pages is ingericht; release `v0.6.1` (codehash
 `7ab5bc2f18506eb9dd391a98f9dab59f79ac4e043549e1b344717db0afbc269b`) staat op
@@ -197,10 +198,11 @@ zijn klaar. Fase 2 volgens het
 [plan fase 2](plans/2026-11-26-fase-2-patientenbestand.md): E0 (0.5.3, #51),
 E1 (gegevensmodel, #56) en E2 (lijst, zoeken, nieuwe patiënt, openen; #59,
 uitgebracht als 0.6.1) en fix 0.6.2 (#63, nog niet uitgebracht) staan op
-`main`. E2b (UI-browsertest) is gestopt. Nu **E3** volgens het
-[plan E3](plans/2026-11-28-e3-dossier.md): overgevoeligheden, episodes (ICPC
-uit NHG-Tabel 24), corrigeren en vernietigen, eerst op het canvas; één PR,
-0.7.0. Elk plan begint met de
+`main`. E2b (UI-browsertest) is gestopt. **E3** (0.7.0, dossier) is gebouwd
+volgens het [plan E3](plans/2026-11-28-e3-dossier.md); na de review en de
+merge de release met 0.6.2 erin en de proef op de OnePlus, met het
+ICPC-naslagbestand dat de gebruiker buiten de repository bewaart. Daarna E4
+volgens het plan fase 2. Elk plan begint met de
 open issues en het referentiemodel (`CLAUDE.md` §4); #43 en #44 eerst als
 voorstel op het canvas. Open issues:
 [#18](https://github.com/DrArts87/dahis/issues/18) (biometrie, later),
@@ -208,8 +210,6 @@ voorstel op het canvas. Open issues:
 van de back-up; bij het vaststellen van formaat 1, blokkade vóór echte
 dossiers), [#25](https://github.com/DrArts87/dahis/issues/25) (cloudopslag
 en art. 28 AVG; vóór echte dossiers),
-[#27](https://github.com/DrArts87/dahis/issues/27) (browsertest via de echte
-schermen; na D2),
 [#30](https://github.com/DrArts87/dahis/issues/30) (delen via het deelmenu
 mislukt; uitzoeken met de foutnaam) en
 [#33](https://github.com/DrArts87/dahis/issues/33) (voorbeeld in Recente
@@ -227,7 +227,8 @@ referentiemodel), [#53](https://github.com/DrArts87/dahis/issues/53)
 Ontwerpcanvas *Dahis – Schermen*: op Productie staan alle schermen tot
 0.6.1, met de inrichtschermen in de volgorde van de onboarding (Inrichten 6:
 Jouw gegevens) en een rij patiënten (leeg, nieuwe patiënt, controle bij
-opslaan, patiënt geopend); Voorstellen is leeg ([werkwijze](ui/ontwerpcanvas.md)).
+opslaan, patiënt geopend); op Voorstellen staan de zes schermen van E3
+([werkwijze](ui/ontwerpcanvas.md)).
 
 Browsercontrole: `node tests/run_browser.mjs` (Chrome via `CHROME`), of de
 repository serveren met `python3 -m http.server` en `/app/` (de app) of

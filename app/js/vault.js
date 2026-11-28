@@ -761,21 +761,24 @@ export async function putRecordTx(store, session, { id = uuid(), kind, data, sch
 }
 
 // Meerdere records in één transactie (alles of niets), elk met een eigen
-// regel create of update. items: [{id?, kind, data, schema?}] (0.5.2:
-// voorschrijver en handtekening samen).
+// regel create of update. items: [{id?, kind, data, schema?, detail?}] (0.5.2:
+// voorschrijver en handtekening samen). `detail` is een vaste code bij een
+// nieuwe versie, zoals `correction` (E3, R7: een fout herstellen).
 export async function putRecordsTx(store, session, { items, now }) {
   if (!Array.isArray(items) || items.length === 0) throw new FormatError('Geen records');
   const records = items.map((it) => {
     const id = it.id || uuid();
     const versions = versionsOf(store, id);
     const version = versions.length ? versions[versions.length - 1].version + 1 : 1;
-    return { id, version, kind: it.kind, content: { schema: it.schema || 1, data: it.data } };
+    if (it.detail !== undefined && version === 1) throw new FormatError('Detail alleen bij een nieuwe versie');
+    return { id, version, kind: it.kind, content: { schema: it.schema || 1, data: it.data }, detail: it.detail };
   });
   if (new Set(records.map((r) => r.id)).size !== records.length) throw new FormatError('Dubbel record-id');
   return buildTx(store, session, {
     records,
     auditItems: records.map((r, i) => (h) => ({
       action: r.version === 1 ? 'create' : 'update', kind: r.kind, record_id: r.id, version: r.version, vh: h[i],
+      detail: r.detail,
     })),
     now,
   });
@@ -798,6 +801,23 @@ export async function destroyRecordTx(store, session, { id, now }) {
   return buildTx(store, session, {
     auditItems: [{ action: 'destroy', kind: versions[0].kind, record_id: id }],
     deleteRecordIds: [id],
+    now,
+  });
+}
+
+// Meerdere records in één transactie vernietigen (E3: een dossier op verzoek
+// van de patiënt), met per record een regel destroy zonder inhoud.
+export async function destroyRecordsTx(store, session, { ids, now }) {
+  if (!Array.isArray(ids) || ids.length === 0) throw new FormatError('Geen records');
+  if (new Set(ids).size !== ids.length) throw new FormatError('Dubbel record-id');
+  const kinds = ids.map((id) => {
+    const versions = versionsOf(store, id);
+    if (!versions.length) throw new FormatError('Record bestaat niet');
+    return versions[0].kind;
+  });
+  return buildTx(store, session, {
+    auditItems: ids.map((id, i) => ({ action: 'destroy', kind: kinds[i], record_id: id })),
+    deleteRecordIds: ids.slice(),
     now,
   });
 }
