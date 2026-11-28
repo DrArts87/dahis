@@ -13,7 +13,7 @@ Soort: per taak een eigen plan en een eigen PR
 | [#41](https://github.com/DrArts87/dahis/issues/41) banner nieuwe versie onleesbaar | Mee in E0 (`Closes #41`) |
 | [#42](https://github.com/DrArts87/dahis/issues/42) icoon Snelheid meten | Mee in E0 (`Closes #42`) |
 | [#46](https://github.com/DrArts87/dahis/issues/46) galago op lege schermen | Mee in E2: de lege lijst met patiënten is die toestand; eerst op het canvas |
-| [#27](https://github.com/DrArts87/dahis/issues/27) browsertest via de echte schermen | Mee in E2b, vóór de schermen van E3 |
+| [#27](https://github.com/DrArts87/dahis/issues/27) browsertest via de echte schermen | E2b gestopt (2026-11-28, [post-mortem](2026-11-28-e2b-ui-browsertest.md)); #27 *not planned* |
 | [#44](https://github.com/DrArts87/dahis/issues/44) Meer opsplitsen, [#43](https://github.com/DrArts87/dahis/issues/43) back-up controleren vanuit Meer | Eerst als voorstel op het canvas, parallel aan E1; bouwen in E5 |
 | [#24](https://github.com/DrArts87/dahis/issues/24) bevestigde externe kopie | Geraakt; bij het vaststellen van formaat 1 (E6) |
 | [#25](https://github.com/DrArts87/dahis/issues/25) cloudopslag en art. 28 AVG | Geraakt; vóór echte dossiers, beoordeling door de gebruiker |
@@ -107,8 +107,8 @@ vóór de review van de keten en het vaststellen van formaat 1 (E6).
 | E0 | Fix: banner nieuwe versie leesbaar op alle schermen (#41), icoon Snelheid meten in het midden van zijn vlak (#42) | 0.5.3 |
 | E1 | Gegevensmodel (raakpunten R1, R2): record `patient` (schema 1, formaat §6.3; geen structuurwijziging), `app/js/patient.js` met regels per veld, 11-proef als waarschuwing, patiëntnummer (§ hieronder), strikt inlezen; de kinds voor episode en overgevoeligheid worden in E1 ontworpen en in E3 gebouwd; tests met verzonnen gegevens | 0.6.0 |
 | E2 | ([plan](2026-11-28-e2-patientenlijst.md)) Tabblad Patiënten: lijst en zoeken (naam, geboortedatum, nummer), patiënt openen met `view` en persoonsgegevens wijzigen (besluit 2026-11-28), en **nieuwe patiënt** (persoonsgegevens, met de controle op BSN en meerling; verschoven van E3, besluit 2026-11-28, zodat er UI te testen is), raakpunten R3 en R4. De lijst wordt na ontgrendelen in het geheugen ontsleuteld en bij vergrendelen gewist. Lege toestand met galago (#46). Meting bij 100 en 1.000 patiënten onder Snelheid meten | 0.6.x |
-| E2b | UI-browsertest in CI (#27), inclusief de schermen van E2 | geen release |
-| E3 | Dossier: bekijken, persoonsgegevens wijzigen, corrigeren, vernietigen; allergieën en voorgeschiedenis (raakpunten R5, R6); logregels `create`, `update` (raakpunt R7), `view`, `destroy` zonder inhoud | 0.7.0 |
+| E2b | UI-browsertest in CI (#27): **gestopt** 2026-11-28 ([post-mortem](2026-11-28-e2b-ui-browsertest.md)); terug naar de bestaande browsertests en de proef op de telefoon | – |
+| E3 | ([plan](2026-11-28-e3-dossier.md)) Dossier: bekijken, persoonsgegevens wijzigen, corrigeren, vernietigen; allergieën en voorgeschiedenis (raakpunten R5, R6); logregels `create`, `update` (raakpunt R7), `view`, `destroy` zonder inhoud | 0.7.0 |
 | E4 | Afdrukbaar overzicht per patiënt (indeling: de medische samenvatting uit het model als uitgangspunt) (inzage of afschrift; print-CSS, logregel `print`); overzicht van de inzage in een dossier uit het logboek; bewaartermijn per dossier zichtbaar (WGBO) | 0.8.0 |
 | E5 | Meer opsplitsen (#44) en back-up controleren vanuit Meer (#43), na het canvas | 0.8.x |
 | E6 | Volledige review van de keten; daarna formaat 1 *vastgesteld* (eigen PR, met #24) | geen release |
