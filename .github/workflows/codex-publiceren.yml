@@ -1,0 +1,44 @@
+name: Codex review publiceren
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Nummer uit de URL van de conceptrun
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 van het ontsleutelde en nagelezen concept.json
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: codex-review-publiceren
+  cancel-in-progress: false
+
+jobs:
+  publiceren:
+    if: >-
+      github.repository == 'DrArts87/dahis' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '355968412' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Workflowcode van main ophalen
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - name: Goedgekeurd concept plaatsen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_PASSPHRASE: ${{ secrets.CODEX_REVIEW_PASSPHRASE }}
+          DRAFT_RUN_ID: ${{ inputs.run_id }}
+          APPROVED_SHA256: ${{ inputs.sha256 }}
+        run: python3 tools/codex_review.py publish
