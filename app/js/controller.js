@@ -53,7 +53,8 @@ import {
 } from './patient.js';
 import { readAllPatients, readAllDossier, safeLastNumber, counterId } from './patientstore.js';
 import {
-  DOSSIER_KINDS, HYPERSENSITIVITY_KINDS, DOSSIER_SCHEMA, EPISODE_KIND, validateItem, mergeInput, isOpen,
+  DOSSIER_KINDS, HYPERSENSITIVITY_KINDS, DOSSIER_SCHEMA, EPISODE_KIND, OVERVIEW_MODES, validateItem, mergeInput, isOpen,
+  retentionUntil,
 } from './dossier.js';
 import { NaslagStore, NaslagError, defaultStorage } from './naslag.js';
 
@@ -139,15 +140,23 @@ export const PICKER_ARM_MS = 60 * 1000;
 const SECRET_STEPS = new Set(['key', 'check', 'done']);
 // Subschermen in 'ready' met invoer van een wachtwoord of de herstelsleutel:
 // daar geldt geen wachttijd (review PR #23 P1-1).
-export const SECRET_SUBS = new Set(['password']);
+export const SECRET_SUBS = new Set(['password', 'file-check']);
 
 // Schermen van de werkstand. Een onbekende waarde (bijvoorbeeld uit een
 // latere opslag) valt terug op het hoofdscherm.
-export const WORK_TABS = Object.freeze(['patients', 'recipes', 'settings', 'more']);
+// Tabbladen rond de geopende patiënt (#72): Dossier, SOEP, Recept en Meer.
+// Het zoekscherm (loepje) en Meer → Patiënten zijn subschermen.
+export const WORK_TABS = Object.freeze(['dossier', 'soep', 'recept', 'more']);
 export const WORK_SUBS = Object.freeze([
   'password', 'about', 'measure', 'erase', 'audit', 'backup', 'prescriber',
-  'patient', 'patient-data', 'patient-new', 'patient-edit', 'item', 'item-form', 'destroy', 'destroyed',
+  'search', 'patients', 'general', 'data', 'file-check',
+  'patient-data', 'patient-new', 'patient-edit', 'item', 'item-form', 'destroy', 'destroyed',
+  'overview', 'dossier-log',
 ]);
+// Zoekscherm: zoveel laatst ingeziene patiënten (#72, analyse 2 en 8).
+export const RECENT_PATIENTS = 10;
+// Hooguit zoveel bladzijden van het logboek lezen voor die volgorde.
+export const RECENT_SCAN_PAGES = 40;
 // Formulier van een dossiergegeven (E3): nieuw, wijzigen (nieuwe stand) of
 // corrigeren (een fout herstellen; logboek detail `correction`, R7).
 export const ITEM_MODES = Object.freeze(['new', 'edit', 'correct']);
@@ -184,7 +193,7 @@ export function updateCheckDue(lastOkMs, nowMs, lastFailMs = null) {
 }
 
 export function defaultWork() {
-  return { tab: 'patients', sub: null, form: null };
+  return { tab: 'dossier', sub: null, form: null };
 }
 
 // Werkstand strikt overnemen: alleen bekende schermen en tekstvelden.
@@ -245,7 +254,9 @@ function sortPatients(list) {
 }
 
 // Ontsleutelde dossiergegevens uit het geheugen (vergrendelen, wissen, stop).
-const EMPTY_DOSSIER = Object.freeze({ dossier: [], openItemId: null, itemForm: null, itemErrors: {}, destroyedNumber: null });
+const EMPTY_DOSSIER = Object.freeze({
+  dossier: [], openItemId: null, itemForm: null, itemErrors: {}, destroyedNumber: null, recentPatients: [], dossierLog: null,
+});
 
 function isEmpty(store) {
   return Object.keys(store.meta).length === 0 && store.records.length === 0 && store.audit.length === 0;
@@ -355,12 +366,15 @@ export class AppController {
       itemErrors: {},             // veld -> tekstsleutel van de fout bij opslaan
       destroyedNumber: null,      // patiëntnummer van het zojuist vernietigde dossier
       naslag: null,               // {version, published, count, additions, loadedAt} of null
+      recentPatients: [],         // laatst geopende patiënten [{id, ts}], nieuwste eerst (#72; alleen in het geheugen)
+      dossierLog: null,           // inzage en wijzigingen van de geopende patiënt: {entries, next} (E4)
     };
     this.icpc = null;             // IcpcTable uit de naslag (niet in state: groot)
     this.prescriberId = null;
     this.signatureId = null;
     this.highestNumber = 0;       // hoogste bestaande patiëntnummer (vangnet, besluit B1)
     this.pendingCheck = null;     // vingerafdruk van de getoonde waarschuwing (review PR #59, R2)
+    this.dossierLogToken = 0;     // hoger bij openen of sluiten van Inzage en wijzigingen (E4)
   }
 
   // --- Toestand ----------------------------------------------------------------
@@ -423,11 +437,15 @@ export class AppController {
     return v === 'prescriber' || (v === 'ready' && this.state.work.sub === 'prescriber');
   }
 
-  // Schermen met een bestandskiezer: de handtekening, en Instellingen met de
-  // naslag (ICPC-bestand inladen, E3).
+  // Schermen waarvoor de app even naar de achtergrond mag zonder meteen te
+  // vergrendelen: de handtekening, Meer → Algemeen met de naslag
+  // (ICPC-bestand inladen, E3), Back-up controleren (bestand kiezen, #43) en
+  // het dossieroverzicht (afdrukvenster, E4).
   pickerScreenOpen() {
     const w = this.state.work;
-    return this.signatureFormOpen() || (this.state.view === 'ready' && w.tab === 'settings' && w.sub === null);
+    if (this.signatureFormOpen()) return true;
+    if (this.state.view !== 'ready') return false;
+    return (w.tab === 'more' && (w.sub === 'general' || w.sub === 'file-check')) || (w.tab === 'dossier' && w.sub === 'overview');
   }
 
   // Vlak vóór het openen van de bestandskiezer voor de handtekening.
@@ -734,11 +752,13 @@ export class AppController {
       this.alive(gen);
       const dossier = await readAllDossier(this.backend.store, session);
       this.alive(gen);
+      const recentPatients = await this.readRecentPatients(session, patients.patients);
+      this.alive(gen);
       this.applySettings(settings);
       this.applyPrescriber(prescriber);
       this.applySignature(signature);
       this.applyPatients(patients);
-      this.set({ dossier });
+      this.set({ dossier, recentPatients });
       const work = await this.loadWork(session);
       this.alive(gen);
       this.set({ work });
@@ -1030,15 +1050,21 @@ export class AppController {
         { action: 'view', kind: PATIENT_KIND, record_id: id, version: p.version },
       ], { now }));
       this.alive(gen);
-      this.set({ openPatientId: id, patientErrors: {}, patientWarnings: {}, patientTwins: [], lastFullCheckAt: this.session.lastFullCheckAt });
-      this.showScreen('patients', 'patient');
+      this.set({
+        openPatientId: id, patientErrors: {}, patientWarnings: {}, patientTwins: [], lastFullCheckAt: this.session.lastFullCheckAt,
+        openItemId: null, itemForm: null, itemErrors: {}, dossierLog: null,
+        recentPatients: [{ id, ts: this.deps.clock().toISOString() }].concat(this.state.recentPatients.filter((x) => x.id !== id)).slice(0, RECENT_PATIENTS),
+      });
+      this.closeDossierLog();
+      this.showScreen('dossier', null);
     });
   }
 
   closePatient() {
     this.pendingCheck = null;
+    this.closeDossierLog();
     this.set({ openPatientId: null, patientErrors: {}, patientWarnings: {}, patientTwins: [], openItemId: null, itemForm: null, itemErrors: {} });
-    this.showScreen('patients', null);
+    this.showScreen('dossier', null);
   }
 
   // Formulier van een nieuwe patiënt, of wijzigen van de geopende patiënt.
@@ -1046,20 +1072,22 @@ export class AppController {
     if (mode === 'edit' && !this.state.openPatientId) return;
     this.pendingCheck = null;
     this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
-    this.showScreen('patients', mode === 'edit' ? 'patient-edit' : 'patient-new');
+    if (mode === 'edit') this.showScreen('dossier', 'patient-edit');
+    else this.showScreen('more', 'patient-new');
   }
 
   // Alle persoonsgegevens van de geopende patiënt (vanuit het dossier, E3).
   showPatientData() {
     if (!this.state.openPatientId) return;
-    this.showScreen('patients', 'patient-data');
+    this.showScreen('dossier', 'patient-data');
   }
 
   // Terug naar het dossier van de geopende patiënt.
   showDossier() {
     if (!this.state.openPatientId) return;
+    this.closeDossierLog();
     this.set({ openItemId: null, itemForm: null, itemErrors: {} });
-    this.showScreen('patients', 'patient');
+    this.showScreen('dossier', null);
   }
 
   clearPatientMessages() {
@@ -1081,7 +1109,7 @@ export class AppController {
     const it = this.state.dossier.find((x) => x.id === id);
     if (!it || it.data.patient_id !== this.state.openPatientId) return;
     this.set({ openItemId: id, itemForm: null, itemErrors: {} });
-    this.showScreen('patients', 'item');
+    this.showScreen('dossier', 'item');
   }
 
   // Formulier: nieuw gegeven van een soort, of wijzigen/corrigeren van het
@@ -1092,7 +1120,7 @@ export class AppController {
     const it = mode === 'new' ? null : this.openItem();
     if (mode !== 'new' && (!it || it.kind !== kind)) return;
     this.set({ itemForm: { kind, id: it ? it.id : null, mode }, itemErrors: {} });
-    this.showScreen('patients', 'item-form');
+    this.showScreen('dossier', 'item-form');
   }
 
   // Soort van een nieuwe overgevoeligheid wisselen (medicatie of overig).
@@ -1175,7 +1203,7 @@ export class AppController {
       this.alive(gen);
       this.storeItems([it]);
       this.set({ openItemId: it.id, itemForm: null });
-      this.showScreen('patients', 'item');
+      this.showScreen('dossier', 'item');
       if (form.mode === 'correct') this.say('dossier.corrected');
       else if (form.mode === 'edit') this.say('dossier.updated');
       else this.say('dossier.saved');
@@ -1227,7 +1255,7 @@ export class AppController {
 
   showDestroy() {
     if (!this.state.openPatientId) return;
-    this.showScreen('patients', 'destroy');
+    this.showScreen('dossier', 'destroy');
   }
 
   // Dossier vernietigen op verzoek van de patiënt: bevestigen met het
@@ -1255,9 +1283,122 @@ export class AppController {
         dossier: this.state.dossier.filter((it) => !gone.has(it.id)),
         openPatientId: null, openItemId: null, itemForm: null, itemErrors: {},
         destroyedNumber: number, lastFullCheckAt: this.session.lastFullCheckAt,
+        recentPatients: this.state.recentPatients.filter((x) => x.id !== id),
       });
-      this.showScreen('patients', 'destroyed');
+      this.closeDossierLog();
+      this.showScreen('dossier', 'destroyed');
     });
+  }
+
+  // --- Dossieroverzicht, inzage en bewaartermijn (E4) ------------------------------
+
+  // Id's van de geopende patiënt en al zijn dossiergegevens.
+  patientRecordIds(id) {
+    return [id].concat(this.state.dossier.filter((it) => it.data.patient_id === id).map((it) => it.id));
+  }
+
+  // Bewaren tot ten minste (JJJJ-MM-DD): twintig jaar na de laatste wijziging
+  // van de patiënt of een van zijn gegevens (WGBO 7:454).
+  retentionDate(id = this.state.openPatientId) {
+    if (!id || !this.backend) return null;
+    const ids = new Set(this.patientRecordIds(id));
+    return retentionUntil(this.backend.store.records.filter((r) => ids.has(r.id)).map((r) => r.updated_at));
+  }
+
+  showOverview() {
+    if (!this.state.openPatientId) return;
+    this.showScreen('dossier', 'overview');
+  }
+
+  // Afdrukken of PDF van het overzicht (besluit 4 plan E4): de melding over
+  // de onversleutelde afdruk staat al op het scherm. Eerst een regel `print`
+  // (soort patiënt, record-id, geen inhoud); lukt dat niet, dan geeft dit
+  // false en drukt app.js niets af.
+  async printOverview(mode) {
+    if (this.state.view !== 'ready' || !OVERVIEW_MODES.includes(mode)) return false;
+    const id = this.state.openPatientId;
+    const p = this.state.patients.find((x) => x.id === id);
+    if (!p) return false;
+    let ok = false;
+    const done = await this.guard(async (gen) => {
+      await this.queue.run(this.session, (store, s, now) => V.auditTx(store, s, [
+        { action: 'print', kind: PATIENT_KIND, record_id: id, version: p.version },
+      ], { now }));
+      this.alive(gen);
+      if (this.state.openPatientId !== id) return;
+      this.set({ lastFullCheckAt: this.session.lastFullCheckAt });
+      ok = true;
+    });
+    return done && ok;
+  }
+
+  // Inzage en wijzigingen (E4): regels uit het logboek over deze patiënt en
+  // zijn gegevens, nieuwste eerst, per AUDIT_PAGE_SIZE. Alleen lezen; het
+  // bekijken komt zelf niet in het logboek (besluit 3).
+  async openDossierLog() {
+    if (this.state.view !== 'ready' || !this.state.openPatientId) return false;
+    const token = ++this.dossierLogToken;
+    this.set({ dossierLog: null });
+    this.showScreen('dossier', 'dossier-log');
+    return this.loadDossierLog(token, null);
+  }
+
+  async moreDossierLog() {
+    const cur = this.state.dossierLog;
+    if (this.state.view !== 'ready' || !cur || cur.next === null) return false;
+    return this.loadDossierLog(this.dossierLogToken, cur.next);
+  }
+
+  async loadDossierLog(token, before) {
+    const id = this.state.openPatientId;
+    const ids = new Set(this.patientRecordIds(id));
+    return this.guard(async (gen) => {
+      // Precies AUDIT_PAGE_SIZE treffers per keer: bij de laatste treffer
+      // stoppen en vanaf die regel verder (review PR #74, R3).
+      const found = [];
+      let next = before;
+      do {
+        const page = await V.readAuditPage(this.backend.store, this.session, next === null ? {} : { before: next });
+        this.alive(gen);
+        next = page.next;
+        for (const e of page.entries) {
+          if (!e.record_id || !ids.has(e.record_id)) continue;
+          found.push(e);
+          if (found.length === V.AUDIT_PAGE_SIZE) { next = e.seq > 1 ? e.seq : null; break; }
+        }
+      } while (next !== null && found.length < V.AUDIT_PAGE_SIZE);
+      if (token !== this.dossierLogToken || this.state.openPatientId !== id) return;
+      const earlier = before === null || !this.state.dossierLog ? [] : this.state.dossierLog.entries;
+      this.set({ dossierLog: { entries: earlier.concat(found), next } });
+    });
+  }
+
+  closeDossierLog() {
+    this.dossierLogToken += 1;
+    if (this.state.dossierLog !== null) this.set({ dossierLog: null });
+  }
+
+  // --- Zoeken: laatst geopende patiënten (#72) ----------------------------------------
+
+  // Volgorde van de laatste regels `view` in het logboek, nieuwste eerst,
+  // hooguit RECENT_PATIENTS bestaande patiënten. Alleen lezen; de volgorde
+  // blijft in het geheugen (analyse 8 deelplan navigatie).
+  async readRecentPatients(session, patients) {
+    const known = new Set(patients.map((p) => p.id));
+    const out = [];
+    let before = null;
+    for (let i = 0; i < RECENT_SCAN_PAGES && out.length < RECENT_PATIENTS; i++) {
+      const page = await V.readAuditPage(this.backend.store, session, before === null ? {} : { before });
+      for (const e of page.entries) {
+        if (e.action === 'view' && e.kind === PATIENT_KIND && e.result === 'ok' && known.has(e.record_id) && !out.some((x) => x.id === e.record_id)) {
+          out.push({ id: e.record_id, ts: e.ts });
+          if (out.length >= RECENT_PATIENTS) break;
+        }
+      }
+      if (page.next === null) break;
+      before = page.next;
+    }
+    return out;
   }
 
   // --- Naslag (ICPC, buiten de kluis) -----------------------------------------------
@@ -1488,8 +1629,10 @@ export class AppController {
   // (§11.4, besluit gebruiker 2026-11-25): er is geen sessie, dus er wordt
   // niets geschreven, ook geen mislukte poging. Een beschadigd bestand is
   // geen afwijking van de opslag: de app stopt niet.
+  // Sinds 0.7.2 ook vanuit Meer → Gegevens (#43, besluit 7 plan E4): precies
+  // zoals op het vergrendelscherm, zonder regel in het logboek.
   async checkFile(file, secret) {
-    if (this.state.view !== 'locked') return false;
+    if (this.state.view !== 'locked' && this.state.view !== 'ready') return false;
     this.set({ fileCheck: null });
     let ok = true;
     const done = await this.guard(async (gen) => {
@@ -1685,6 +1828,7 @@ export class AppController {
     this.backupFile = null;
     this.auditToken += 1;
     this.auditOpen = false;
+    this.dossierLogToken += 1;
     this.set({
       view: 'locking', step: null, recoveryKey: null, groups: null, busy: false, message: null,
       audit: null, checking: false, backup: null, fileCheck: null, work: defaultWork(),

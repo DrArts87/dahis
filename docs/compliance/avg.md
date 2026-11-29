@@ -49,7 +49,7 @@ kluis en de back-up op het toestel en bevat geen persoonsgegevens.
 | Ontvangers | Geen. Recepten gaan op papier naar de apotheek via de patiënt |
 | Verwerkers | Zie *Verwerkers en diensten* hieronder |
 | Doorgifte buiten EER | Geen |
-| Bewaartermijn | 20 jaar na de laatste wijziging van het dossier (WGBO art. 7:454), of langer als goed hulpverlenerschap dat vraagt; daarna vernietigen |
+| Bewaartermijn | 20 jaar na de laatste wijziging van het dossier (WGBO art. 7:454), of langer als goed hulpverlenerschap dat vraagt; daarna vernietigen. De app toont de datum onder *Dossier acties* (vanaf 0.7.2) |
 | Beveiliging | Versleuteld op het toestel (AES-GCM-256), hoofdwachtwoord + schermvergrendeling, automatisch vergrendelen, auditlog; zie `nen7510.md` |
 
 ## Verwerkers en diensten
@@ -73,8 +73,11 @@ kluis en de back-up op het toestel en bevat geen persoonsgegevens.
   daarom geldt het restrisico van OneDrive hierboven ook voor het register.
 
 ## Rechten van betrokkenen
-- **Inzage en afschrift** (AVG art. 15, WGBO art. 7:456): export per
-  patiënt als afdrukbaar overzicht. Eerste afschrift kosteloos.
+- **Inzage en afschrift** (AVG art. 15, WGBO art. 7:456): *Dossier →
+  Dossieroverzicht → Volledig dossier* (vanaf 0.7.2), af te drukken of als
+  PDF op te slaan; eerst een melding dat de afdruk niet versleuteld is, en
+  een regel `print` in het logboek. Wie het dossier wanneer inzag, staat in
+  *Dossier log*. Eerste afschrift kosteloos.
 - **Correctie/aanvulling** (art. 16, WGBO): wijzigen met versie­geschiedenis;
   een eigen verklaring van de patiënt kan worden toegevoegd.
 - **Vernietiging** (WGBO art. 7:455): op verzoek, tenzij een aanmerkelijk

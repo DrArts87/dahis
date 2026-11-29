@@ -201,3 +201,102 @@ export function mergeInput(kind, { inputs = {}, saved = null } = {}) {
   }
   return out;
 }
+
+// --- Dossieroverzicht (E4) ---------------------------------------------------------
+
+// Soort overzicht bij het afdrukken (besluit 1 plan E4): het volledige
+// dossier (inzage of afschrift, WGBO 7:456) of een samenvatting zoals de
+// medische samenvatting van het NHG.
+export const OVERVIEW_MODES = Object.freeze(['full', 'summary']);
+
+const flagFirst = (list) => list.filter((it) => it.data.attention === true).concat(list.filter((it) => it.data.attention !== true));
+
+// Wat een overzicht toont, per deel. Volledig: alles, afgesloten gegevens
+// apart. Samenvatting: actuele overgevoeligheden, actuele episodes met
+// attentievlag eerst, en afgesloten episodes alleen met attentievlag.
+export function overviewOf(items, patientId, mode) {
+  const hyp = itemsOf(items, patientId, HYPERSENSITIVITY_KINDS);
+  const eps = itemsOf(items, patientId, [EPISODE_KIND]);
+  if (mode === 'summary') {
+    return {
+      hyp: { open: hyp.open, closed: [] },
+      eps: { open: flagFirst(eps.open), closed: eps.closed.filter((it) => it.data.attention === true) },
+    };
+  }
+  return { hyp, eps };
+}
+
+// Bewaartermijn (WGBO 7:454): twintig jaar na de laatste wijziging van de
+// patiënt of een van zijn gegevens. `updatedAt` zijn ISO-tijdstempels van
+// de records; geeft een datum JJJJ-MM-DD (UTC), of null zonder tijdstempel.
+export const RETENTION_YEARS = 20;
+
+export function retentionUntil(updatedAt) {
+  let last = null;
+  for (const ts of updatedAt) {
+    const ms = Date.parse(ts);
+    if (Number.isFinite(ms) && (last === null || ms > last)) last = ms;
+  }
+  if (last === null) return null;
+  const d = new Date(last);
+  const y = d.getUTCFullYear() + RETENTION_YEARS;
+  const m = d.getUTCMonth();
+  // 29 februari wordt 28 februari als het doeljaar geen schrikkeljaar is.
+  const day = Math.min(d.getUTCDate(), new Date(Date.UTC(y, m + 1, 0)).getUTCDate());
+  return new Date(Date.UTC(y, m, day)).toISOString().slice(0, 10);
+}
+
+// Wat er per soort overzicht van elk gegeven en van de persoonsgegevens op
+// het scherm en de afdruk staat (review PR #74, R2; tabel besloten door de
+// gebruiker 2026-11-29). Volledig dossier: alle vastgelegde velden (inzage
+// en afschrift). Samenvatting: wat een andere zorgverlener nodig heeft.
+export const OVERVIEW_ITEM_FIELDS = Object.freeze({
+  hyp: Object.freeze({
+    full: Object.freeze(['agent', 'reaction', 'severity', 'source', 'start_date', 'end_date', 'attention']),
+    summary: Object.freeze(['agent', 'reaction', 'severity', 'start_date', 'attention']),
+  }),
+  episode: Object.freeze({
+    full: Object.freeze(['icpc_code', 'name', 'icpc_title', 'icpc_version', 'icpc_addition', 'start_date', 'onset_date', 'end_date', 'attention']),
+    summary: Object.freeze(['icpc_code', 'name', 'start_date', 'end_date', 'attention']),
+  }),
+});
+
+// Persoonsgegevens: sommige regels tonen meer velden samen.
+export const OVERVIEW_PERSONAL_COVERS = Object.freeze({
+  number: Object.freeze(['number']),
+  family_name: Object.freeze(['family_prefix', 'family_name']),
+  partner_name: Object.freeze(['partner_prefix', 'partner_name']),
+  name_usage: Object.freeze(['name_usage']),
+  pseudonym: Object.freeze(['pseudonym']),
+  given_names: Object.freeze(['given_names']),
+  initials: Object.freeze(['initials']),
+  call_name: Object.freeze(['call_name']),
+  birth_date: Object.freeze(['birth_date']),
+  sex: Object.freeze(['sex']),
+  multiple_birth: Object.freeze(['multiple_birth']),
+  relation: Object.freeze(['relation']),
+  bsn: Object.freeze(['bsn']),
+  address: Object.freeze(['address', 'postcode', 'city']),
+  phone: Object.freeze(['phone']),
+  email: Object.freeze(['email']),
+  gp: Object.freeze(['gp']),
+  pharmacy: Object.freeze(['pharmacy']),
+  insurer: Object.freeze(['insurer', 'policy_number']),
+});
+
+export const OVERVIEW_PERSONAL = Object.freeze({
+  full: Object.freeze(Object.keys(OVERVIEW_PERSONAL_COVERS)),
+  summary: Object.freeze(['number', 'family_name', 'partner_name', 'given_names', 'initials', 'birth_date', 'sex', 'bsn',
+    'address', 'phone', 'gp', 'pharmacy', 'insurer']),
+});
+
+// Naam in de kop van de afdruk (review PR #74, R4). De samenvatting laat
+// het pseudoniem weg (besluit 10): bij naamgebruik "pseudoniem" geldt daar
+// de eigen naam. Het volledig dossier volgt het naamgebruik.
+export function overviewNameData(data, mode) {
+  if (mode !== 'summary') return data;
+  const out = Object.assign({}, data);
+  delete out.pseudonym;
+  if (out.name_usage === 'P') out.name_usage = 'N';
+  return out;
+}

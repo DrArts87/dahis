@@ -4,8 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MED_KIND, OTHER_KIND, EPISODE_KIND, validateItem, readItem, mergeInput, itemsOf, isOpen,
+  MED_KIND, OTHER_KIND, EPISODE_KIND, validateItem, readItem, mergeInput, itemsOf, isOpen, overviewOf, retentionUntil,
+  DOSSIER_FIELDS, FLAGS, OVERVIEW_ITEM_FIELDS, overviewNameData, OVERVIEW_PERSONAL, OVERVIEW_PERSONAL_COVERS,
 } from '../app/js/dossier.js';
+import { PATIENT_FIELDS, MULTIPLE_BIRTH, displayName } from '../app/js/patient.js';
 
 const PID = '11111111-2222-4333-8444-555555555555';
 const OTHER_PID = '11111111-2222-4333-8444-666666666666';
@@ -94,4 +96,73 @@ test('volgorde: actueel op nieuwste begindatum, afgesloten op laatste einddatum;
   assert.deepEqual(closed.map((x) => x.id), ['d', 'c']);
   assert.equal(isOpen(items[0]), true);
   assert.equal(isOpen(items[2]), false);
+});
+
+// --- E4: dossieroverzicht en bewaartermijn ------------------------------------------
+
+function it(id, kind, data) {
+  return { id, version: 1, kind, data: Object.assign({ patient_id: 'p1', start_date: '2020-01-01' }, data) };
+}
+
+test('E4: overzicht volledig toont alles, afgesloten apart; samenvatting zoals de NHG-samenvatting', () => {
+  const items = [
+    it('h1', MED_KIND, { agent: 'Testmiddel A' }),
+    it('h2', OTHER_KIND, { agent: 'Testallergeen B', end_date: '2021-01-01' }),
+    it('e1', EPISODE_KIND, { icpc_code: 'L86', name: 'Rug', start_date: '2026-10-14' }),
+    it('e2', EPISODE_KIND, { icpc_code: 'R96', name: 'Astma', start_date: '2020-05-01', attention: true }),
+    it('e3', EPISODE_KIND, { icpc_code: 'L72', name: 'Fractuur', end_date: '2024-05-20', attention: true }),
+    it('e4', EPISODE_KIND, { icpc_code: 'R74', name: 'Verkoudheid', end_date: '2026-01-20' }),
+    Object.assign(it('x1', EPISODE_KIND, { icpc_code: 'R74', name: 'Ander' }), { data: { patient_id: 'p2', start_date: '2020-01-01' } }),
+  ];
+  const full = overviewOf(items, 'p1', 'full');
+  assert.deepEqual(full.hyp.open.map((x) => x.id), ['h1']);
+  assert.deepEqual(full.hyp.closed.map((x) => x.id), ['h2']);
+  assert.deepEqual(full.eps.open.map((x) => x.id), ['e1', 'e2'], 'nieuwste begindatum eerst');
+  assert.deepEqual(full.eps.closed.map((x) => x.id), ['e4', 'e3']);
+  const sum = overviewOf(items, 'p1', 'summary');
+  assert.deepEqual(sum.hyp.open.map((x) => x.id), ['h1']);
+  assert.deepEqual(sum.hyp.closed, [], 'geen afgesloten overgevoeligheden');
+  assert.deepEqual(sum.eps.open.map((x) => x.id), ['e2', 'e1'], 'attentievlag eerst');
+  assert.deepEqual(sum.eps.closed.map((x) => x.id), ['e3'], 'afgesloten alleen met attentievlag');
+  assert.deepEqual(overviewOf([], 'p1', 'summary'), { hyp: { open: [], closed: [] }, eps: { open: [], closed: [] } });
+});
+
+test('E4: bewaartermijn is 20 jaar na de laatste wijziging (WGBO 7:454)', () => {
+  assert.equal(retentionUntil(['2026-11-25T12:00:00.000Z', '2026-11-28T21:41:00.000Z', '2025-01-01T00:00:00.000Z']), '2046-11-28');
+  assert.equal(retentionUntil(['2024-02-29T10:00:00.000Z']), '2044-02-29');
+  assert.equal(retentionUntil(['2028-02-29T10:00:00.000Z']), '2048-02-29');
+  assert.equal(retentionUntil(['2027-02-28T10:00:00.000Z']), '2047-02-28');
+  assert.equal(retentionUntil(['2032-02-29T10:00:00.000Z']), '2052-02-29');
+  assert.equal(retentionUntil(['2036-02-29T10:00:00.000Z']), '2056-02-29');
+  assert.equal(retentionUntil(['2040-02-29T10:00:00.000Z']), '2060-02-29');
+  assert.equal(retentionUntil(['2080-02-29T10:00:00.000Z']), '2100-02-28', '2100 is geen schrikkeljaar');
+  assert.equal(retentionUntil([]), null);
+  assert.equal(retentionUntil(['geen datum', undefined]), null);
+});
+
+test('review PR #74 R2: volledig dossier toont elk opgeslagen veld; samenvatting volgens de besloten tabel', () => {
+  const stored = (kind) => DOSSIER_FIELDS[kind].map((f) => f.field).filter((f) => f !== 'patient_id').concat(FLAGS[kind]);
+  for (const kind of [MED_KIND, OTHER_KIND]) assert.deepEqual(stored(kind).filter((f) => !OVERVIEW_ITEM_FIELDS.hyp.full.includes(f)), [], kind);
+  assert.deepEqual(stored(EPISODE_KIND).filter((f) => !OVERVIEW_ITEM_FIELDS.episode.full.includes(f)), []);
+  const covered = OVERVIEW_PERSONAL.full.flatMap((key) => OVERVIEW_PERSONAL_COVERS[key]);
+  const personal = PATIENT_FIELDS.map((f) => f.field).concat(['number', MULTIPLE_BIRTH]);
+  assert.deepEqual(personal.filter((f) => !covered.includes(f)), [], 'alle persoonsgegevens in het volledig dossier');
+  // Samenvatting (tabel 2026-11-29): zonder bron en einddatum bij overgevoeligheden;
+  // episodes alleen code, omschrijving, begin, einde, vlag; persoonsgegevens zonder
+  // naamgebruik, pseudoniem, roepnaam, meerling, relatie en e-mail.
+  assert.deepEqual(OVERVIEW_ITEM_FIELDS.hyp.summary, ['agent', 'reaction', 'severity', 'start_date', 'attention']);
+  assert.deepEqual(OVERVIEW_ITEM_FIELDS.episode.summary, ['icpc_code', 'name', 'start_date', 'end_date', 'attention']);
+  for (const left of ['name_usage', 'pseudonym', 'call_name', 'multiple_birth', 'relation', 'email']) {
+    assert.ok(!OVERVIEW_PERSONAL.summary.includes(left), left);
+  }
+  for (const key of OVERVIEW_PERSONAL.summary) assert.ok(OVERVIEW_PERSONAL.full.includes(key), key);
+});
+
+test('review PR #74 R4: kop van de samenvatting zonder pseudoniem; volledig dossier volgt het naamgebruik', () => {
+  const d = { family_name: 'Proefnaam', initials: 'A.', name_usage: 'P', pseudonym: 'Schuilnaamtest' };
+  assert.equal(displayName(overviewNameData(d, 'full')), 'Schuilnaamtest');
+  assert.equal(displayName(overviewNameData(d, 'summary')), 'Proefnaam, A.');
+  assert.equal(d.pseudonym, 'Schuilnaamtest', 'origineel ongewijzigd');
+  const e = { family_name: 'Proefnaam', initials: 'A.', name_usage: 'E', partner_name: 'Partnertest' };
+  assert.equal(displayName(overviewNameData(e, 'summary')), displayName(e), 'ander naamgebruik blijft');
 });

@@ -15,10 +15,10 @@
 'use strict';
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
-const VERSION = '0.7.1';
-const CODE_HASH = '7e16f49341eddd9d6221d875c82a13289dfe0372894c5060c7ec3a2e1a564d7b';
+const VERSION = '0.7.2';
+const CODE_HASH = '06783348be075b2ce9dcb5c1bb2aa02e6f5dc93878c08310425ffc6909a0ee03';
 const FILES = {
-  'css/app.css': '635af1502a0ca5786b19b96a61b4585acb02c5d1d803c084146a12277c21bc7c',
+  'css/app.css': 'e2b86b1ec5fa0211fdd80a7c5465ba730f94f0e2f9e12711b2e80ae83f0dba00',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
   'icons/icon-512.png': 'b343af987b68af8170afc33f05cd4d7df9b0ef2b0743a4839fac4d2719767889',
   'icons/maskable-512.png': '2f31ea3c158ef2f6be8d0db386f4f7ddb3e77b35598c7c861ed169f7a18c6949',
@@ -26,15 +26,15 @@ const FILES = {
   'img/rand-boven.svg': '56c77cadfa290551a3f716f8ed22e1770ed6e507bd89e397684dc4d85d8791a0',
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
-  'index.html': '111b406bd44994baeec9e03a8256a0c8d4e62802952328d8e192900ff1d1d000',
-  'js/app.js': '91c0b30faff32670bf556f52f158f8dbed1b1aaf05a39e606009a1590e57f508',
+  'index.html': 'd6b67dae8bb50078d3af33d3d792094b72db295adeb6526543f78e241de48b03',
+  'js/app.js': '063a256b28cb7888b902ff9294e889c73d19771b124a39fb8c3b28a131743a3c',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': '2fc9752171f176a18b625f3bb0995cecbbf4431ceb5ae83897ed776fd791cffb',
+  'js/controller.js': 'ce042942235034accaf6eea5e17db0977cf976ceb22e9280369e5e40cef03b06',
   'js/crypto.js': '662322ad374fda7688fb72115f981d586e3961b072faf3508abc6ea1374ecb5f',
   'js/dom.js': 'a36c2a0c15026d7dc78a7011bd1dcde693b5d46164235125e12dc4a2f944a015',
-  'js/dossier.js': '5328a8a8a8eb3821229284ae679cd7d8ad66335c59ce227a974eaf50e0569cd4',
+  'js/dossier.js': 'b931ef50f984b2db927405c1ba597d0d5157463106171b1117b49e9023ffcbe8',
   'js/i18n.js': '0558e4cae1a98c22e993077d8d53a67407dc970c2eaa792e28d402a9012acc97',
-  'js/i18n/nl.js': '2b9137245fa67f32f073fc683959ff2f6344e803f4fc1b9d8dc3e83afad8c237',
+  'js/i18n/nl.js': 'ef349ac57d796255ec30353fb279e42f87e6f1c517f84bb18b4daa601a9d8842',
   'js/naslag.js': '433904e3f3f91a207177c9466ba3be76bff1c09675dad79568c1b33708c7e3aa',
   'js/patient.js': '09584b5014ed7b946bbf28a4fed3f80f2c8df7d999164b99251b5a593cc08fd0',
   'js/patientstore.js': 'f9c91ad415c932cd732f48959b25d3587ab436beaf254f7eac183136b6c80bd8',
