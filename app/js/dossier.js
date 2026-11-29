@@ -245,3 +245,47 @@ export function retentionUntil(updatedAt) {
   const day = Math.min(d.getUTCDate(), new Date(Date.UTC(y, m + 1, 0)).getUTCDate());
   return new Date(Date.UTC(y, m, day)).toISOString().slice(0, 10);
 }
+
+// Wat er per soort overzicht van elk gegeven en van de persoonsgegevens op
+// het scherm en de afdruk staat (review PR #74, R2; tabel besloten door de
+// gebruiker 2026-11-29). Volledig dossier: alle vastgelegde velden (inzage
+// en afschrift). Samenvatting: wat een andere zorgverlener nodig heeft.
+export const OVERVIEW_ITEM_FIELDS = Object.freeze({
+  hyp: Object.freeze({
+    full: Object.freeze(['agent', 'reaction', 'severity', 'source', 'start_date', 'end_date', 'attention']),
+    summary: Object.freeze(['agent', 'reaction', 'severity', 'start_date', 'attention']),
+  }),
+  episode: Object.freeze({
+    full: Object.freeze(['icpc_code', 'name', 'icpc_title', 'icpc_version', 'icpc_addition', 'start_date', 'onset_date', 'end_date', 'attention']),
+    summary: Object.freeze(['icpc_code', 'name', 'start_date', 'end_date', 'attention']),
+  }),
+});
+
+// Persoonsgegevens: sommige regels tonen meer velden samen.
+export const OVERVIEW_PERSONAL_COVERS = Object.freeze({
+  number: Object.freeze(['number']),
+  family_name: Object.freeze(['family_prefix', 'family_name']),
+  partner_name: Object.freeze(['partner_prefix', 'partner_name']),
+  name_usage: Object.freeze(['name_usage']),
+  pseudonym: Object.freeze(['pseudonym']),
+  given_names: Object.freeze(['given_names']),
+  initials: Object.freeze(['initials']),
+  call_name: Object.freeze(['call_name']),
+  birth_date: Object.freeze(['birth_date']),
+  sex: Object.freeze(['sex']),
+  multiple_birth: Object.freeze(['multiple_birth']),
+  relation: Object.freeze(['relation']),
+  bsn: Object.freeze(['bsn']),
+  address: Object.freeze(['address', 'postcode', 'city']),
+  phone: Object.freeze(['phone']),
+  email: Object.freeze(['email']),
+  gp: Object.freeze(['gp']),
+  pharmacy: Object.freeze(['pharmacy']),
+  insurer: Object.freeze(['insurer', 'policy_number']),
+});
+
+export const OVERVIEW_PERSONAL = Object.freeze({
+  full: Object.freeze(Object.keys(OVERVIEW_PERSONAL_COVERS)),
+  summary: Object.freeze(['number', 'family_name', 'partner_name', 'given_names', 'initials', 'birth_date', 'sex', 'bsn',
+    'address', 'phone', 'gp', 'pharmacy', 'insurer']),
+});

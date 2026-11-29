@@ -18,7 +18,7 @@ import {
   displayName, formatDate, matchesQuery, readPatientForm, PATIENT_KIND,
 } from './patient.js';
 import {
-  MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf,
+  MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL,
 } from './dossier.js';
 
 // Nooit in een frame draaien (de header frame-ancestors werkt pas zodra de
@@ -1828,47 +1828,73 @@ function retentionText() {
 const OVERVIEW_EXPLAIN = { full: k('overview.fullText'), summary: k('overview.summaryText') };
 
 // Regel in een overzicht: altijd zichtbaar (geen knop), met attentievlag.
-function overviewRow(it) {
+// Welke velden erin staan, hangt af van de soort overzicht
+// (OVERVIEW_ITEM_FIELDS; review PR #74, R2).
+function overviewRow(it, mode) {
   const d = it.data;
   const isEpisode = it.kind === EPISODE_KIND;
+  const fields = OVERVIEW_ITEM_FIELDS[isEpisode ? 'episode' : 'hyp'][mode];
+  const has = (f) => fields.includes(f) && d[f] !== undefined && d[f] !== '';
+  const date = (label, f) => (has(f) ? t(label) + ': ' + formatDate(d[f]) : null);
+  const lines = isEpisode
+    ? [
+      has('icpc_title') ? t('overview.icpc', { title: d.icpc_title }) + (has('icpc_version') ? ' · ' + t('dossier.icpcVersion', { version: d.icpc_version }) : '')
+        + (fields.includes('icpc_addition') && d.icpc_addition ? ' · ' + t('dossier.icpcAddition') : '') : null,
+      [date('dossier.field.start_date', 'start_date'), date('dossier.field.onset_date', 'onset_date'), date('dossier.field.end_date', 'end_date')]
+        .filter(Boolean).join(' · '),
+    ]
+    : [
+      [t(KIND_LABEL[it.kind]), has('reaction') ? d.reaction : null, has('severity') ? t(SEVERITY_LABEL[d.severity]).toLowerCase() : null,
+        has('source') ? t('dossier.field.source') + ': ' + d.source : null].filter(Boolean).join(' · '),
+      [date('dossier.field.start_date_hyp', 'start_date'), date('dossier.field.end_date', 'end_date')].filter(Boolean).join(' · '),
+    ];
   return el('li', { class: 'row-static' },
-    flagIcon(d.attention),
+    flagIcon(fields.includes('attention') && d.attention),
     isEpisode ? el('span', { class: 'code' }, d.icpc_code) : null,
     el('span', { class: 'stack' },
       el('span', { class: 'title' }, isEpisode ? d.name : d.agent),
-      el('span', { class: 'detail' }, isEpisode ? sinceText(d) : hypDetail(it))));
+      lines.filter(Boolean).map((line) => el('span', { class: 'detail' }, line))));
 }
 
-function overviewPart(title, part, closedKey) {
+function overviewPart(title, part, closedKey, mode) {
   return [
     el('h3', {}, t(title)),
     part.open.length
-      ? el('section', { class: 'card' }, el('ul', { class: 'list dossier overview' }, part.open.map(overviewRow)))
+      ? el('section', { class: 'card' }, el('ul', { class: 'list dossier overview' }, part.open.map((it) => overviewRow(it, mode))))
       : el('p', { class: 'muted nothing' }, t('overview.nothing')),
     part.closed.length ? [
       el('p', { class: 'subhead' }, t(closedKey)),
-      el('section', { class: 'card' }, el('ul', { class: 'list dossier overview' }, part.closed.map(overviewRow))),
+      el('section', { class: 'card' }, el('ul', { class: 'list dossier overview' }, part.closed.map((it) => overviewRow(it, mode)))),
     ] : null,
   ];
 }
 
-function personalRows(d) {
-  return [
-    ['patient.field.number', d.number],
-    ['patient.field.family_name', [d.family_prefix, d.family_name].filter(Boolean).join(' ')],
-    ['patient.field.partner_name', [d.partner_prefix, d.partner_name].filter(Boolean).join(' ')],
-    ['patient.field.given_names', d.given_names],
-    ['patient.field.initials', d.initials],
-    ['patient.field.birth_date', formatDate(d.birth_date)],
-    ['patient.field.sex', d.sex ? t(SEX_LABEL[d.sex]) : ''],
-    ['patient.field.bsn', d.bsn],
-    ['patient.field.address', addressLines(d)],
-    ['patient.field.phone', d.phone],
-    ['patient.field.email', d.email],
-    ['patient.field.gp', d.gp],
-    ['patient.field.pharmacy', d.pharmacy],
-    ['patient.field.insurer', [d.insurer, d.policy_number].filter(Boolean).join(' · ')],
-  ];
+// Persoonsgegevens per soort overzicht (OVERVIEW_PERSONAL; review PR #74, R2).
+function personalRows(d, mode) {
+  const join = (...parts) => parts.filter(Boolean).join(' ');
+  const value = {
+    number: () => d.number,
+    family_name: () => join(d.family_prefix, d.family_name),
+    partner_name: () => join(d.partner_prefix, d.partner_name),
+    name_usage: () => (d.name_usage ? t(USAGE_LABEL[d.name_usage]) : ''),
+    pseudonym: () => d.pseudonym,
+    given_names: () => d.given_names,
+    initials: () => d.initials,
+    call_name: () => d.call_name,
+    birth_date: () => formatDate(d.birth_date),
+    sex: () => (d.sex ? t(SEX_LABEL[d.sex]) : ''),
+    multiple_birth: () => (d[MULTIPLE_BIRTH] ? t('common.yes') : ''),
+    relation: () => (d.relation ? t(RELATION_LABEL[d.relation]) : ''),
+    bsn: () => d.bsn,
+    address: () => addressLines(d),
+    phone: () => d.phone,
+    email: () => d.email,
+    gp: () => d.gp,
+    pharmacy: () => d.pharmacy,
+    insurer: () => [d.insurer, d.policy_number].filter(Boolean).join(' · '),
+  };
+  const label = { multiple_birth: 'patient.multipleBirth' };
+  return OVERVIEW_PERSONAL[mode].map((f) => [label[f] || 'patient.field.' + f, value[f]()]);
 }
 
 // Afdrukken: eerst de melding dat de afdruk niet versleuteld is (besluit 4),
@@ -1913,9 +1939,9 @@ function overviewScreen() {
         el('div', { class: 'choices two', role: 'group', 'aria-label': t('overview.kind') }, seg('full', k('overview.full')), seg('summary', k('overview.summary'))),
         el('p', { class: 'muted' }, t(OVERVIEW_EXPLAIN[mode]))),
       el('h3', {}, t('patient.personal')),
-      el('section', { class: 'card' }, kvStack(personalRows(d))),
-      overviewPart('dossier.hypersensitivities', parts.hyp, k('overview.closed')),
-      overviewPart('dossier.episodes', parts.eps, mode === 'full' ? k('overview.closed') : k('overview.closedFlagged')),
+      el('section', { class: 'card' }, kvStack(personalRows(d, mode))),
+      overviewPart('dossier.hypersensitivities', parts.hyp, k('overview.closed'), mode),
+      overviewPart('dossier.episodes', parts.eps, mode === 'full' ? k('overview.closed') : k('overview.closedFlagged'), mode),
       el('h3', {}, t('overview.medication')),
       el('p', { class: 'muted nothing' }, t('overview.nothing')),
       el('p', { class: 'print-only print-foot' }, t('overview.printFoot', { number: d.number })),

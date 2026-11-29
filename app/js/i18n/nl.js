@@ -609,4 +609,5 @@ export default Object.freeze({
   'dossierLog.action.delete': 'verwijderd',
   'dossierLog.action.destroy': 'vernietigd',
   'overview.printBlocked': 'Afdrukken kan alleen via Dossier → Dossieroverzicht → Afdrukken of PDF.',
+  'overview.icpc': 'ICPC: {title}',
 });

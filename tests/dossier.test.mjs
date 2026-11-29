@@ -5,7 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MED_KIND, OTHER_KIND, EPISODE_KIND, validateItem, readItem, mergeInput, itemsOf, isOpen, overviewOf, retentionUntil,
+  DOSSIER_FIELDS, FLAGS, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL, OVERVIEW_PERSONAL_COVERS,
 } from '../app/js/dossier.js';
+import { PATIENT_FIELDS, MULTIPLE_BIRTH } from '../app/js/patient.js';
 
 const PID = '11111111-2222-4333-8444-555555555555';
 const OTHER_PID = '11111111-2222-4333-8444-666666666666';
@@ -136,4 +138,22 @@ test('E4: bewaartermijn is 20 jaar na de laatste wijziging (WGBO 7:454)', () => 
   assert.equal(retentionUntil(['2080-02-29T10:00:00.000Z']), '2100-02-28', '2100 is geen schrikkeljaar');
   assert.equal(retentionUntil([]), null);
   assert.equal(retentionUntil(['geen datum', undefined]), null);
+});
+
+test('review PR #74 R2: volledig dossier toont elk opgeslagen veld; samenvatting volgens de besloten tabel', () => {
+  const stored = (kind) => DOSSIER_FIELDS[kind].map((f) => f.field).filter((f) => f !== 'patient_id').concat(FLAGS[kind]);
+  for (const kind of [MED_KIND, OTHER_KIND]) assert.deepEqual(stored(kind).filter((f) => !OVERVIEW_ITEM_FIELDS.hyp.full.includes(f)), [], kind);
+  assert.deepEqual(stored(EPISODE_KIND).filter((f) => !OVERVIEW_ITEM_FIELDS.episode.full.includes(f)), []);
+  const covered = OVERVIEW_PERSONAL.full.flatMap((key) => OVERVIEW_PERSONAL_COVERS[key]);
+  const personal = PATIENT_FIELDS.map((f) => f.field).concat(['number', MULTIPLE_BIRTH]);
+  assert.deepEqual(personal.filter((f) => !covered.includes(f)), [], 'alle persoonsgegevens in het volledig dossier');
+  // Samenvatting (tabel 2026-11-29): zonder bron en einddatum bij overgevoeligheden;
+  // episodes alleen code, omschrijving, begin, einde, vlag; persoonsgegevens zonder
+  // naamgebruik, pseudoniem, roepnaam, meerling, relatie en e-mail.
+  assert.deepEqual(OVERVIEW_ITEM_FIELDS.hyp.summary, ['agent', 'reaction', 'severity', 'start_date', 'attention']);
+  assert.deepEqual(OVERVIEW_ITEM_FIELDS.episode.summary, ['icpc_code', 'name', 'start_date', 'end_date', 'attention']);
+  for (const left of ['name_usage', 'pseudonym', 'call_name', 'multiple_birth', 'relation', 'email']) {
+    assert.ok(!OVERVIEW_PERSONAL.summary.includes(left), left);
+  }
+  for (const key of OVERVIEW_PERSONAL.summary) assert.ok(OVERVIEW_PERSONAL.full.includes(key), key);
 });
