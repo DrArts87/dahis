@@ -61,6 +61,8 @@ const SEVERITY = Object.freeze({ field: 'severity', max: 1, check: (v) => SEVERI
 const REACTION = Object.freeze(Object.assign({ field: 'reaction', error: 'dossier.error.text' }, text(200)));
 const START = Object.freeze(Object.assign({ field: 'start_date', required: true }, date()));
 const END = Object.freeze(Object.assign({ field: 'end_date' }, date()));
+// Bron: bij beide soorten overgevoeligheid (#70).
+const SOURCE = Object.freeze(Object.assign({ field: 'source', error: 'dossier.error.text' }, text(100)));
 
 // Velden per kind in de volgorde van het formulier. Vlaggen (alleen `true`
 // wordt bewaard) staan in FLAGS.
@@ -70,7 +72,7 @@ export const DOSSIER_FIELDS = Object.freeze({
     Object.freeze(Object.assign({ field: 'agent', required: true, error: 'dossier.error.text' }, text(100))),
     REACTION,
     SEVERITY,
-    Object.freeze(Object.assign({ field: 'source', error: 'dossier.error.text' }, text(100))),
+    SOURCE,
     START,
     END,
   ]),
@@ -79,6 +81,7 @@ export const DOSSIER_FIELDS = Object.freeze({
     Object.freeze(Object.assign({ field: 'agent', required: true, error: 'dossier.error.text' }, text(100))),
     REACTION,
     SEVERITY,
+    SOURCE,
     START,
     END,
   ]),

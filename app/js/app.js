@@ -8,6 +8,7 @@ import {
 import { t } from './i18n.js';
 import {
   AppController, ERASE_WORD, MEASURE_ITERATIONS, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, MEASURE_PATIENTS, backupDue,
+  updateCheckDue,
 } from './controller.js';
 import { SETTINGS, PRESETS, isPreset } from './settings.js';
 import { PRESCRIBER_FIELDS, PRESCRIBER_INPUT, formValues } from './prescriber.js';
@@ -167,6 +168,7 @@ async function initServiceWorker() {
   if (registration.installing) watchInstalling(registration.installing);
   if (registration.waiting && navigator.serviceWorker.controller) showWaiting(registration.waiting);
   await refreshInfo();
+  quietUpdateCheck();
 }
 
 async function activateUpdate() {
@@ -189,6 +191,23 @@ async function activateUpdate() {
   }
   sw.updateStatus = t('update.failed');
   render();
+}
+
+// Stil zoeken naar een nieuwe versie op het vergrendelscherm (#67): een
+// geïnstalleerde app blijft vaak in het geheugen en laadt de pagina dan niet
+// opnieuw. Hooguit eens per 15 minuten; een fout is geen melding waard.
+let lastQuietCheck = null;   // laatste gelukte controle (ms)
+let lastQuietFail = null;    // laatste mislukte poging (ms)
+let quietBusy = false;
+
+function quietUpdateCheck() {
+  if (!registration || app.state.view !== 'locked' || quietBusy) return;
+  if (!updateCheckDue(lastQuietCheck, Date.now(), lastQuietFail)) return;
+  quietBusy = true;
+  registration.update()
+    .then(() => { lastQuietCheck = Date.now(); lastQuietFail = null; })
+    .catch(() => { lastQuietFail = Date.now(); })
+    .finally(() => { quietBusy = false; });
 }
 
 async function checkForUpdate() {
@@ -256,6 +275,7 @@ document.addEventListener('visibilitychange', () => {
   } else {
     app.visible();
     cover(false);
+    quietUpdateCheck();
   }
 });
 window.addEventListener('pagehide', () => { cover(true); app.pageClosed(); });
@@ -1636,7 +1656,7 @@ function hypGroups(kind, start, errors, mode, saved) {
       el('h3', {}, t('dossier.field.reaction')),
       itemInput('reaction', t('dossier.field.reaction'), start, errors),
       severityInput(start, errors),
-      med ? itemInput('source', t('dossier.field.source'), start, errors, { hint: t('dossier.sourceHint') }) : null),
+      itemInput('source', t('dossier.field.source'), start, errors, { hint: t('dossier.sourceHint') })),
     el('section', { class: 'card form-group' },
       el('h3', {}, t('dossier.dateAndAttention')),
       itemInput('start_date', t('dossier.field.start_date_hyp'), start, errors, { type: 'date', required: true, hint: t('dossier.yearHint') }),
@@ -2343,6 +2363,7 @@ function formKey() {
 // Invoer bewaren bij opnieuw tekenen (bijvoorbeeld een melding van de
 // service worker tijdens het typen), behalve direct na versturen.
 function render() {
+  if (app.state.view === 'locked') quietUpdateCheck();
   const focused = document.activeElement && document.activeElement.id;
   const caret = collectCaret(document.activeElement);   // cursor in het veld met focus (#62)
   const saved = ui.clearInputs ? new Map() : collectInputs(root.querySelectorAll('input[id]'), lastFormKey);

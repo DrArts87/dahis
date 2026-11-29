@@ -165,6 +165,24 @@ function withTimeout(promise, ms) {
   ]).finally(() => clearTimeout(timer));
 }
 
+// Zoeken naar een nieuwe versie op het vergrendelscherm (#67): na een
+// gelukte controle hooguit eens per UPDATE_CHECK_MS. Een mislukte poging
+// (geen verbinding) zet die wachttijd niet in gang; dan opnieuw na
+// UPDATE_RETRY_MS, zodat een herstelde verbinding meteen telt (review PR #71,
+// R1). Alleen eigen app-code; nooit gegevens.
+export const UPDATE_CHECK_MS = 15 * 60 * 1000;
+export const UPDATE_RETRY_MS = 60 * 1000;
+
+function waited(lastMs, nowMs, ms) {
+  if (lastMs === null || lastMs === undefined) return true;
+  const since = nowMs - lastMs;
+  return since < 0 || since >= ms;
+}
+
+export function updateCheckDue(lastOkMs, nowMs, lastFailMs = null) {
+  return waited(lastOkMs, nowMs, UPDATE_CHECK_MS) && waited(lastFailMs, nowMs, UPDATE_RETRY_MS);
+}
+
 export function defaultWork() {
   return { tab: 'patients', sub: null, form: null };
 }
