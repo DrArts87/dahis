@@ -196,14 +196,18 @@ async function activateUpdate() {
 // Stil zoeken naar een nieuwe versie op het vergrendelscherm (#67): een
 // geïnstalleerde app blijft vaak in het geheugen en laadt de pagina dan niet
 // opnieuw. Hooguit eens per 15 minuten; een fout is geen melding waard.
-let lastQuietCheck = null;
+let lastQuietCheck = null;   // laatste gelukte controle (ms)
+let lastQuietFail = null;    // laatste mislukte poging (ms)
+let quietBusy = false;
 
 function quietUpdateCheck() {
-  if (!registration || app.state.view !== 'locked') return;
-  const now = Date.now();
-  if (!updateCheckDue(lastQuietCheck, now)) return;
-  lastQuietCheck = now;
-  registration.update().catch(() => {});
+  if (!registration || app.state.view !== 'locked' || quietBusy) return;
+  if (!updateCheckDue(lastQuietCheck, Date.now(), lastQuietFail)) return;
+  quietBusy = true;
+  registration.update()
+    .then(() => { lastQuietCheck = Date.now(); lastQuietFail = null; })
+    .catch(() => { lastQuietFail = Date.now(); })
+    .finally(() => { quietBusy = false; });
 }
 
 async function checkForUpdate() {

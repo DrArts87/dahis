@@ -9,7 +9,7 @@ import * as V from '../app/js/vault.js';
 import { MemoryBackend, WriteQueue, AlreadyOpenError } from '../app/js/store.js';
 import {
   AppController, ERASE_WORD, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, BACKUP_REMINDER_MS,
-  backupDue, backupFileName, normalizeGroup, PICKER_AWAY_MS, PICKER_ARM_MS, UPDATE_CHECK_MS, updateCheckDue,
+  backupDue, backupFileName, normalizeGroup, PICKER_AWAY_MS, PICKER_ARM_MS, UPDATE_CHECK_MS, UPDATE_RETRY_MS, updateCheckDue,
 } from '../app/js/controller.js';
 import { measureChecks } from '../app/js/benchmark.js';
 import { SETTINGS_KIND } from '../app/js/settings.js';
@@ -2337,5 +2337,18 @@ test('#67: op het vergrendelscherm hooguit eens per 15 minuten zoeken naar een n
   assert.equal(updateCheckDue(t0, t0 + UPDATE_CHECK_MS - 1), false);
   assert.equal(updateCheckDue(t0, t0 + UPDATE_CHECK_MS), true);
   assert.equal(updateCheckDue(t0, t0 - 1000), true, 'klok teruggezet: opnieuw zoeken');
+});
+
+test('review PR #71, R1: een mislukte poging zet de wachttijd van 15 minuten niet in gang', () => {
+  const t0 = T0.getTime();
+  // Alleen een mislukte poging: na UPDATE_RETRY_MS (1 minuut) mag het opnieuw, niet pas na 15.
+  assert.equal(updateCheckDue(null, t0 + 1000, t0), false, 'niet meteen opnieuw (geen lus)');
+  assert.equal(updateCheckDue(null, t0 + UPDATE_RETRY_MS, t0), true, 'verbinding hersteld: na een minuut opnieuw');
+  assert.ok(UPDATE_RETRY_MS < UPDATE_CHECK_MS);
+  // Na een gelukte controle blijft de grens van eens per 15 minuten.
+  assert.equal(updateCheckDue(t0, t0 + UPDATE_RETRY_MS, null), false);
+  assert.equal(updateCheckDue(t0, t0 + UPDATE_CHECK_MS, null), true);
+  // Gelukt en daarna mislukt: beide wachttijden gelden.
+  assert.equal(updateCheckDue(t0, t0 + UPDATE_CHECK_MS, t0 + UPDATE_CHECK_MS - 1000), false);
 });
 
