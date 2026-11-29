@@ -1,6 +1,6 @@
 # Plan E4 en E5: dossieroverzicht, inzage per dossier, bewaartermijn, toets aan het referentiemodel en Meer
 
-Status: gebouwd (2026-11-29), in review; besluiten 1–8 genomen 2026-11-29; E5 meegenomen (besluit 6); navigatie in een [deelplan](2026-11-29-navigatie.md). Toetsen: L9 naar E5b, V1 = A (2026-11-29)
+Status: gemerged (#74) en uitgebracht als v0.7.2 (2026-11-29); proef in orde; besluiten 1–8 genomen 2026-11-29; E5 meegenomen (besluit 6); navigatie in een [deelplan](2026-11-29-navigatie.md). Toetsen: L9 naar E5b, V1 = A (2026-11-29)
 Datum: 2026-11-29
 Hoort bij: [plan fase 2](2026-11-26-fase-2-patientenbestand.md) taken E4 en E5 (besluit 6: samen in één PR, zodat alles tot de review van de keten (E6) in één release met één proef komt)
 Soort: `feat`, één PR, versie **0.7.2** met release (besluit 5: voor de
@@ -124,3 +124,20 @@ van #52); WGBO art. 7:454 (bewaartermijn) en 7:456 (inzage en afschrift).
 | Fase 3 | Medicatie en recepten volgens Medicatieproces 9 (#54): naslag geneesmiddelen buiten de repository (zoals de ICPC-tabel), medicatieoverzicht per patiënt (medicatieafspraak met start, stop en reden), recept maken en afdrukken, herhaalrecept; geen doseeradvies of interactiecontrole (MDR) | 0.9.x en 1.0 |
 | SOEP | Journaal: SOEP-verslag bij een contact, gekoppeld aan een episode (dossierdeel Deelcontacten); eigen plan na fase 3 ([deelplan navigatie](2026-11-29-navigatie.md), N3) | na 1.0 |
 | Later | Ontgrendelen met biometrie (#18), delen via het deelmenu (#30), synchronisatie en laptop (projectplan §7) | – |
+
+## Proef 0.7.2 (OnePlus, 2026-11-29)
+Via de *Dahis proeflijst*, alleen testgegevens.
+
+- **In orde (14):** release en publicatie; start zonder patiënt; kop; Meer;
+  Meer → Patiënten (#68); Algemeen met tandwiel (#69), naslag en
+  presentatierol; loepje met laatst geopend; dossier met bron bij overig
+  (#70) en bewaartermijn; SOEP en Recept; dossieroverzicht volledig en
+  samenvatting; afdrukken of PDF via de knop; Dossier log; back-up maken en
+  controleren vanuit Meer (#43); Gegevens en DANGER ZONE.
+- **Overgeslagen (2):** t1 bijwerken vanaf het vergrendelscherm (#67): door
+  de gebruiker laten vervallen, gedekt door unit tests (`updateCheckDue`).
+  t12 afdrukken via het menu van Chrome: niet gelukt en nu niet relevant;
+  gedekt door de PDF-proeven in Chromium (review PR #74, R1).
+- **Wens (t2):** na het ontgrendelen zoveel mogelijk terug naar het scherm
+  waar je gebleven was; anders het zoekscherm, waar ook de terugknop op
+  uitkomt. Issue #76, stap E5b.

@@ -51,13 +51,13 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #71 | Fix 0.7.1 na de proef van 0.7.0 (uitkomst in [plan E3](plans/2026-11-28-e3-dossier.md)): het vergrendelscherm zoekt zelf naar een nieuwe versie (#67), ruimte tussen *Nieuwe patiënt* en het zoekvak (#68), tandwiel als icoon voor *Instellingen* (#69), *Bron* ook bij een overige overgevoeligheid (#70). Proeven gaan voortaan via de *Dahis proeflijst* (#66). Niet uitgebracht; de proefpunten schuiven door naar 0.7.2 |
 | (PR) | E4, E5 en #72, versie 0.7.2 ([plan E4 en E5](plans/2026-11-29-e4-overzicht.md), [deelplan navigatie](plans/2026-11-29-navigatie.md)): lint *Dossier*, *SOEP*, *Recept*, *Meer* (vervaagd zonder geopende patiënt); kop met vaste hoogte, terug-icoon en loepje rechtsboven; zoekscherm met laatst geopende patiënten (uit de regels `view`, alleen in het geheugen); *Meer* met Acties (Vergrendelen, Patiënten), Instellingen (Algemeen, Gegevens) en Ondersteuning; *Gegevens* met back-up controleren (#43, zonder logregel) en DANGER ZONE; dossieroverzicht volledig of samenvatting met afdrukken of PDF (eerst melding en regel `print`); *Dossier log* per patiënt; bewaartermijn; toetsen #52 en #53 in `docs/compliance/` |
 
-**Live**: Pages is ingericht; release `v0.6.1` (codehash
-`7ab5bc2f18506eb9dd391a98f9dab59f79ac4e043549e1b344717db0afbc269b`) staat op
+**Live**: Pages is ingericht; release `v0.7.2` (codehash
+`06783348be075b2ce9dcb5c1bb2aa02e6f5dc93878c08310425ffc6909a0ee03`) staat op
 `https://drarts87.github.io/dahis/` (controleer met `sw.js` op de site), met
-0.5.3 en 0.6.0 erin. De gebruiker heeft 0.6.1 op de OnePlus nagelopen met de
-proef uit het [plan E2](plans/2026-11-28-e2-patientenlijst.md): alles in orde
-behalve zoeken (#62, fix 0.6.2). Meting patiënten op de OnePlus: 5.000
-patiënten inlezen 0,59 s, nieuwe patiënt 0,10 s. Sinds 0.5.0
+0.6.2, 0.7.0 en 0.7.1 erin. De gebruiker heeft 0.7.2 op de OnePlus nagelopen
+via de *Dahis proeflijst*: in orde (uitkomst in het
+[plan E4 en E5](plans/2026-11-29-e4-overzicht.md)). Meting patiënten op de
+OnePlus (0.6.1): 5.000 patiënten inlezen 0,59 s, nieuwe patiënt 0,10 s. Sinds 0.5.0
 mogen de **eigen gegevens van de voorschrijver** in de app; verder **alleen
 testgegevens**. Eerdere proeven (D1, 0.4.2) staan in de plannen; het voorbeeld
 in Recente apps is een geaccepteerd restrisico (#33).
@@ -202,11 +202,12 @@ E1 (gegevensmodel, #56) en E2 (lijst, zoeken, nieuwe patiënt, openen; #59,
 uitgebracht als 0.6.1) en fix 0.6.2 (#63, nog niet uitgebracht) staan op
 `main`. E2b (UI-browsertest) is gestopt. **E3** (0.7.0, #65) en fix 0.7.1
 (#71) staan op `main`, nog niet uitgebracht. **E4, E5 en #72** (0.7.2) staan
-in één PR volgens het [plan E4 en E5](plans/2026-11-29-e4-overzicht.md); na
-de review en de merge de release met alle proefpunten sinds 0.7.0 en de
-proef op de OnePlus via de *Dahis proeflijst*. Daarna **E6** (review van de
-keten, formaat 1 vaststellen, #24, #25), en pas dan echte gegevens; daarna
-fase 3 (#54) en SOEP. Elk plan begint met de
+in één PR volgens het [plan E4 en E5](plans/2026-11-29-e4-overzicht.md)
+(#74), uitgebracht als `v0.7.2`; proef op de OnePlus in orde. Nu **E5b**:
+gaten uit de toetsen en open issues dichten vóór de audit, volgens het
+[plan E5b](plans/2026-11-29-e5b-gaten.md). Daarna **E6** (review van de
+keten, formaat 1 vaststellen, #25), en pas dan echte gegevens; daarna fase 3
+(#54) en SOEP. Elk plan begint met de
 open issues en het referentiemodel (`CLAUDE.md` §4); #43 en #44 eerst als
 voorstel op het canvas. Open issues:
 [#18](https://github.com/DrArts87/dahis/issues/18) (biometrie, later),
@@ -225,11 +226,12 @@ referentiemodel), [#53](https://github.com/DrArts87/dahis/issues/53)
 (fase 3 volgens Medicatieproces 9) en
 [#55](https://github.com/DrArts87/dahis/issues/55) (projectplan §3).
 
-Ontwerpcanvas *Dahis – Schermen*: op Productie staan alle schermen tot
-0.6.1, met de inrichtschermen in de volgorde van de onboarding (Inrichten 6:
-Jouw gegevens) en een rij patiënten (leeg, nieuwe patiënt, controle bij
-opslaan, patiënt geopend); op Voorstellen staan de zes schermen van E3
-([werkwijze](ui/ontwerpcanvas.md)).
+Ontwerpcanvas *Dahis – Schermen*: op Productie staan alle schermen van
+0.7.2, met kop en lint uit de app gehaald met een hulpscript (wegwerpprofiel,
+verzonnen gegevens; buiten de repository); alleen de groene schermen
+(opstarten, vergrendeld, al geopend) zijn nagebouwd en ongewijzigd sinds
+0.4.4. De voorstellen van E3, #72 en E4 staan met hun opmerkingsdraden op
+Archief; Voorstellen is leeg ([werkwijze](ui/ontwerpcanvas.md)).
 
 Browsercontrole: `node tests/run_browser.mjs` (Chrome via `CHROME`), of de
 repository serveren met `python3 -m http.server` en `/app/` (de app) of
