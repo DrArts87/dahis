@@ -2499,3 +2499,27 @@ test('#72: schermen die even naar de achtergrond mogen (bestand kiezen, afdrukke
   assert.equal(open('more', null), false);
   assert.equal(open('dossier', null), false);
 });
+
+test('review PR #74 R3: dossier log precies 50 per keer bij gemengde regels, zonder dubbelen of gaten', async () => {
+  const { app, patientId } = await dossierApp();
+  assert.equal(await createConfirmed(app, SECOND_PATIENT), true);
+  const other = app.state.patients.find((p) => p.id !== patientId).id;
+  // Na de regels van het inrichten: om en om, dan een blok van de ene patiënt.
+  for (let i = 0; i < 30; i++) {
+    assert.equal(await app.openPatient(other), true);
+    assert.equal(await app.openPatient(patientId), true);
+  }
+  for (let i = 0; i < 49; i++) assert.equal(await app.openPatient(patientId), true);
+  assert.equal(await app.openPatient(other), true);
+  assert.equal(await app.openPatient(patientId), true);
+  const all = [];
+  const page = await V.readAuditPage(app.backend.store, app.session, { limit: 100000 });
+  for (const e of page.entries) if (e.record_id === patientId) all.push(e.seq);
+  assert.equal(await app.openDossierLog(), true);
+  assert.equal(app.state.dossierLog.entries.length, 50);
+  assert.notEqual(app.state.dossierLog.next, null);
+  while (app.state.dossierLog.next !== null) assert.equal(await app.moreDossierLog(), true);
+  const seqs = app.state.dossierLog.entries.map((e) => e.seq);
+  assert.deepEqual(seqs, all, 'zelfde regels, nieuwste eerst');
+  assert.equal(new Set(seqs).size, seqs.length);
+});

@@ -428,6 +428,7 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 .nothing { margin: 0 2px; }
 .overview .row-static, .list.dossier .row-static.plain { color: var(--text); }
 .print-only { display: none; }
+.print-blocked { display: none; }
 
 @media print {
   @page { size: A4; margin: 16mm 14mm; }
@@ -437,6 +438,11 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
   }
   .top, .navbar, .rand, .banner, .no-print, .note, .message { display: none !important; }
   .print-only { display: block; }
+  /* Zonder vrijgave (body.print-ok, na de regel print) een leeg blad met
+     alleen de uitleg (review PR #74, R1). */
+  body:not(.print-ok) .shell > * { display: none !important; }
+  body:not(.print-ok) .shell > .print-blocked { display: block !important; margin: 0; font-size: 12pt; }
+  body.print-ok .print-blocked { display: none !important; }
   .print-head h1 { margin: 0 0 4px; font-size: 16pt; border-bottom: 2px solid #111111; padding-bottom: 4px; }
   .print-head p { margin: 0; }
   .print-foot { margin-top: 16px; padding-top: 6px; border-top: 1px solid #999999; font-size: 8.5pt; }

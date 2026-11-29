@@ -1,6 +1,6 @@
 # Toets: voorschrijver tegenover Medewerker en Medicatieproces 9 (#52)
 
-Status: ter beslissing (2026-11-29)
+Status: besloten (2026-11-29): V1 = A, gebouwd in 0.7.2
 Hoort bij: [plan E4 en E5](../plans/2026-11-29-e4-overzicht.md), R13; issue #52
 Bronnen: NHG HIS-Referentiemodel, publieksversie: *Medewerkeradministratie*
 (node 1165), *Medewerker* (node 1913), thema *Medicatie* (node 8),
@@ -34,7 +34,7 @@ een presentatierol kiest.
 
 | # | Raakpunt | Dahis (0.7.2) | Oordeel | Voorstel |
 |---|---|---|---|---|
-| V1 | Presentatierol | Veld *beroep* (`profession`, vrije tekst, bijvoorbeeld "arts") | Past deels | **Ter beslissing (V1)**: A) *beroep* hernoemen naar *presentatierol* op het scherm (alleen een tekst, geen schemawijziging); B) zo laten. Voorstel: A |
+| V1 | Presentatierol | Veld *beroep* (`profession`, vrije tekst, bijvoorbeeld "arts") | Past deels | **V1 = A** (2026-11-29): op het scherm *Presentatierol*, alleen de tekst; geen schemawijziging |
 | V2 | Soort functie (NHG-Tabel 2) | Ontbreekt | Past niet | Nu niet: zonder meer gebruikers en zonder berichten naar de apotheek heeft de code geen functie. Opnieuw bekijken in fase 3 (#54) |
 | V3 | Primaire autorisatierol (NHG-Tabel 71) | Ontbreekt; één gebruiker met alle rechten | Niet van toepassing | Vastleggen als bewuste afwijking (één gebruiker) |
 | V4 | Identificatie (BIG, AGB, UZI) | BIG (11 cijfers) en AGB (8 cijfers), allebei verplicht; geen UZI | Past | Geen wijziging; UZI pas bij elektronisch voorschrijven (fase 3 of later) |
@@ -44,7 +44,10 @@ een presentatierol kiest.
 | V8 | Logging van wijzigingen | `create` of `update` van `prescriber` en `signature`, zonder inhoud; elke versie blijft bewaard | Past | Geen wijziging. De voorschrijver is geen dossier-item van een patiënt; de Wijzigingslog (correcties, vernietigen) geldt hier niet |
 
 ## Gevolgen
-- Geen schemawijziging nodig. Kies je bij **V1** voor A, dan verandert
-  alleen de tekst op het scherm (*Presentatierol*, met als hint "bijvoorbeeld
-  huisarts of waarnemend huisarts"); het veld blijft `profession` in schema 1.
+- Geen schemawijziging nodig. **V1 = A** (besluit gebruiker 2026-11-29): op
+  het scherm heet het veld *Presentatierol*, met de hint "Bijvoorbeeld huisarts
+  of waarnemend huisarts."; het veld blijft `profession` in schema 1. Het model
+  zegt letterlijk: "Bij een medewerker **kan** een presentatierol worden
+  vastgelegd. [...] De presentatierol is in vrije tekst"; het is dus geen
+  harde eis.
 - V2, V5 en V6 gaan mee naar het plan van fase 3 (`Zie #54`).

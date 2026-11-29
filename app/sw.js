@@ -16,9 +16,9 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.7.2';
-const CODE_HASH = '31f6a686f659695915d9448189218b6e4b287acc3b35ac22fdb50422dc23d5a3';
+const CODE_HASH = 'dbec89e222840c3f45ecbb08cae490a772741adad8ad845179d18acfcf2879a9';
 const FILES = {
-  'css/app.css': 'f28a19168c7e125da46af1beea2ae9adbe31434024444d76646a1d93c6a29ff1',
+  'css/app.css': 'e2b86b1ec5fa0211fdd80a7c5465ba730f94f0e2f9e12711b2e80ae83f0dba00',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
   'icons/icon-512.png': 'b343af987b68af8170afc33f05cd4d7df9b0ef2b0743a4839fac4d2719767889',
   'icons/maskable-512.png': '2f31ea3c158ef2f6be8d0db386f4f7ddb3e77b35598c7c861ed169f7a18c6949',
@@ -27,14 +27,14 @@ const FILES = {
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
   'index.html': 'd6b67dae8bb50078d3af33d3d792094b72db295adeb6526543f78e241de48b03',
-  'js/app.js': '41e2329b14063b3f0d2dfbb3044fad13be57f7d1bb48a59a7fdeffd91f323501',
+  'js/app.js': 'b1be0d11e933fc742c70f4ef3e34fc6c5cd13bc6a13e82fa8c444e64d4ec72ee',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': 'ff07238a36d8f6fd94f4f40c9c09e9f9fefdd14063191161979bfc037797324a',
+  'js/controller.js': 'ce042942235034accaf6eea5e17db0977cf976ceb22e9280369e5e40cef03b06',
   'js/crypto.js': '662322ad374fda7688fb72115f981d586e3961b072faf3508abc6ea1374ecb5f',
   'js/dom.js': 'a36c2a0c15026d7dc78a7011bd1dcde693b5d46164235125e12dc4a2f944a015',
   'js/dossier.js': '624e8dd2655c8a6c1e03e4452b8d72cb13970a7f68b1d15a8fff603e682b1385',
   'js/i18n.js': '0558e4cae1a98c22e993077d8d53a67407dc970c2eaa792e28d402a9012acc97',
-  'js/i18n/nl.js': '637be9b910b149fa77e76305963c7ad4ae6a71872c6cb01cd2be2e3a50f80fb3',
+  'js/i18n/nl.js': 'b9453b89d7b8ceac6ba8b44e1b46c105973054b23d389126d5d9bf0ac5f8a881',
   'js/naslag.js': '433904e3f3f91a207177c9466ba3be76bff1c09675dad79568c1b33708c7e3aa',
   'js/patient.js': '09584b5014ed7b946bbf28a4fed3f80f2c8df7d999164b99251b5a593cc08fd0',
   'js/patientstore.js': 'f9c91ad415c932cd732f48959b25d3587ab436beaf254f7eac183136b6c80bd8',

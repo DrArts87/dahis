@@ -1353,13 +1353,19 @@ export class AppController {
     const id = this.state.openPatientId;
     const ids = new Set(this.patientRecordIds(id));
     return this.guard(async (gen) => {
+      // Precies AUDIT_PAGE_SIZE treffers per keer: bij de laatste treffer
+      // stoppen en vanaf die regel verder (review PR #74, R3).
       const found = [];
       let next = before;
       do {
         const page = await V.readAuditPage(this.backend.store, this.session, next === null ? {} : { before: next });
         this.alive(gen);
-        for (const e of page.entries) if (e.record_id && ids.has(e.record_id)) found.push(e);
         next = page.next;
+        for (const e of page.entries) {
+          if (!e.record_id || !ids.has(e.record_id)) continue;
+          found.push(e);
+          if (found.length === V.AUDIT_PAGE_SIZE) { next = e.seq > 1 ? e.seq : null; break; }
+        }
       } while (next !== null && found.length < V.AUDIT_PAGE_SIZE);
       if (token !== this.dossierLogToken || this.state.openPatientId !== id) return;
       const earlier = before === null || !this.state.dossierLog ? [] : this.state.dossierLog.entries;

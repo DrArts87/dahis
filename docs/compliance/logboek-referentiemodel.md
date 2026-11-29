@@ -1,6 +1,6 @@
 # Toets: logboek tegenover Toegangslog en Wijzigingslog (#53)
 
-Status: ter beslissing (2026-11-29)
+Status: besloten (2026-11-29): L9 naar stap E5b, vóór de audit (E6)
 Hoort bij: [plan E4 en E5](../plans/2026-11-29-e4-overzicht.md), R12; issue #53
 Bronnen: NHG HIS-Referentiemodel, publieksversie: *Toegangslog* (node 1149)
 en *Wijzigingslog* (node 1151); [formaat](../formaat.md) §8.
@@ -40,7 +40,7 @@ toestemming* voor inzage van een dossier-item.
 | L6 | Dagoverzicht en overzicht per medewerker | *Meer → Gegevens → Logboek*: alle regels, nieuwste eerst. Met één gebruiker vallen deze overzichten samen | Past deels, bewuste afwijking | Vastleggen als afwijking; geen apart dagoverzicht |
 | L7 | Toegangslogverantwoordelijke | De gebruiker zelf | Past (één gebruiker) | Vastleggen in `nen7510.md` |
 | L8 | Corrigeren apart van wijzigen | `update` met detail `correction` (E3, R7) | Past | Geen wijziging |
-| L9 | Bij corrigeren is de oorspronkelijke situatie in te zien | Elke versie blijft bewaard (formaat §6.2, versies worden nooit overschreven) en de regel heeft de `vh` van de nieuwe versie. Er is nog **geen scherm** dat eerdere versies van een gegeven toont | Past deels | **Ter beslissing (L9)**: A) een scherm *Eerdere versies* bij een gegeven (alleen lezen), als issue na E6; B) zo laten: de gegevens zijn er, het scherm komt met het journaal. Voorstel: A, als issue |
+| L9 | Bij corrigeren is de oorspronkelijke situatie in te zien | Elke versie blijft bewaard (formaat §6.2, versies worden nooit overschreven) en de regel heeft de `vh` van de nieuwe versie. Er is nog **geen scherm** dat eerdere versies van een gegeven toont | Past deels | **Besluit (2026-11-29)**: een scherm *Eerdere versies* bij een gegeven (alleen lezen), vóór de audit, in stap E5b |
 | L10 | Vernietigen: wie en wanneer, zonder inhoud | `destroy` per record (soort, record-id), zonder inhoud, in één transactie; het patiëntnummer komt niet terug | Past | Geen wijziging |
 | L11 | Wijzigen van toestemming voor inzage | Bestaat niet: één gebruiker, geen afscherming per dossier-item | Niet van toepassing, bewuste afwijking | Vastleggen als afwijking |
 | L12 | Twee aparte logs | Eén hashketen voor alles; een overzicht per soort is een filter | Past deels, bewuste afwijking | Zo laten: één keten is eenvoudiger te controleren (formaat §7 en §10); de overzichten filteren |
@@ -48,5 +48,7 @@ toestemming* voor inzage van een dossier-item.
 
 ## Gevolgen
 - Geen nieuwe actie of detailcode nodig; formaat §8.2 blijft zoals het is.
-- Ter beslissing: **L9** (scherm met eerdere versies). De afwijkingen L3, L6,
-  L11 en L12 worden na akkoord vastgelegd in `nen7510.md`.
+- **L9**: besluit gebruiker 2026-11-29: zulke gaten worden vóór de audit
+  (E6) opgelost, in een nieuwe stap E5b met een eigen plan.
+- De bewuste afwijkingen L3, L6, L11 en L12 (één gebruiker) staan bij de
+  logging in `nen7510.md`.

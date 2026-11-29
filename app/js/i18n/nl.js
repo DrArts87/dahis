@@ -248,7 +248,7 @@ export default Object.freeze({
   'prescriber.saved': 'Gegevens voorschrijver opgeslagen.',
   'prescriber.invalid': 'Niet opgeslagen: controleer de gemarkeerde velden.',
   'prescriber.field.name': 'Naam zoals op het recept (met voorletters en titel)',
-  'prescriber.field.profession': 'Beroep',
+  'prescriber.field.profession': 'Presentatierol',
   'prescriber.field.big': 'BIG-nummer',
   'prescriber.field.agb': 'AGB-code',
   'prescriber.field.practice': 'Praktijknaam',
@@ -258,6 +258,7 @@ export default Object.freeze({
   'prescriber.field.phone': 'Telefoon',
   'prescriber.field.email': 'E-mail',
   'prescriber.hint.practice': 'Geen eigen praktijk? Laat "vrij gevestigd" staan.',
+  'prescriber.hint.profession': 'Bijvoorbeeld huisarts of waarnemend huisarts.',
   'prescriber.error.required': 'Verplicht veld.',
   'prescriber.error.text': 'Te lang, of bevat tekens die niet zijn toegestaan.',
   'prescriber.error.big': 'Een BIG-nummer bestaat uit 11 cijfers.',
@@ -607,4 +608,5 @@ export default Object.freeze({
   'dossierLog.action.correction': 'gecorrigeerd',
   'dossierLog.action.delete': 'verwijderd',
   'dossierLog.action.destroy': 'vernietigd',
+  'overview.printBlocked': 'Afdrukken kan alleen via Dossier → Dossieroverzicht → Afdrukken of PDF.',
 });

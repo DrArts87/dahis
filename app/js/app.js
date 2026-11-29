@@ -590,7 +590,15 @@ function page({ head, body, navbar = false, green = false }) {
       el('img', { class: 'rand rand-boven', src: 'img/rand-boven.svg', alt: '' }),
       el('div', { class: 'inner' }, updateBanner(), checkingNote(), messageBox(), body),
       el('img', { class: 'rand rand-onder', src: 'img/rand-onder.svg', alt: '' })),
-    navbar ? nav() : null);
+    navbar ? nav() : null,
+    printBlocked());
+}
+
+// Afdrukken via het menu van de browser geeft alleen deze regel: het dossier
+// komt alleen op papier via Dossieroverzicht, na de melding en de regel
+// `print` (review PR #74, R1).
+function printBlocked() {
+  return el('p', { class: 'print-blocked' }, t('overview.printBlocked'));
 }
 
 function heroPage(title, ...children) {
@@ -599,7 +607,8 @@ function heroPage(title, ...children) {
     el('main', { class: 'content' },
       el('div', { class: 'inner' },
         el('div', { class: 'hero' }, symbol('logo-w', 'mark'), el('h1', {}, title)),
-        updateBanner(), children, checkingNote(), messageBox())));
+        updateBanner(), children, checkingNote(), messageBox())),
+    printBlocked());
 }
 
 // --- Schermen: opstarten -------------------------------------------------------------------
@@ -1010,7 +1019,8 @@ function prescriberForm(submitLabel, after) {
       'aria-invalid': err ? 'true' : null, 'aria-describedby': id + '-hint',
     }, extra));
     const parts = field(id, t(PRESCRIBER_LABEL[f.field]), input,
-      err ? errorText(err) : (f.field === 'practice' ? t('prescriber.hint.practice') : null));
+      err ? errorText(err) : (f.field === 'practice' ? t('prescriber.hint.practice')
+        : f.field === 'profession' ? t('prescriber.hint.profession') : null));
     if (err && parts[2]) parts[2].className = 'hint error';   // canvas-voorstel D2: fout in rood
     return parts;
   });
@@ -1863,11 +1873,21 @@ function personalRows(d) {
 
 // Afdrukken: eerst de melding dat de afdruk niet versleuteld is (besluit 4),
 // dan de regel `print` in het logboek, en pas daarna het afdrukvenster.
+// De afdrukweergave staat alleen open tussen de regel `print` en het sluiten
+// van het afdrukvenster (of het verlaten van het overzicht); anders geeft
+// afdrukken een leeg blad (review PR #74, R1).
+function allowPrint(on) {
+  document.body.classList.toggle('print-ok', on);
+}
+
 async function printNow() {
   const ok = await app.printOverview(ui.overviewMode);
   if (!ok) return;
   ui.printAsk = false;
   render();
+  if (app.state.work.sub !== 'overview' || !openPatient()) return;
+  allowPrint(true);
+  globalThis.addEventListener('afterprint', () => allowPrint(false), { once: true });
   app.armPicker();   // het afdrukvenster kan de app naar de achtergrond sturen
   globalThis.print();   // de uitzondering vervalt vanzelf na PICKER_ARM_MS
 }
@@ -2699,6 +2719,7 @@ function formKey() {
 // service worker tijdens het typen), behalve direct na versturen.
 function render() {
   if (app.state.view === 'locked') quietUpdateCheck();
+  if (app.state.view !== 'ready' || app.state.work.sub !== 'overview' || ui.printAsk) allowPrint(false);
   const focused = document.activeElement && document.activeElement.id;
   const caret = collectCaret(document.activeElement);   // cursor in het veld met focus (#62)
   const saved = ui.clearInputs ? new Map() : collectInputs(root.querySelectorAll('input[id]'), lastFormKey);

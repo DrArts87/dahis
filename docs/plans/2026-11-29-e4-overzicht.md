@@ -1,6 +1,6 @@
 # Plan E4 en E5: dossieroverzicht, inzage per dossier, bewaartermijn, toets aan het referentiemodel en Meer
 
-Status: gebouwd (2026-11-29), in review; besluiten 1–8 genomen 2026-11-29; E5 meegenomen (besluit 6); navigatie in een [deelplan](2026-11-29-navigatie.md). Ter beslissing uit de toetsen: L9 (#53) en V1 (#52)
+Status: gebouwd (2026-11-29), in review; besluiten 1–8 genomen 2026-11-29; E5 meegenomen (besluit 6); navigatie in een [deelplan](2026-11-29-navigatie.md). Toetsen: L9 naar E5b, V1 = A (2026-11-29)
 Datum: 2026-11-29
 Hoort bij: [plan fase 2](2026-11-26-fase-2-patientenbestand.md) taken E4 en E5 (besluit 6: samen in één PR, zodat alles tot de review van de keten (E6) in één release met één proef komt)
 Soort: `feat`, één PR, versie **0.7.2** met release (besluit 5: voor de
@@ -112,12 +112,13 @@ van #52); WGBO art. 7:454 (bewaartermijn) en 7:456 (inzage en afschrift).
 | 7 | Logregel bij *Back-up controleren* vanuit Meer | Nee: precies dezelfde werkwijze als op het vergrendelscherm. Het maken van een back-up wordt wel gelogd (`export`, `verify_backup` met `equal`) (2026-11-29) |
 | 8 | Controle op het vergrendelscherm laten staan | Ja (2026-11-29) |
 | 9 | Naam van het scherm *Inzage en wijzigingen* | *Dossier log* (opmerking op het canvas, 2026-11-29) |
-| L9 | Scherm met eerdere versies van een gegeven ([toets #53](../compliance/logboek-referentiemodel.md)) | Open; voorstel: issue na E6 |
-| V1 | *Beroep* op het scherm *Presentatierol* noemen ([toets #52](../compliance/voorschrijver-referentiemodel.md)) | Open; voorstel: ja, alleen de tekst |
+| L9 | Scherm met eerdere versies van een gegeven ([toets #53](../compliance/logboek-referentiemodel.md)) | Vóór de audit: in een nieuwe stap E5b, vóór E6. Zulke gaten wil de gebruiker allemaal vóór de audit opgelost hebben; welke issues meegaan, kiezen we samen in het plan van E5b (2026-11-29) |
+| V1 | *Beroep* op het scherm *Presentatierol* noemen ([toets #52](../compliance/voorschrijver-referentiemodel.md)) | A: ja, alleen de tekst, met de hint "Bijvoorbeeld huisarts of waarnemend huisarts."; veld `profession` in schema 1 blijft (2026-11-29) |
 
 ## Routekaart na E4 en E5
 | Stap | Functionaliteit voor de gebruiker | Versie |
 |---|---|---|
+| E5b | Gaten uit de toetsen en open issues dichten vóór de audit (besluit gebruiker 2026-11-29): als eerste L9, een scherm *Eerdere versies* bij een gegeven (alleen lezen; [toets #53](../compliance/logboek-referentiemodel.md)). Welke andere issues meegaan, kiezen gebruiker en Claude samen in een eigen plan | 0.7.x |
 | E6 | Geen nieuwe functies: volledige review van de keten; formaat 1 *vastgesteld*; bevestigde externe kopie van de back-up (#24); cloudopslag en art. 28 AVG (#25). Daarna mogen echte patiëntgegevens in de app (lijst *vóór echte dossiers*) | geen release, of een kleine |
 | Fase 3 | Medicatie en recepten volgens Medicatieproces 9 (#54): naslag geneesmiddelen buiten de repository (zoals de ICPC-tabel), medicatieoverzicht per patiënt (medicatieafspraak met start, stop en reden), recept maken en afdrukken, herhaalrecept; geen doseeradvies of interactiecontrole (MDR) | 0.9.x en 1.0 |
 | SOEP | Journaal: SOEP-verslag bij een contact, gekoppeld aan een episode (dossierdeel Deelcontacten); eigen plan na fase 3 ([deelplan navigatie](2026-11-29-navigatie.md), N3) | na 1.0 |
