@@ -104,10 +104,13 @@ Voor een commit
 - Na het definitieve akkoord van de gebruiker of de auditor en de merge van
   een PR die `app/` wijzigt, werkt Claude in twee berichten (#48):
   1. Eerst de releasetekst (titel, versie, codehash uit `app/sw.js` op
-     `main`, korte omschrijving) met de teststappen voor de proef op de
-     telefoon, en het verzoek de release te maken volgens
-     [`docs/release.md`](docs/release.md). Zo kan de gebruiker meteen
-     uitbrengen en testen.
+     `main`, korte omschrijving) en het verzoek de release te maken volgens
+     [`docs/release.md`](docs/release.md). In **hetzelfde bericht** staat
+     de link naar de **afvinkbare lijst** op de *Dahis proeflijst* (zie
+     [`docs/release.md`](docs/release.md), *Proeflijst*), met de stappen
+     voor de release en de proef op de telefoon. Zo kan de gebruiker
+     meteen uitbrengen en testen. Dit geldt voor elke test of instructie
+     die de gebruiker zelf uitvoert.
   2. Daarna pas het ontwerpcanvas: voorstellen naar *Productie*
      ([ontwerpcanvas](docs/ui/ontwerpcanvas.md), stap 5).
 

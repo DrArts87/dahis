@@ -45,9 +45,10 @@ wordt gepubliceerd; er gaan nooit gegevens naar GitHub.
 1. **Versienummer** (niet nodig voor de eerste publicatie, `0.1.0`): op een
    branch `python3 tools/release.py --versie X.Y.Z`, via een pull request
    naar `main` en *Squash and merge*.
-2. **Releasetekst**: na de merge geeft Claude de tekst voor de release
-   (titel, versie, codehash van `main`, korte omschrijving) en vraagt om de
-   release te maken (`CLAUDE.md` §3).
+2. **Releasetekst en proeflijst**: na de merge geeft Claude de tekst voor
+   de release (titel, versie, codehash van `main`, korte omschrijving) en
+   vraagt om de release te maken (`CLAUDE.md` §3). De stappen staan
+   afvinkbaar op de *Dahis proeflijst* (hieronder).
 3. **Release maken**: *Releases → Draft a new release*:
    - *Choose a tag*: `vX.Y.Z` (nieuw), *Target*: `main`;
    - titel `vX.Y.Z`; in de notities de codehash (regel `CODE_HASH` in
@@ -58,6 +59,30 @@ wordt gepubliceerd; er gaan nooit gegevens naar GitHub.
 5. **Op de telefoon**: open de app, tik op *Bijwerken* zodra de melding
    verschijnt, en vergelijk onder *Meer → Over deze app* versie en
    codehash met de release.
+
+## Proeflijst
+
+Tests en instructies die de gebruiker zelf uitvoert (release maken, proef op
+de telefoon, andere handmatige stappen), krijgt de gebruiker als
+**afvinkbare lijst**: de *Dahis proeflijst*, een privé-artifact op het
+account van de gebruiker. De link staat bewust niet in deze openbare
+repository; Claude vindt de lijst op naam, net als het
+[ontwerpcanvas](ui/ontwerpcanvas.md).
+
+- Per release zet Claude de stappen van die versie op de lijst (dezelfde
+  link, een nieuwe versie van de pagina), en geeft de link in hetzelfde
+  bericht als de releasetekst. Per stap staat wat je doet en wat je
+  verwacht. Stap 1 is altijd de release zelf, met tag (versiecode), titel,
+  codehash en notities, elk met een kopieerknop.
+- Per stap kies je *In orde* of *Afwijking* en schrijf je zo nodig een
+  opmerking (verplicht bij een afwijking). De uitkomsten worden per versie
+  bewaard en blijven staan als de lijst later voor een nieuwe versie wordt
+  bijgewerkt.
+- Claude leest de uitkomsten zelf terug (je hoeft ze niet over te typen),
+  legt ze vast in het plan van die stap en stelt issues voor bij een
+  afwijking.
+- Alleen verzonnen gegevens in de stappen en de opmerkingen; geen namen,
+  BSN's of diagnoses (`CLAUDE.md` §1 *Nooit*).
 
 Een tag wordt nooit hergebruikt of verplaatst. Terug naar een eerdere
 versie gaat met een nieuwe, hogere versie van de oude code.
