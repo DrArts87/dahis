@@ -289,3 +289,14 @@ export const OVERVIEW_PERSONAL = Object.freeze({
   summary: Object.freeze(['number', 'family_name', 'partner_name', 'given_names', 'initials', 'birth_date', 'sex', 'bsn',
     'address', 'phone', 'gp', 'pharmacy', 'insurer']),
 });
+
+// Naam in de kop van de afdruk (review PR #74, R4). De samenvatting laat
+// het pseudoniem weg (besluit 10): bij naamgebruik "pseudoniem" geldt daar
+// de eigen naam. Het volledig dossier volgt het naamgebruik.
+export function overviewNameData(data, mode) {
+  if (mode !== 'summary') return data;
+  const out = Object.assign({}, data);
+  delete out.pseudonym;
+  if (out.name_usage === 'P') out.name_usage = 'N';
+  return out;
+}

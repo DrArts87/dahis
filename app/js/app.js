@@ -18,7 +18,7 @@ import {
   displayName, formatDate, matchesQuery, readPatientForm, PATIENT_KIND,
 } from './patient.js';
 import {
-  MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL,
+  MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, overviewNameData, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL,
 } from './dossier.js';
 
 // Nooit in een frame draaien (de header frame-ancestors werkt pas zodra de
@@ -1933,7 +1933,7 @@ function overviewScreen() {
     body: [
       el('div', { class: 'print-only print-head' },
         el('h1', {}, t(mode === 'full' ? k('overview.printFull') : k('overview.printSummary'))),
-        el('p', {}, el('strong', {}, displayName(d)), ' · ' + [formatDate(d.birth_date), d.number].filter(Boolean).join(' · ')),
+        el('p', {}, el('strong', {}, displayName(overviewNameData(d, mode))), ' · ' + [formatDate(d.birth_date), d.number].filter(Boolean).join(' · ')),
         el('p', { class: 'muted' }, t('overview.printed', { date: today }))),
       el('div', { class: 'no-print' },
         el('div', { class: 'choices two', role: 'group', 'aria-label': t('overview.kind') }, seg('full', k('overview.full')), seg('summary', k('overview.summary'))),

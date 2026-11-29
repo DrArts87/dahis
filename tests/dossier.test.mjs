@@ -5,9 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MED_KIND, OTHER_KIND, EPISODE_KIND, validateItem, readItem, mergeInput, itemsOf, isOpen, overviewOf, retentionUntil,
-  DOSSIER_FIELDS, FLAGS, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL, OVERVIEW_PERSONAL_COVERS,
+  DOSSIER_FIELDS, FLAGS, OVERVIEW_ITEM_FIELDS, overviewNameData, OVERVIEW_PERSONAL, OVERVIEW_PERSONAL_COVERS,
 } from '../app/js/dossier.js';
-import { PATIENT_FIELDS, MULTIPLE_BIRTH } from '../app/js/patient.js';
+import { PATIENT_FIELDS, MULTIPLE_BIRTH, displayName } from '../app/js/patient.js';
 
 const PID = '11111111-2222-4333-8444-555555555555';
 const OTHER_PID = '11111111-2222-4333-8444-666666666666';
@@ -156,4 +156,13 @@ test('review PR #74 R2: volledig dossier toont elk opgeslagen veld; samenvatting
     assert.ok(!OVERVIEW_PERSONAL.summary.includes(left), left);
   }
   for (const key of OVERVIEW_PERSONAL.summary) assert.ok(OVERVIEW_PERSONAL.full.includes(key), key);
+});
+
+test('review PR #74 R4: kop van de samenvatting zonder pseudoniem; volledig dossier volgt het naamgebruik', () => {
+  const d = { family_name: 'Proefnaam', initials: 'A.', name_usage: 'P', pseudonym: 'Schuilnaamtest' };
+  assert.equal(displayName(overviewNameData(d, 'full')), 'Schuilnaamtest');
+  assert.equal(displayName(overviewNameData(d, 'summary')), 'Proefnaam, A.');
+  assert.equal(d.pseudonym, 'Schuilnaamtest', 'origineel ongewijzigd');
+  const e = { family_name: 'Proefnaam', initials: 'A.', name_usage: 'E', partner_name: 'Partnertest' };
+  assert.equal(displayName(overviewNameData(e, 'summary')), displayName(e), 'ander naamgebruik blijft');
 });
