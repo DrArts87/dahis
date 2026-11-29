@@ -9,7 +9,7 @@ import * as V from '../app/js/vault.js';
 import { MemoryBackend, WriteQueue, AlreadyOpenError } from '../app/js/store.js';
 import {
   AppController, ERASE_WORD, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, BACKUP_REMINDER_MS,
-  backupDue, backupFileName, normalizeGroup, PICKER_AWAY_MS, PICKER_ARM_MS,
+  backupDue, backupFileName, normalizeGroup, PICKER_AWAY_MS, PICKER_ARM_MS, UPDATE_CHECK_MS, updateCheckDue,
 } from '../app/js/controller.js';
 import { measureChecks } from '../app/js/benchmark.js';
 import { SETTINGS_KIND } from '../app/js/settings.js';
@@ -2151,9 +2151,9 @@ test('E3: soort wisselen bij een nieuwe overgevoeligheid; fouten schrijven niets
   assert.equal(await app.saveItem({ agent: '', start_date: '2030-01-01' }), false);
   assert.deepEqual(app.state.itemErrors, { agent: 'dossier.error.required', start_date: 'dossier.error.date' });
   assert.equal(canon(dev.backend.disk), before);
-  assert.equal(await app.saveItem({ agent: 'Proefallergeen', start_date: '2022-07-10', source: 'genegeerd' }), true);
+  assert.equal(await app.saveItem({ agent: 'Proefallergeen', start_date: '2022-07-10', source: 'Proefbron' }), true);
   assert.equal(app.openItem().kind, OTHER_KIND);
-  assert.equal(app.openItem().data.source, undefined);
+  assert.equal(app.openItem().data.source, 'Proefbron', 'bron ook bij overig (#70)');
 });
 
 test('E3: episode met ICPC uit de naslag; titel en tabelversie bewaard; afsluiten en heropenen', async () => {
@@ -2326,5 +2326,16 @@ test('review PR #65, R3: einddatum van een afgesloten gegeven is aan te passen, 
   // Heropenen alleen met de eigen knop.
   assert.equal(await app.reopenItem(), true);
   assert.equal(app.openItem().data.end_date, undefined);
+});
+
+// --- Proef 0.7.0 -----------------------------------------------------------------------------------
+
+test('#67: op het vergrendelscherm hooguit eens per 15 minuten zoeken naar een nieuwe versie', () => {
+  const t0 = T0.getTime();
+  assert.equal(updateCheckDue(null, t0), true, 'de eerste keer altijd');
+  assert.equal(updateCheckDue(t0, t0 + 1000), false);
+  assert.equal(updateCheckDue(t0, t0 + UPDATE_CHECK_MS - 1), false);
+  assert.equal(updateCheckDue(t0, t0 + UPDATE_CHECK_MS), true);
+  assert.equal(updateCheckDue(t0, t0 - 1000), true, 'klok teruggezet: opnieuw zoeken');
 });
 

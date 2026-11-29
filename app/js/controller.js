@@ -165,6 +165,16 @@ function withTimeout(promise, ms) {
   ]).finally(() => clearTimeout(timer));
 }
 
+// Zoeken naar een nieuwe versie op het vergrendelscherm (#67): hooguit eens
+// per UPDATE_CHECK_MS. Alleen eigen app-code; nooit gegevens.
+export const UPDATE_CHECK_MS = 15 * 60 * 1000;
+
+export function updateCheckDue(lastMs, nowMs) {
+  if (lastMs === null || lastMs === undefined) return true;
+  const since = nowMs - lastMs;
+  return since < 0 || since >= UPDATE_CHECK_MS;
+}
+
 export function defaultWork() {
   return { tab: 'patients', sub: null, form: null };
 }

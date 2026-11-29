@@ -28,7 +28,7 @@ test('medicatie-overgevoeligheid: genormaliseerd, alleen ingevulde velden en vla
   });
   const plain = validateItem(OTHER_KIND, { patient_id: PID, agent: 'Proefallergeen', start_date: '2022-07-10', attention: 'true' }, CTX);
   assert.deepEqual(plain.data, { patient_id: PID, agent: 'Proefallergeen', start_date: '2022-07-10' }, 'alleen true telt');
-  assert.equal(validateItem(OTHER_KIND, Object.assign({}, MED), CTX).data.source, undefined, 'geen bron bij overig');
+  assert.equal(validateItem(OTHER_KIND, Object.assign({}, MED), CTX).data.source, 'Proefbron', 'bron ook bij overig (#70)');
 });
 
 test('verplichte velden, ernst, datums en einddatum na begindatum', () => {
