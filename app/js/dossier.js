@@ -201,3 +201,47 @@ export function mergeInput(kind, { inputs = {}, saved = null } = {}) {
   }
   return out;
 }
+
+// --- Dossieroverzicht (E4) ---------------------------------------------------------
+
+// Soort overzicht bij het afdrukken (besluit 1 plan E4): het volledige
+// dossier (inzage of afschrift, WGBO 7:456) of een samenvatting zoals de
+// medische samenvatting van het NHG.
+export const OVERVIEW_MODES = Object.freeze(['full', 'summary']);
+
+const flagFirst = (list) => list.filter((it) => it.data.attention === true).concat(list.filter((it) => it.data.attention !== true));
+
+// Wat een overzicht toont, per deel. Volledig: alles, afgesloten gegevens
+// apart. Samenvatting: actuele overgevoeligheden, actuele episodes met
+// attentievlag eerst, en afgesloten episodes alleen met attentievlag.
+export function overviewOf(items, patientId, mode) {
+  const hyp = itemsOf(items, patientId, HYPERSENSITIVITY_KINDS);
+  const eps = itemsOf(items, patientId, [EPISODE_KIND]);
+  if (mode === 'summary') {
+    return {
+      hyp: { open: hyp.open, closed: [] },
+      eps: { open: flagFirst(eps.open), closed: eps.closed.filter((it) => it.data.attention === true) },
+    };
+  }
+  return { hyp, eps };
+}
+
+// Bewaartermijn (WGBO 7:454): twintig jaar na de laatste wijziging van de
+// patiënt of een van zijn gegevens. `updatedAt` zijn ISO-tijdstempels van
+// de records; geeft een datum JJJJ-MM-DD (UTC), of null zonder tijdstempel.
+export const RETENTION_YEARS = 20;
+
+export function retentionUntil(updatedAt) {
+  let last = null;
+  for (const ts of updatedAt) {
+    const ms = Date.parse(ts);
+    if (Number.isFinite(ms) && (last === null || ms > last)) last = ms;
+  }
+  if (last === null) return null;
+  const d = new Date(last);
+  const y = d.getUTCFullYear() + RETENTION_YEARS;
+  const m = d.getUTCMonth();
+  // 29 februari wordt 28 februari als het doeljaar geen schrikkeljaar is.
+  const day = Math.min(d.getUTCDate(), new Date(Date.UTC(y, m + 1, 0)).getUTCDate());
+  return new Date(Date.UTC(y, m, day)).toISOString().slice(0, 10);
+}

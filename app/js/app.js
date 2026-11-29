@@ -15,10 +15,10 @@ import { PRESCRIBER_FIELDS, PRESCRIBER_INPUT, formValues } from './prescriber.js
 import { SignatureError, fromSource, fromFile, drawSignature } from './signature.js';
 import {
   PATIENT_FIELDS, NAME_USAGES, SEXES, RELATIONS, MULTIPLE_BIRTH, formValues as patientStart,
-  displayName, formatDate, matchesQuery, readPatientForm,
+  displayName, formatDate, matchesQuery, readPatientForm, PATIENT_KIND,
 } from './patient.js';
 import {
-  MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen,
+  MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf,
 } from './dossier.js';
 
 // Nooit in een frame draaien (de header frame-ancestors werkt pas zodra de
@@ -46,6 +46,9 @@ const ui = {
   icpcQuery: '',            // zoektekst ICPC in het formulier van een episode
   icpcChoice: null,         // gekozen ICPC-code in het formulier
   icpcPicked: false,        // code in dit formulier opnieuw gekozen in de lijst (review PR #65, R2)
+  beforeSearch: null,       // {tab, sub} vóór het loepje (#72)
+  overviewMode: 'full',     // dossieroverzicht: full | summary (E4)
+  printAsk: false,          // melding "niet versleuteld" vóór het afdrukken staat open (E4)
 };
 
 const sw = {
@@ -343,11 +346,13 @@ const AUDIT_RESULT = {
   denied: k('audit.result.denied'),
 };
 
+// Lint (#72): Dossier, SOEP en Recept gaan over de geopende patiënt; zonder
+// patiënt zijn ze vervaagd en werken ze niet. Meer werkt altijd.
 const NAV = [
-  { tab: 'patients', icon: 'i-people', label: k('nav.patients') },
-  { tab: 'recipes', icon: 'i-rx', label: k('nav.recipes') },
-  { tab: 'settings', icon: 'i-gear', label: k('nav.settings') },
-  { tab: 'more', icon: 'i-more', label: k('nav.more') },
+  { tab: 'dossier', icon: 'i-person', label: k('nav.dossier'), patient: true },
+  { tab: 'soep', icon: 'i-soep', label: k('nav.soep'), patient: true },
+  { tab: 'recept', icon: 'i-capsule', label: k('nav.recept'), patient: true },
+  { tab: 'more', icon: 'i-more', label: k('nav.more'), patient: false },
 ];
 
 function number(value, digits = 1) {
@@ -429,7 +434,10 @@ function fileInput() {
     el('p', { class: 'field-label' }, t('file.choose')),
     el('input', {
       id: 'file', name: 'file', type: 'file', class: 'file-hidden', disabled: app.state.busy,
+      onclick: () => app.armPicker(),   // vanuit Meer → Gegevens: niet meteen vergrendelen (#43)
+      oncancel: () => app.disarmPicker(),
       onchange: (event) => {
+        app.disarmPicker();
         ui.file = (event.target.files && event.target.files[0]) || null;
         app.clearFileCheck();   // geen uitslag van een ander bestand tonen (review PR #14, 1)
         render();
@@ -488,24 +496,45 @@ function form(onsubmit, ...children) {
   }, ...children);
 }
 
-function lockButton() {
-  return el('button', { type: 'button', class: 'lock', onclick: () => app.lock() }, symbol('i-lock'), t('common.lock'));
+// Terug-icoon in de kop (#72): rond, zonder tekst; `aria` zegt waarheen.
+function backLink(label, onclick, aria = null) {
+  return { aria: aria || (label === t('common.back') ? label : t('nav.backTo', { where: label })), onclick };
 }
 
-function backLink(label, onclick) {
-  return el('button', { type: 'button', class: 'back', onclick }, symbol('i-back'), label);
-}
-
-function header({ title, sub, subClass, back, chip, lock }) {
+// Kop met vaste hoogte (#72): links de titel, rechts naast elkaar het
+// terug-icoon en het loepje. In de werkstand staan beide er altijd; niet van
+// toepassing = vervaagd en uitgeschakeld, net als het lint. Daaronder de
+// patiëntregel of een lege regel. Buiten de werkstand alleen terug, als dat er is.
+function header({ title, sub, subClass, back, chip, tools = false }) {
+  const busy = app.state.busy;
+  const backBtn = back
+    ? el('button', { type: 'button', class: 'round', 'aria-label': back.aria, disabled: busy, onclick: back.onclick }, symbol('i-arrow'))
+    : tools ? el('button', { type: 'button', class: 'round', 'aria-label': t('common.back'), disabled: true }, symbol('i-arrow')) : null;
+  const searching = app.state.work.sub === 'search';
+  const searchBtn = tools
+    ? el('button', {
+      type: 'button', class: 'round', 'aria-label': t('search.open'), disabled: busy || searching, onclick: goSearch,
+    }, symbol('i-search'))
+    : null;
   return el('header', { class: 'top' },
     el('img', { class: 'fern', src: 'img/varen-mos.png', alt: '' }),
     el('div', { class: 'row' },
-      back || null,
+      el('h1', {}, title),
       chip ? el('span', { class: 'chip' }, chip) : null,
-      el('span', { class: 'spacer' }),
-      lock ? lockButton() : null),
-    el('h1', {}, title),
-    sub ? el('p', { class: subClass ? 'sub ' + subClass : 'sub' }, sub) : null);
+      backBtn, searchBtn),
+    el('p', { class: subClass ? 'sub ' + subClass : 'sub' }, sub || '\u00A0'));
+}
+
+// Het loepje: zoekscherm openen; terug brengt je naar het scherm van nu.
+function goSearch() {
+  const { tab, sub } = app.state.work;
+  leaveBackup(() => {
+    ui.beforeSearch = { tab, sub };
+    ui.patientQuery = '';
+    app.closeAuditLog(); app.closeBackup(); app.closeDossierLog(); app.say(null);
+    app.showSub('search');
+    render();
+  });
 }
 
 function updateBanner() {
@@ -517,14 +546,21 @@ function updateBanner() {
 }
 
 function nav() {
+  const patient = Boolean(openPatient());
   return el('nav', { class: 'navbar', 'aria-label': t('nav.label') },
-    NAV.map((item) => el('button', {
-      type: 'button',
-      'aria-current': app.state.work.tab === item.tab ? 'page' : null,
-      onclick: () => leaveBackup(() => {
-        app.showScreen(item.tab, null); app.closeAuditLog(); app.closeBackup(); app.say(null); onTab(); render();
-      }),
-    }, symbol(item.icon), t(item.label))));
+    NAV.map((item) => {
+      const off = item.patient && !patient;
+      return el('button', {
+        type: 'button',
+        'aria-current': app.state.work.tab === item.tab ? 'page' : null,
+        disabled: off,
+        'aria-describedby': off ? 'nav-hint' : null,
+        onclick: () => leaveBackup(() => {
+          app.showScreen(item.tab, null); app.closeAuditLog(); app.closeBackup(); app.closeDossierLog(); app.say(null); onTab(); render();
+        }),
+      }, symbol(item.icon), t(item.label));
+    }),
+    patient ? null : el('span', { id: 'nav-hint', class: 'sr-only' }, t('nav.needPatient')));
 }
 
 function onTab() {
@@ -1012,7 +1048,7 @@ function prescriberForm(submitLabel, after) {
 function prescriberSetupScreen() {
   return page({
     head: header({
-      title: t('prescriber.setupTitle'), lock: true,
+      title: t('prescriber.setupTitle'), tools: true,
       sub: onboardingFlag() ? t('prescriber.setupSubStep', { step: step('prescriber') }) : t('prescriber.setupSub'),
     }),
     body: [
@@ -1025,11 +1061,11 @@ function prescriberSetupScreen() {
 
 // Wijzigen vanuit Instellingen.
 function prescriberEditScreen() {
-  const close = () => { app.showSub(null); app.clearPrescriberErrors(); resetSignature(); render(); };
+  const close = () => { app.showSub('general'); app.clearPrescriberErrors(); resetSignature(); render(); };
   return page({
     head: header({
-      title: t('prescriber.title'), lock: true,
-      back: backLink(t('nav.settings'), () => { close(); app.say(null); }),
+      title: t('prescriber.title'), tools: true,
+      back: backLink(t('nav.general'), () => { close(); app.say(null); }),
     }),
     body: [
       prescriberForm(t('prescriber.save'), close),
@@ -1232,8 +1268,8 @@ function patientForm(mode) {
       else if (bad) bad.focus();
       return;
     }
-    if (mode === 'edit') app.showScreen('patients', 'patient-data');
-    else { ui.patientQuery = ''; app.showScreen('patients', null); }
+    if (mode === 'edit') app.showScreen('dossier', 'patient-data');
+    else { ui.patientQuery = ''; app.showScreen('more', 'patients'); }
   };
   const groups = PATIENT_GROUPS.map(([title, names]) => el('section', { class: 'card form-group' },
     el('h3', {}, t(title)),
@@ -1256,7 +1292,7 @@ function patientForm(mode) {
     el('button', { type: 'submit', class: 'btn primary', disabled: app.state.busy }, app.state.busy ? t('common.busy') : t('common.save')),
     button(t('common.cancel'), () => {
       app.clearPatientMessages(); app.say(null);
-      if (mode === 'edit') app.showScreen('patients', 'patient-data'); else app.showScreen('patients', null);
+      if (mode === 'edit') app.showScreen('dossier', 'patient-data'); else app.showScreen('more', 'patients');
     }, 'secondary')),
     el('p', { class: 'muted' }, t('patient.encrypted')),
   ];
@@ -1264,12 +1300,12 @@ function patientForm(mode) {
 
 function patientFormScreen(mode) {
   const back = mode === 'edit'
-    ? backLink(t('patient.personal'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('patients', 'patient-data'); })
-    : backLink(t('nav.patients'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('patients', null); });
+    ? backLink(t('patient.personal'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('dossier', 'patient-data'); })
+    : backLink(t('nav.patients'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('more', 'patients'); });
   const p = mode === 'edit' ? openPatient() : null;
   return page({
     head: header({
-      title: mode === 'edit' ? t('patient.editTitle') : t('patients.new'), back, lock: true,
+      title: mode === 'edit' ? t('patient.editTitle') : t('patients.new'), back, tools: true,
       sub: p ? patientLine(p.data) : null, subClass: 'patient-line',
     }),
     body: patientForm(mode),
@@ -1302,7 +1338,15 @@ function patientLine(d) {
 
 function patientHeader(title, back) {
   const p = openPatient();
-  return header({ title, back, lock: true, sub: patientLine(p.data), subClass: 'patient-line' });
+  return header({ title, back, tools: true, sub: patientLine(p.data), subClass: 'patient-line' });
+}
+
+// Op het eerste scherm van een tab met patiënt betekent terug: de patiënt
+// sluiten (#72, analyse 4).
+function closePatientBack() {
+  return backLink(t('nav.patients'), () => {
+    ui.closedOpen = {}; ui.closing = false; app.say(null); app.closePatient();
+  }, t('nav.closePatient'));
 }
 
 function toDossier() {
@@ -1380,7 +1424,7 @@ function dossierScreen() {
   const hyp = itemsOf(app.state.dossier, p.id, HYPERSENSITIVITY_KINDS);
   const eps = itemsOf(app.state.dossier, p.id, [EPISODE_KIND]);
   return page({
-    head: patientHeader(t('dossier.title'), backLink(t('nav.patients'), () => { ui.closedOpen = {}; app.say(null); app.closePatient(); })),
+    head: patientHeader(t('dossier.title'), closePatientBack()),
     body: [
       el('h3', {}, t('patient.personal')),
       el('section', { class: 'card' },
@@ -1403,6 +1447,11 @@ function dossierScreen() {
         })),
       el('h3', {}, t('dossier.actions')),
       el('section', { class: 'card' },
+        el('ul', { class: 'list' },
+          listItem('i-doc', t('overview.title'), { onclick: () => { ui.overviewMode = 'full'; ui.printAsk = false; app.say(null); app.showOverview(); } }),
+          listItem('i-eye', t('dossierLog.title'), { onclick: () => { app.say(null); app.openDossierLog(); } }),
+          el('li', { class: 'retention' }, symbol('i-hourglass', 'lead'),
+            el('span', { class: 'label stack' }, el('span', {}, t('retention.title')), el('span', { class: 'detail' }, retentionText())))),
         el('p', { class: 'muted' }, t('dossier.destroyText', { number: d.number })),
         button(t('dossier.destroy'), () => { app.say(null); app.showDestroy(); }, 'warn-outline')),
     ],
@@ -1616,7 +1665,7 @@ function itemFormScreen() {
     body = el('section', { class: 'note warn' },
       el('p', { class: 'strong' }, t('dossier.noIcpcTitle')),
       el('p', {}, t('dossier.noIcpcText')),
-      button(t('dossier.toSettings'), () => { app.say(null); app.showScreen('settings', null); }, 'primary'));
+      button(t('dossier.toSettings'), () => { app.say(null); app.showScreen('more', 'general'); }, 'primary'));
   } else {
     const groups = isEpisode ? episodeGroups(start, errors, mode) : hypGroups(kind, start, errors, mode, saved);
     body = [
@@ -1747,13 +1796,162 @@ function destroyScreen() {
 
 function destroyedScreen() {
   return page({
-    head: header({ title: t('destroy.doneTitle'), lock: true }),
+    head: header({ title: t('destroy.doneTitle'), tools: true }),
     body: [
       el('div', { class: 'note ok' },
         el('p', { class: 'strong' }, t('destroy.done', { number: app.state.destroyedNumber })),
         el('p', {}, t('destroy.backupText'))),
       button(t('destroy.makeBackup'), () => { app.say(null); app.showScreen('more', 'backup'); }, 'primary'),
-      button(t('destroy.toPatients'), () => { app.say(null); app.showScreen('patients', null); }, 'secondary'),
+      button(t('destroy.toPatients'), () => { app.say(null); app.showScreen('more', 'patients'); }, 'secondary'),
+    ],
+    navbar: true,
+  });
+}
+
+// --- Dossieroverzicht, inzage en bewaartermijn (E4) ----------------------------------------
+
+function retentionText() {
+  const date = app.retentionDate();
+  return date ? t('retention.until', { date: formatDate(date) }) : null;
+}
+
+const OVERVIEW_EXPLAIN = { full: k('overview.fullText'), summary: k('overview.summaryText') };
+
+// Regel in een overzicht: altijd zichtbaar (geen knop), met attentievlag.
+function overviewRow(it) {
+  const d = it.data;
+  const isEpisode = it.kind === EPISODE_KIND;
+  return el('li', { class: 'row-static' },
+    flagIcon(d.attention),
+    isEpisode ? el('span', { class: 'code' }, d.icpc_code) : null,
+    el('span', { class: 'stack' },
+      el('span', { class: 'title' }, isEpisode ? d.name : d.agent),
+      el('span', { class: 'detail' }, isEpisode ? sinceText(d) : hypDetail(it))));
+}
+
+function overviewPart(title, part, closedKey) {
+  return [
+    el('h3', {}, t(title)),
+    part.open.length
+      ? el('section', { class: 'card' }, el('ul', { class: 'list dossier overview' }, part.open.map(overviewRow)))
+      : el('p', { class: 'muted nothing' }, t('overview.nothing')),
+    part.closed.length ? [
+      el('p', { class: 'subhead' }, t(closedKey)),
+      el('section', { class: 'card' }, el('ul', { class: 'list dossier overview' }, part.closed.map(overviewRow))),
+    ] : null,
+  ];
+}
+
+function personalRows(d) {
+  return [
+    ['patient.field.number', d.number],
+    ['patient.field.family_name', [d.family_prefix, d.family_name].filter(Boolean).join(' ')],
+    ['patient.field.partner_name', [d.partner_prefix, d.partner_name].filter(Boolean).join(' ')],
+    ['patient.field.given_names', d.given_names],
+    ['patient.field.initials', d.initials],
+    ['patient.field.birth_date', formatDate(d.birth_date)],
+    ['patient.field.sex', d.sex ? t(SEX_LABEL[d.sex]) : ''],
+    ['patient.field.bsn', d.bsn],
+    ['patient.field.address', addressLines(d)],
+    ['patient.field.phone', d.phone],
+    ['patient.field.email', d.email],
+    ['patient.field.gp', d.gp],
+    ['patient.field.pharmacy', d.pharmacy],
+    ['patient.field.insurer', [d.insurer, d.policy_number].filter(Boolean).join(' · ')],
+  ];
+}
+
+// Afdrukken: eerst de melding dat de afdruk niet versleuteld is (besluit 4),
+// dan de regel `print` in het logboek, en pas daarna het afdrukvenster.
+async function printNow() {
+  const ok = await app.printOverview(ui.overviewMode);
+  if (!ok) return;
+  ui.printAsk = false;
+  render();
+  app.armPicker();   // het afdrukvenster kan de app naar de achtergrond sturen
+  globalThis.print();   // de uitzondering vervalt vanzelf na PICKER_ARM_MS
+}
+
+function overviewScreen() {
+  const p = openPatient();
+  const d = p.data;
+  const mode = ui.overviewMode === 'summary' ? 'summary' : 'full';
+  const parts = overviewOf(app.state.dossier, p.id, mode);
+  const seg = (m, label) => el('button', {
+    type: 'button', class: 'choice', 'aria-pressed': mode === m ? 'true' : 'false',
+    onclick: () => { ui.overviewMode = m; ui.printAsk = false; render(); },
+  }, t(label));
+  const today = formatDate(app.today());
+  return page({
+    head: patientHeader(t('overview.title'), backLink(t('dossier.title'), () => { ui.printAsk = false; toDossier(); })),
+    body: [
+      el('div', { class: 'print-only print-head' },
+        el('h1', {}, t(mode === 'full' ? k('overview.printFull') : k('overview.printSummary'))),
+        el('p', {}, el('strong', {}, displayName(d)), ' · ' + [formatDate(d.birth_date), d.number].filter(Boolean).join(' · ')),
+        el('p', { class: 'muted' }, t('overview.printed', { date: today }))),
+      el('div', { class: 'no-print' },
+        el('div', { class: 'choices two', role: 'group', 'aria-label': t('overview.kind') }, seg('full', k('overview.full')), seg('summary', k('overview.summary'))),
+        el('p', { class: 'muted' }, t(OVERVIEW_EXPLAIN[mode]))),
+      el('h3', {}, t('patient.personal')),
+      el('section', { class: 'card' }, kvStack(personalRows(d))),
+      overviewPart('dossier.hypersensitivities', parts.hyp, k('overview.closed')),
+      overviewPart('dossier.episodes', parts.eps, mode === 'full' ? k('overview.closed') : k('overview.closedFlagged')),
+      el('h3', {}, t('overview.medication')),
+      el('p', { class: 'muted nothing' }, t('overview.nothing')),
+      el('p', { class: 'print-only print-foot' }, t('overview.printFoot', { number: d.number })),
+      el('div', { class: 'no-print' },
+        ui.printAsk
+          ? el('section', { class: 'note warn', role: 'alert', tabindex: '-1' },
+            el('p', { class: 'strong' }, t('overview.warnTitle')),
+            el('p', {}, t('overview.warnText')),
+            el('div', { class: 'pair' },
+              button(t('common.cancel'), () => { ui.printAsk = false; render(); }, 'secondary'),
+              button(t('overview.print'), printNow, 'primary')))
+          : button(t('overview.printOrPdf'), () => { ui.printAsk = true; app.say(null); render(); }, 'primary')),
+    ],
+    navbar: true,
+  });
+}
+
+const LOG_KIND = {
+  [PATIENT_KIND]: k('dossierLog.kind.patient'), [MED_KIND]: k('dossierLog.kind.hyp'),
+  [OTHER_KIND]: k('dossierLog.kind.hyp'), [EPISODE_KIND]: k('dossierLog.kind.episode'),
+};
+
+const LOG_ACTION = {
+  create: k('dossierLog.action.create'), update: k('dossierLog.action.update'),
+  delete: k('dossierLog.action.delete'), destroy: k('dossierLog.action.destroy'),
+};
+
+// Korte regel: soort gegeven en handeling; afdrukken heeft een eigen tekst.
+function logLabel(e) {
+  if (e.action === 'print') return t('dossierLog.print');
+  if (e.action === 'view') return t('dossierLog.open');
+  const what = t(LOG_KIND[e.kind] || k('dossierLog.kind.other'));
+  const did = e.action === 'update' && e.detail === 'correction' ? t('dossierLog.action.correction')
+    : LOG_ACTION[e.action] ? t(LOG_ACTION[e.action]) : auditLabel(e).toLowerCase();
+  return what + ' ' + did;
+}
+
+// Dossier log (E4): regels uit het logboek over deze patiënt.
+function dossierLogScreen() {
+  const log = app.state.dossierLog;
+  const entries = log ? log.entries : [];
+  return page({
+    head: patientHeader(t('dossierLog.title'), backLink(t('dossier.title'), toDossier)),
+    body: [
+      el('p', { class: 'muted' }, t('dossierLog.text')),
+      !log ? el('p', { role: 'status' }, t('common.busy'))
+        : entries.length ? el('section', { class: 'card' }, el('ol', { class: 'list log' },
+          entries.map((e) => el('li', {},
+            el('span', { class: 'when' }, dateTime(Date.parse(e.ts))),
+            el('span', { class: e.result === 'ok' ? 'label' : 'label danger-text' },
+              logLabel(e),
+              e.result !== 'ok' ? ' (' + t(AUDIT_RESULT[e.result]) + ')' : ''),
+            el('span', { class: 'tech hash' }, auditTech(e))))))
+          : el('p', {}, t('dossierLog.none')),
+      log && log.next !== null ? button(t('audit.more'), () => app.moreDossierLog()) : null,
+      log && log.next === null && entries.length ? el('p', { class: 'muted' }, t('dossierLog.end')) : null,
     ],
     navbar: true,
   });
@@ -1828,19 +2026,25 @@ function lockedScreen() {
 
 // Een (ouder) back-upbestand controleren, zonder sessie: er wordt niets
 // opgeslagen (formaat §11.4, besluit gebruiker 2026-11-25).
+// Sinds 0.7.2 ook vanuit Meer → Gegevens (#43): hetzelfde scherm, zonder
+// regel in het logboek.
 function fileCheckScreen() {
   const r = app.state.fileCheck;
   const fmt = new Intl.NumberFormat('nl-NL');
+  const ready = app.state.view === 'ready';
+  const leave = () => {
+    ui.lockedMode = 'unlock';
+    ui.file = null;
+    ui.unlockMode = 'password';
+    app.clearFileCheck();
+    if (ready) app.showSub('data');
+    render();
+  };
   return page({
     head: header({
       title: t('fileCheck.title'),
-      back: backLink(t('common.back'), () => {
-        ui.lockedMode = 'unlock';
-        ui.file = null;
-        ui.unlockMode = 'password';
-        app.clearFileCheck();
-        render();
-      }),
+      back: ready ? backLink(t('more.data'), leave) : backLink(t('common.back'), leave),
+      tools: ready,
     }),
     body: [
       form(() => {
@@ -1858,6 +2062,7 @@ function fileCheckScreen() {
         el('dd', {}, t('fileCheck.contentsValue', { records: fmt.format(r.summary.records), audit: fmt.format(r.summary.audit) })))) : null,
       r && !r.ok ? el('p', { class: 'muted' }, t('fileCheck.code', { code: r.code })) : null,
     ],
+    navbar: ready,
   });
 }
 
@@ -1897,33 +2102,113 @@ function awayNotice() {
   return el('div', { class: 'note reminder', role: 'status' },
     el('span', {}, t('settings.awayNew', { n: app.state.settings['lock.awayMinutes'] })),
     button(t('settings.awayNewOk'), () => app.acknowledgeAwayNotice(), 'small'),
-    button(t('settings.awayNewChange'), () => { app.showScreen('settings', null); app.say(null); onTab(); render(); }, 'small'));
+    button(t('settings.awayNewChange'), () => { app.showScreen('more', 'general'); app.say(null); onTab(); render(); }, 'small'));
 }
 
-function patientsTab() {
-  const all = app.state.patients;
-  const head = [
-    awayNotice(),
-    backupReminder(),
-    button(t('patients.new'), () => { app.showPatientForm('new'); app.say(null); render(); }, 'primary'),
-  ];
-  if (!all.length) return head.concat([emptyState(t('patients.emptyTitle'), t('patients.emptyText')), el('p', { class: 'muted center' }, t('patients.testOnly'))]);
+// Startscherm zonder geopende patiënt (#72, N4): galago en Patiënt zoeken.
+function noPatientScreen(tab) {
+  return page({
+    head: header({ title: t(NAV.find((n) => n.tab === tab).label), tools: true }),
+    body: [
+      awayNotice(),
+      backupReminder(),
+      el('div', { class: 'empty with-galago' },
+        el('img', { class: 'empty-galago', src: 'img/galago-open.svg', alt: '' }),
+        el('p', { class: 'empty-title' }, t('start.needPatient')),
+        el('p', {}, t('start.needPatientText')),
+        button(t('search.open'), goSearch, 'primary')),
+    ],
+    navbar: true,
+  });
+}
+
+function searchField(id) {
+  return el('div', { class: 'search' }, symbol('i-search'),
+    el('input', {
+      id, type: 'search', value: ui.patientQuery, placeholder: t('patients.search'),
+      'aria-label': t('patients.searchLabel'), autocomplete: 'off', spellcheck: 'false',
+      oninput: (event) => { ui.patientQuery = event.target.value; render(); },
+    }));
+}
+
+// Zoekresultaat in alle patiënten, met het aantal.
+function foundList(all) {
   const q = ui.patientQuery;
   const found = all.filter((p) => matchesQuery(p.data, q));
-  return head.concat([
-    el('div', { class: 'search' }, symbol('i-search'),
-      el('input', {
-        id: 'patient-search', type: 'search', value: q, placeholder: t('patients.search'),
-        'aria-label': t('patients.searchLabel'), autocomplete: 'off', spellcheck: 'false',
-        oninput: (event) => { ui.patientQuery = event.target.value; render(); },
-      })),
-    el('p', { class: 'muted count', role: 'status' }, q
-      ? t(found.length === 1 ? k('patients.foundOne') : k('patients.found'), { n: found.length })
-      : t('patients.count', { n: all.length })),
+  return [
+    el('p', { class: 'muted count', role: 'status' }, t(found.length === 1 ? k('patients.foundOne') : k('patients.found'), { n: found.length })),
     found.length
-      ? el('section', { class: 'card' }, el('ul', { class: 'list patients', 'aria-label': t('nav.patients') }, found.map(patientRow)))
+      ? el('section', { class: 'card' }, el('ul', { class: 'list patients', 'aria-label': t('nav.patients') }, found.map((p) => patientRow(p))))
       : el('div', { class: 'empty' }, el('p', { class: 'empty-title' }, t('patients.noneFound')), el('p', {}, t('patients.noneFoundHint'))),
-  ]);
+  ];
+}
+
+function whenText(ts) {
+  const ms = Date.parse(ts);
+  return Number.isFinite(ms) ? dateTime(ms) : null;
+}
+
+// Het loepje (#72, analyse 2): laatst geopende patiënten (hooguit 10);
+// typen zoekt in alle patiënten.
+function searchScreen() {
+  const all = app.state.patients;
+  const before = ui.beforeSearch;
+  const back = backLink(t('common.back'), () => {
+    ui.patientQuery = '';
+    app.say(null);
+    if (before && before.tab === app.state.work.tab) app.showSub(before.sub);
+    else app.showSub(null);
+    render();
+  });
+  const byId = new Map(all.map((p) => [p.id, p]));
+  const recent = app.state.recentPatients.map((r) => ({ p: byId.get(r.id), ts: r.ts })).filter((r) => r.p);
+  let body;
+  if (!all.length) {
+    body = [emptyState(t('patients.emptyTitle'), t('search.emptyText'))];
+  } else if (ui.patientQuery) {
+    body = foundList(all);
+  } else {
+    body = [
+      el('h3', {}, t('search.recent')),
+      recent.length
+        ? el('section', { class: 'card' }, el('ul', { class: 'list patients', 'aria-label': t('search.recent') }, recent.map((r) => patientRow(r.p, whenText(r.ts)))))
+        : el('p', { class: 'muted' }, t('search.noRecent')),
+    ];
+  }
+  return page({
+    head: header({ title: t('search.title'), back, tools: true }),
+    body: [
+      el('label', { class: 'h3-label', for: 'patient-search' }, t('search.label')),
+      all.length ? searchField('patient-search') : null,
+      body,
+      all.length ? el('p', { class: 'muted' }, t('search.allHint')) : null,
+    ],
+    navbar: true,
+  });
+}
+
+// Meer → Patiënten (#72): Nieuwe patiënt, zoeken, en alle patiënten op naam.
+function allPatientsScreen() {
+  const all = app.state.patients;
+  const back = backLink(t('nav.more'), () => { ui.patientQuery = ''; app.showSub(null); app.say(null); render(); });
+  const list = !all.length
+    ? [emptyState(t('patients.emptyTitle'), t('patients.emptyText')), el('p', { class: 'muted center' }, t('patients.testOnly'))]
+    : [
+      searchField('all-search'),
+      ui.patientQuery ? foundList(all) : [
+        el('h3', {}, el('strong', {}, t('patients.all', { n: all.length }))),
+        el('section', { class: 'card' }, el('ul', { class: 'list patients', 'aria-label': t('nav.patients') }, all.map((p) => patientRow(p)))),
+      ],
+    ];
+  return page({
+    head: header({ title: t('nav.patients'), back, tools: true }),
+    body: [
+      el('h3', {}, t('more.actions')),
+      button(t('patients.new'), () => { app.showPatientForm('new'); app.say(null); render(); }, 'primary'),
+      list,
+    ],
+    navbar: true,
+  });
 }
 
 const RELATION_LABEL = {
@@ -1931,21 +2216,29 @@ const RELATION_LABEL = {
   acquaintance: k('patient.relation.acquaintance'), business: k('patient.relation.business'), other: k('patient.relation.other'),
 };
 
-function patientRow(p) {
+function patientRow(p, when = null) {
   return el('li', {}, el('button', {
     type: 'button', class: 'row-btn', disabled: app.state.busy,
-    onclick: () => { app.say(null); app.openPatient(p.id); },
+    onclick: () => { app.say(null); ui.patientQuery = ''; app.openPatient(p.id); },
   },
   el('span', { class: 'label stack' },
     el('span', { class: 'name' }, displayName(p.data)),
-    el('span', { class: 'value' }, formatDate(p.data.birth_date) + ' · ' + (p.data.number || ''))),
+    el('span', { class: 'value' }, formatDate(p.data.birth_date) + ' · ' + (p.data.number || '')),
+    when ? el('span', { class: 'value when' }, t('search.openedAt', { when })) : null),
   p.data[MULTIPLE_BIRTH] ? el('span', { class: 'pill' }, t('patient.multipleBirth')) : null,
   el('span', { class: 'pill' }, t(RELATION_LABEL[p.data.relation] || k('patient.relation.other'))),
   symbol('i-chev', 'chev')));
 }
 
-function recipesTab() {
-  return [el('h3', {}, t('recipes.recent')), emptyState(t('recipes.emptyTitle'), t('recipes.empty'))];
+// SOEP en Recept (#72): lege pagina's; SOEP na fase 3, Recept in fase 3.
+function laterScreen(tab, title, text) {
+  const p = openPatient();
+  if (!p) return noPatientScreen(tab);
+  return page({
+    head: patientHeader(t(NAV.find((n) => n.tab === tab).label), closePatientBack()),
+    body: emptyState(t(title), t(text)),
+    navbar: true,
+  });
 }
 
 // Keuzelijst in minuten voor een instelling; 0 heet "Direct".
@@ -1998,7 +2291,16 @@ function minutesChoice(id, key, iconId, label, extra = null) {
     extra);
 }
 
-function settingsTab() {
+// Meer → Algemeen (#72): het vroegere scherm Instellingen.
+function generalScreen() {
+  return page({
+    head: header({ title: t('nav.general'), back: backLink(t('nav.more'), () => { app.showSub(null); app.say(null); render(); }), tools: true }),
+    body: generalBody(),
+    navbar: true,
+  });
+}
+
+function generalBody() {
   const direct = app.state.settings['lock.awayMinutes'] === 0;
   return [
     el('h3', {}, t('settings.security')),
@@ -2019,26 +2321,56 @@ function settingsTab() {
   ];
 }
 
+function toSub(name) {
+  return () => { app.showSub(name); app.say(null); render(); };
+}
+
+// Meer (#72, E5 #44): Acties, Instellingen en Ondersteuning.
 function moreTab() {
   return [
-    el('h3', {}, t('more.data')),
+    el('h3', {}, t('more.actions')),
     el('section', { class: 'card' }, el('ul', { class: 'list' },
-      listItem('i-archive', t('more.backup'), {
-        value: dateTime(app.state.lastBackupAt), onclick: () => { app.showSub('backup'); app.say(null); render(); },
-      }),
-      listItem('i-shield', t('more.check'), {
-        value: checkValue(), onclick: () => app.runFullCheck(),
-      }),
-      listItem('i-db', t('more.storage'), { value: storageText() }),
-      listItem('i-clock', t('more.audit'), {
-        onclick: async () => { app.showSub('audit'); app.say(null); render(); await app.openAuditLog(); },
-      }))),
+      listItem('i-lock', t('more.lock'), { onclick: () => app.lock(), chevron: false }),
+      listItem('i-people', t('nav.patients'), { value: String(app.state.patients.length), onclick: () => { ui.patientQuery = ''; toSub('patients')(); } }))),
+    el('h3', {}, t('more.settings')),
+    el('section', { class: 'card' }, el('ul', { class: 'list' },
+      listItem('i-gear', t('nav.general'), { onclick: () => { ui.other = {}; toSub('general')(); } }),
+      listItem('i-db', t('more.data'), { onclick: () => { app.refreshStorage(); toSub('data')(); } }))),
     el('h3', {}, t('more.support')),
     el('section', { class: 'card' }, el('ul', { class: 'list' },
-      listItem('i-gauge', t('more.measure'), { onclick: () => { app.showSub('measure'); app.say(null); render(); } }),
-      listItem('i-info', t('more.about'), { onclick: () => { app.showSub('about'); app.say(null); render(); } }),
-      listItem('i-trash', t('more.erase'), { danger: true, onclick: () => { app.showSub('erase'); app.say(null); render(); } }))),
+      listItem('i-gauge', t('more.measure'), { onclick: toSub('measure') }),
+      listItem('i-info', t('more.about'), { value: appVersion(), onclick: toSub('about') }))),
   ];
+}
+
+// Meer → Gegevens (E5, #43 en #44): back-up, opslag, logboek en de
+// gevarenzone met Alles wissen.
+function dataScreen() {
+  return page({
+    head: header({ title: t('more.data'), back: backLink(t('nav.more'), () => { app.showSub(null); app.say(null); render(); }), tools: true }),
+    body: [
+      el('h3', {}, t('more.backupGroup')),
+      el('section', { class: 'card' }, el('ul', { class: 'list' },
+        listItem('i-archive', t('more.backupMake'), { value: dateTime(app.state.lastBackupAt), onclick: toSub('backup') }),
+        listItem('i-filecheck', t('fileCheck.title'), {
+          onclick: () => { ui.file = null; ui.unlockMode = 'password'; app.clearFileCheck(); toSub('file-check')(); },
+        }))),
+      el('h3', {}, t('more.storageGroup')),
+      el('section', { class: 'card' }, el('ul', { class: 'list' },
+        listItem('i-db', t('more.storage'), { value: storageText() }),
+        listItem('i-shield', t('more.check'), { value: checkValue(), onclick: () => app.runFullCheck() }))),
+      el('h3', {}, t('more.audit')),
+      el('section', { class: 'card' }, el('ul', { class: 'list' },
+        listItem('i-clock', t('more.audit'), {
+          onclick: async () => { app.showSub('audit'); app.say(null); render(); await app.openAuditLog(); },
+        }))),
+      el('section', { class: 'danger-zone', 'aria-labelledby': 'danger-zone' },
+        el('h3', { id: 'danger-zone' }, t('more.danger')),
+        el('section', { class: 'card' }, el('ul', { class: 'list' },
+          listItem('i-trash', t('more.erase'), { danger: true, onclick: toSub('erase') })))),
+    ],
+    navbar: true,
+  });
 }
 
 function appVersion() {
@@ -2081,8 +2413,8 @@ function backupScreen() {
   const b = app.state.backup;
   return page({
     head: header({
-      title: t('backup.title'), lock: true,
-      back: backLink(t('nav.more'), () => leaveBackup(() => { app.showSub(null); app.closeBackup(); app.say(null); render(); })),
+      title: t('backup.title'), tools: true,
+      back: backLink(t('more.data'), () => leaveBackup(() => { app.showSub('data'); app.closeBackup(); app.say(null); render(); })),
     }),
     body: [
       el('p', {}, t('backup.text')),
@@ -2105,8 +2437,8 @@ function changePasswordScreen() {
   const recovery = ui.unlockMode === 'recovery';
   return page({
     head: header({
-      title: t('settings.password'), lock: true,
-      back: backLink(t('nav.settings'), () => { app.showSub(null); app.say(null); render(); }),
+      title: t('settings.password'), tools: true,
+      back: backLink(t('nav.general'), () => { app.showSub('general'); app.say(null); render(); }),
     }),
     body: form(() => {
       const current = recovery ? { recoveryKey: value('cur') } : { password: value('cur') };
@@ -2146,7 +2478,7 @@ function aboutScreen() {
   const info = sw.info || { version: '—', codeHash: '' };
   return page({
     head: header({
-      title: t('more.about'), lock: true,
+      title: t('more.about'), tools: true,
       back: backLink(t('nav.more'), () => { app.showSub(null); render(); }),
     }),
     body: [
@@ -2185,8 +2517,8 @@ function auditScreen() {
   const entries = log ? log.entries : [];
   return page({
     head: header({
-      title: t('more.audit'), lock: true,
-      back: backLink(t('nav.more'), () => { app.showSub(null); app.closeAuditLog(); app.say(null); render(); }),
+      title: t('more.audit'), tools: true,
+      back: backLink(t('more.data'), () => { app.showSub('data'); app.closeAuditLog(); app.say(null); render(); }),
     }),
     body: [
       el('p', { class: 'muted' }, t('audit.text')),
@@ -2233,7 +2565,7 @@ function measureScreen() {
   const m = app.state.measurements;
   return page({
     head: header({
-      title: t('more.measure'), lock: true,
+      title: t('more.measure'), tools: true,
       back: backLink(t('nav.more'), () => { app.showSub(null); render(); }),
     }),
     body: [
@@ -2264,13 +2596,13 @@ function eraseScreen(halted) {
   return page({
     head: header({
       title: t('erase.title'),
-      back: backLink(halted ? t('halt.back') : t('nav.more'), () => { app.showSub(null); app.say(null); render(); }),
+      back: backLink(halted ? t('halt.back') : t('more.data'), () => { app.showSub(halted ? null : 'data'); app.say(null); render(); }),
     }),
     body: form(() => app.eraseAll(value('erase')),
       el('p', { class: 'note warn' }, t('erase.warning')),
       field('erase', t('erase.label', { word: ERASE_WORD }), textInput('erase', {}, false)),
       submit(t('erase.submit'), 'danger'),
-      button(t('common.cancel'), () => { app.showSub(null); app.say(null); render(); }, 'link')),
+      button(t('common.cancel'), () => { app.showSub(halted ? null : 'data'); app.say(null); render(); }, 'link')),
   });
 }
 
@@ -2292,32 +2624,35 @@ function haltedScreen() {
 
 function readyScreen() {
   const { tab, sub } = app.state.work;
-  if (sub === 'password') return changePasswordScreen();
-  if (sub === 'prescriber') return prescriberEditScreen();
-  if (sub === 'about') return aboutScreen();
-  if (sub === 'measure') return measureScreen();
-  if (sub === 'audit') return auditScreen();
-  if (sub === 'erase') return eraseScreen(false);
-  if (sub === 'backup') return backupScreen();
-  if (sub === 'patient-new') return patientFormScreen('new');
-  if (sub === 'destroyed' && app.state.destroyedNumber) return destroyedScreen();
-  if (openPatient()) {
-    if (sub === 'patient') return dossierScreen();
-    if (sub === 'patient-data') return patientDataScreen();
-    if (sub === 'patient-edit') return patientFormScreen('edit');
-    if (sub === 'item' && app.openItem()) return itemScreen();
-    if (sub === 'item-form' && app.state.itemForm) return itemFormScreen();
-    if (sub === 'destroy') return destroyScreen();
+  const patient = openPatient();
+  if (sub === 'search') return searchScreen();
+  if (tab === 'more') {
+    if (sub === 'patients') return allPatientsScreen();
+    if (sub === 'patient-new') return patientFormScreen('new');
+    if (sub === 'general') return generalScreen();
+    if (sub === 'password') return changePasswordScreen();
+    if (sub === 'prescriber') return prescriberEditScreen();
+    if (sub === 'data') return dataScreen();
+    if (sub === 'backup') return backupScreen();
+    if (sub === 'file-check') return fileCheckScreen();
+    if (sub === 'audit') return auditScreen();
+    if (sub === 'erase') return eraseScreen(false);
+    if (sub === 'about') return aboutScreen();
+    if (sub === 'measure') return measureScreen();
+    return page({ head: header({ title: t('nav.more'), tools: true }), body: moreTab(), navbar: true });
   }
-  const titles = {
-    patients: t('nav.patients'), recipes: t('nav.recipes'), settings: t('nav.settings'), more: t('nav.more'),
-  };
-  const bodies = { patients: patientsTab, recipes: recipesTab, settings: settingsTab, more: moreTab };
-  return page({
-    head: header({ title: titles[tab], lock: true }),
-    body: bodies[tab](),
-    navbar: true,
-  });
+  if (tab === 'soep') return laterScreen('soep', k('soep.emptyTitle'), k('soep.emptyText'));
+  if (tab === 'recept') return laterScreen('recept', k('recept.emptyTitle'), k('recept.emptyText'));
+  if (sub === 'destroyed' && app.state.destroyedNumber) return destroyedScreen();
+  if (!patient) return noPatientScreen('dossier');
+  if (sub === 'patient-data') return patientDataScreen();
+  if (sub === 'patient-edit') return patientFormScreen('edit');
+  if (sub === 'item' && app.openItem()) return itemScreen();
+  if (sub === 'item-form' && app.state.itemForm) return itemFormScreen();
+  if (sub === 'destroy') return destroyScreen();
+  if (sub === 'overview') return overviewScreen();
+  if (sub === 'dossier-log') return dossierLogScreen();
+  return dossierScreen();
 }
 
 // --- Tekenen ----------------------------------------------------------------------------
