@@ -1,6 +1,6 @@
 # Plan E4 en E5: dossieroverzicht, inzage per dossier, bewaartermijn, toets aan het referentiemodel en Meer
 
-Status: besluiten 1–8 genomen 2026-11-29; E5 meegenomen (besluit 6); navigatie in een [deelplan](2026-11-29-navigatie.md)
+Status: gebouwd (2026-11-29), in review; besluiten 1–8 genomen 2026-11-29; E5 meegenomen (besluit 6); navigatie in een [deelplan](2026-11-29-navigatie.md). Ter beslissing uit de toetsen: L9 (#53) en V1 (#52)
 Datum: 2026-11-29
 Hoort bij: [plan fase 2](2026-11-26-fase-2-patientenbestand.md) taken E4 en E5 (besluit 6: samen in één PR, zodat alles tot de review van de keten (E6) in één release met één proef komt)
 Soort: `feat`, één PR, versie **0.7.2** met release (besluit 5: voor de
@@ -111,6 +111,9 @@ van #52); WGBO art. 7:454 (bewaartermijn) en 7:456 (inzage en afschrift).
 | 6 | E5 in dezelfde PR | Ja: één PR en één release met één proef tot de review van de keten (2026-11-29) |
 | 7 | Logregel bij *Back-up controleren* vanuit Meer | Nee: precies dezelfde werkwijze als op het vergrendelscherm. Het maken van een back-up wordt wel gelogd (`export`, `verify_backup` met `equal`) (2026-11-29) |
 | 8 | Controle op het vergrendelscherm laten staan | Ja (2026-11-29) |
+| 9 | Naam van het scherm *Inzage en wijzigingen* | *Dossier log* (opmerking op het canvas, 2026-11-29) |
+| L9 | Scherm met eerdere versies van een gegeven ([toets #53](../compliance/logboek-referentiemodel.md)) | Open; voorstel: issue na E6 |
+| V1 | *Beroep* op het scherm *Presentatierol* noemen ([toets #52](../compliance/voorschrijver-referentiemodel.md)) | Open; voorstel: ja, alleen de tekst |
 
 ## Routekaart na E4 en E5
 | Stap | Functionaliteit voor de gebruiker | Versie |

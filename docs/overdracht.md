@@ -48,7 +48,8 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #63 | Fix 0.6.2 (#62): cursor blijft op zijn plek bij opnieuw tekenen (`collectCaret`/`restoreCaret` in `dom.js`); getypte letters in het zoekveld kwamen in omgekeerde volgorde |
 | #64 | E2b gestopt ([post-mortem](plans/2026-11-28-e2b-ui-browsertest.md), #27 *not planned*); [plan E3](plans/2026-11-28-e3-dossier.md) (overgevoeligheden, episodes met ICPC uit NHG-Tabel 24, corrigeren, vernietigen; één PR, 0.7.0) |
 | #65 | E3, versie 0.7.0 ([plan](plans/2026-11-28-e3-dossier.md)): dossier per patiënt met overgevoeligheden (`med_hypersensitivity`, `other_hypersensitivity`) en episodes (`episode`, ICPC verplicht, titel en tabelversie mee), wijzigen, corrigeren (`correction`), afsluiten, heropenen (episode), dossier vernietigen (`destroyRecordsTx`, teller blijft); ICPC-tabel als naslag die de gebruiker zelf inlaadt (`app/js/naslag.js`, `localStorage`, buiten kluis en back-up; `CLAUDE.md` §4 *Inzage alleen onder fair use*); kop van patiëntschermen met schermtitel en geslacht · naam · geboortedatum · nummer. Ontworpen op het canvas |
-| (PR) | Fix 0.7.1 na de proef van 0.7.0 (uitkomst in [plan E3](plans/2026-11-28-e3-dossier.md)): het vergrendelscherm zoekt zelf naar een nieuwe versie (#67), ruimte tussen *Nieuwe patiënt* en het zoekvak (#68), tandwiel als icoon voor *Instellingen* (#69), *Bron* ook bij een overige overgevoeligheid (#70). Proeven gaan voortaan via de *Dahis proeflijst* (#66) |
+| #71 | Fix 0.7.1 na de proef van 0.7.0 (uitkomst in [plan E3](plans/2026-11-28-e3-dossier.md)): het vergrendelscherm zoekt zelf naar een nieuwe versie (#67), ruimte tussen *Nieuwe patiënt* en het zoekvak (#68), tandwiel als icoon voor *Instellingen* (#69), *Bron* ook bij een overige overgevoeligheid (#70). Proeven gaan voortaan via de *Dahis proeflijst* (#66). Niet uitgebracht; de proefpunten schuiven door naar 0.7.2 |
+| (PR) | E4, E5 en #72, versie 0.7.2 ([plan E4 en E5](plans/2026-11-29-e4-overzicht.md), [deelplan navigatie](plans/2026-11-29-navigatie.md)): lint *Dossier*, *SOEP*, *Recept*, *Meer* (vervaagd zonder geopende patiënt); kop met vaste hoogte, terug-icoon en loepje rechtsboven; zoekscherm met laatst geopende patiënten (uit de regels `view`, alleen in het geheugen); *Meer* met Acties (Vergrendelen, Patiënten), Instellingen (Algemeen, Gegevens) en Ondersteuning; *Gegevens* met back-up controleren (#43, zonder logregel) en DANGER ZONE; dossieroverzicht volledig of samenvatting met afdrukken of PDF (eerst melding en regel `print`); *Dossier log* per patiënt; bewaartermijn; toetsen #52 en #53 in `docs/compliance/` |
 
 **Live**: Pages is ingericht; release `v0.6.1` (codehash
 `7ab5bc2f18506eb9dd391a98f9dab59f79ac4e043549e1b344717db0afbc269b`) staat op
@@ -119,7 +120,7 @@ echte dossiers rond zijn (zie *Besluiten*). Verder volgens het
 | UI | Groene kopregel met varen, lint onderaan (Patiënten, Recepten, Instellingen, Meer), hoofdscherm geheel groen; logo, varen en randen van de gebruiker, vormen ongewijzigd |
 | Teksten | Los van de code in `app/js/i18n/nl.js`; geen namen, ook geen verzonnen, in de repository |
 | Instellingen | Versleuteld in de kluis (kind `settings`), vaste lijst met grenzen; vóór ontgrendelen niets opgeslagen |
-| Auditlog | Alleen ontgrendelingen, geen regel bij vergrendelen; inzien onder Meer → Logboek (met technische regel voor debugging en forensisch onderzoek), het inzien zelf wordt niet gelogd |
+| Auditlog | Alleen ontgrendelingen, geen regel bij vergrendelen; inzien onder Meer → Gegevens → Logboek en per dossier onder Dossier log (0.7.2) (met technische regel voor debugging en forensisch onderzoek), het inzien zelf wordt niet gelogd |
 | Realistisch log | 0–10 regels per dag (≈ 18.000 in 5 jaar); meten bij 20.000 en 100.000 regels |
 | PBKDF2 | Grens 600.000–10.000.000 vastgesteld na meting; standaard 2.000.000 vanaf 0.4.0, met KDF-upgrade van oudere wraps bij ontgrendelen met het wachtwoord (besluit 2026-11-26) |
 | Vergrendelen | Na inactiviteit (1–15 min, standaard 3) en na wisselen van app met wachttijd (0–15 min, standaard 5), alleen ontgrendeld zonder lopende handeling; bij een handeling, de herstelsleutel, het nieuwe wachtwoord na herstel en het stopscherm direct; terugkomen telt als activiteit (besluit 2026-11-26) |
@@ -199,11 +200,13 @@ zijn klaar. Fase 2 volgens het
 [plan fase 2](plans/2026-11-26-fase-2-patientenbestand.md): E0 (0.5.3, #51),
 E1 (gegevensmodel, #56) en E2 (lijst, zoeken, nieuwe patiënt, openen; #59,
 uitgebracht als 0.6.1) en fix 0.6.2 (#63, nog niet uitgebracht) staan op
-`main`. E2b (UI-browsertest) is gestopt. **E3** (0.7.0, dossier) is gebouwd
-volgens het [plan E3](plans/2026-11-28-e3-dossier.md); na de review en de
-merge de release met 0.6.2 erin en de proef op de OnePlus, met het
-ICPC-naslagbestand dat de gebruiker buiten de repository bewaart. Daarna E4
-volgens het plan fase 2. Elk plan begint met de
+`main`. E2b (UI-browsertest) is gestopt. **E3** (0.7.0, #65) en fix 0.7.1
+(#71) staan op `main`, nog niet uitgebracht. **E4, E5 en #72** (0.7.2) staan
+in één PR volgens het [plan E4 en E5](plans/2026-11-29-e4-overzicht.md); na
+de review en de merge de release met alle proefpunten sinds 0.7.0 en de
+proef op de OnePlus via de *Dahis proeflijst*. Daarna **E6** (review van de
+keten, formaat 1 vaststellen, #24, #25), en pas dan echte gegevens; daarna
+fase 3 (#54) en SOEP. Elk plan begint met de
 open issues en het referentiemodel (`CLAUDE.md` §4); #43 en #44 eerst als
 voorstel op het canvas. Open issues:
 [#18](https://github.com/DrArts87/dahis/issues/18) (biometrie, later),
@@ -215,9 +218,6 @@ en art. 28 AVG; vóór echte dossiers),
 mislukt; uitzoeken met de foutnaam) en
 [#33](https://github.com/DrArts87/dahis/issues/33) (voorbeeld in Recente
 apps; restrisico geaccepteerd),
-[#43](https://github.com/DrArts87/dahis/issues/43)
-(back-up controleren vanuit Meer),
-[#44](https://github.com/DrArts87/dahis/issues/44) (Meer opsplitsen),
 [#46](https://github.com/DrArts87/dahis/issues/46) (galago op lege schermen;
 in E2), [#52](https://github.com/DrArts87/dahis/issues/52) (voorschrijver en
 referentiemodel), [#53](https://github.com/DrArts87/dahis/issues/53)

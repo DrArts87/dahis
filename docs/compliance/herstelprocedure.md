@@ -55,7 +55,7 @@ Een forensisch bestand van de beschadigde opslag komt na de alpha.
 
 ## 5. Browser heeft de opslag gewist
 Dezelfde stappen als §2. De app vraagt bij het inrichten om duurzame opslag
-(`storage.persist()`); de status staat onder Instellingen → Opslag.
+(`storage.persist()`); de status staat onder Meer → Gegevens → Opslag.
 
 ## 6. Hersteltest (elk kwartaal, agenda *App onderhoud*)
 1. Maak in de app een back-up en download die.

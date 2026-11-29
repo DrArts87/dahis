@@ -1,6 +1,6 @@
 # Deelplan: navigatie rond de patiënt (zoeken rechtsboven; Dossier, SOEP, Recept)
 
-Status: besluiten genomen 2026-11-29; canvas volgt
+Status: besluiten genomen 2026-11-29; canvas akkoord; gebouwd in de PR van E4 en E5 (0.7.2)
 Datum: 2026-11-29
 Hoort bij: [plan E4 en E5](2026-11-29-e4-overzicht.md) (zelfde PR en
 release, besluit N1) en issue #72 (label `ui`)
