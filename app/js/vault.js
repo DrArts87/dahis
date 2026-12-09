@@ -24,7 +24,7 @@ import {
   sealRecord, openRecord, versionHash, stateDigest,
   auditContent, sealAudit, openAudit, auditHash,
   writeKeysDigest, keyringDigest, sealCheckpoint, openCheckpoint, validateCheckpointContent,
-  makeReservation, reservationValid, budgetStart,
+  makeReservation, reservationValid, budgetStart, sealWorkState, openWorkState,
   BACKUP_MAGIC, splitBackupFile, parseHeader, encodeBackupFile, decodeBackupPayload,
 } from './crypto.js';
 
@@ -426,6 +426,7 @@ export async function createInstallation({ password, now, deviceId = uuid(), ite
       recovery,
       keyring: [],
       last_backup_at: null,
+      backup_confirmed_at: null,
       failed_unlocks: { count: 0, last_at: null },
     });
     tx.requireEmpty = true;
@@ -1140,6 +1141,45 @@ export async function verifyBackupTx(store, session, { detail = 'equal', now } =
   return buildTx(store, session, { auditItems: [{ action: 'verify_backup', detail }], putMeta, now: at });
 }
 
+// Bevestigde externe kopie (§11.3 stap 6, issue #24): de gebruiker vinkt na
+// het downloaden aan dat het bestand op de afgesproken plek staat. Een regel
+// verify_backup met detail confirmed en backup_confirmed_at, in één
+// transactie. Er wordt niets aan het bestand gecontroleerd: het is een
+// verklaring van de gebruiker.
+export async function confirmBackupTx(store, session, { now } = {}) {
+  const at = now || new Date();
+  return buildTx(store, session, {
+    auditItems: [{ action: 'verify_backup', detail: 'confirmed' }], putMeta: { backup_confirmed_at: iso(at) }, now: at,
+  });
+}
+
+// --- Werkstand (§5.4, #76) ------------------------------------------------------------
+
+// Schrijft de werkstand in meta (overschrijft de vorige): één versleuteling
+// binnen de reservering, geen auditregel, geen nieuw controlepunt. Weigert
+// als de reservering niet volstaat of een nieuwe schrijfsleutel nodig is;
+// de werkstand is nooit een reden voor een extra transactie.
+export async function workStateTx(store, session, { content }) {
+  if (session.needsNewWriteKey) throw new WriteKeyNeededError();
+  session.take(1);
+  const kid = session.kid;
+  const work_state = await sealWorkState((await session.subkeys(kid)).record, kid, session.epochOf(kid), content);
+  return { expectCheckpoint: store.meta.checkpoint, putMeta: { work_state } };
+}
+
+// Leest de werkstand; null als er geen is of als hij niet te openen of
+// ongeldig is (geen afwijking: hij bevat geen dossiergegevens).
+export async function readWorkState(store, session) {
+  const w = store.meta.work_state;
+  if (!w) return null;
+  try {
+    if (!session.writeKeys.has(w.kid)) return null;
+    return await openWorkState((await session.subkeys(w.kid)).record, session.epochOf(w.kid), w);
+  } catch (err) {
+    return null;
+  }
+}
+
 // Terugzetten op een lege opslag (§11.5). Bij de herstelsleutel is
 // newPassword verplicht. Geeft {tx, session}; tx vereist een lege opslag.
 export async function restoreTx(bytes, secret, { newPassword, now, deviceId = uuid(), iterations } = {}) {
@@ -1172,6 +1212,7 @@ export async function restoreTx(bytes, secret, { newPassword, now, deviceId = uu
       recovery: header.recovery,
       keyring: data.keyring,
       last_backup_at: null,
+      backup_confirmed_at: null,
       failed_unlocks: { count: 0, last_at: null },
     });
     tx.putRecords = data.records.concat(tx.putRecords);

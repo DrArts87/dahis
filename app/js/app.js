@@ -289,7 +289,7 @@ setInterval(() => app.idleTick(), 10 * 1000);
 // --- Hulpmiddelen voor schermen ---------------------------------------------------------
 
 const SUCCESS = new Set([
-  k('recovery.done'), k('password.changed'), k('settings.saved'), k('check.ok'), k('backup.ready'), k('fileCheck.ok'),
+  k('recovery.done'), k('password.changed'), k('settings.saved'), k('check.ok'), k('backup.ready'), k('backup.confirmedDone'), k('fileCheck.ok'),
   k('prescriber.saved'), k('patient.saved'), k('patient.updated'),
 ]);
 
@@ -339,6 +339,7 @@ const AUDIT_DETAIL_TEXT = {
   'password_change:recovery': k('audit.detail.passwordRecovery'),
   'password_change:kdf_upgrade': k('audit.detail.passwordKdf'),
   'verify_backup:equal': k('audit.detail.verifyEqual'),
+  'verify_backup:confirmed': k('audit.detail.verifyConfirmed'),
 };
 
 const AUDIT_RESULT = {
@@ -537,6 +538,15 @@ function goSearch() {
   });
 }
 
+// Terug op Meer (#76, W5): naar het zoekscherm, zonder terug naar Meer.
+function toSearchStart() {
+  ui.beforeSearch = null;
+  ui.patientQuery = '';
+  app.say(null);
+  app.showScreen('dossier', 'search');
+  render();
+}
+
 function updateBanner() {
   if (!sw.waiting) return null;
   const { version } = sw.waiting;
@@ -552,7 +562,7 @@ function nav() {
       const off = item.patient && !patient;
       return el('button', {
         type: 'button',
-        'aria-current': app.state.work.tab === item.tab ? 'page' : null,
+        'aria-current': app.state.work.tab === item.tab && !off ? 'page' : null,
         disabled: off,
         'aria-describedby': off ? 'nav-hint' : null,
         onclick: () => leaveBackup(() => {
@@ -1088,8 +1098,8 @@ function prescriberEditScreen() {
 // --- Schermen: patiënten (fase 2, E2) ------------------------------------------------------
 //
 // Formulier volgens patient.js (NHG HIS-Referentiemodel, dossierdeel
-// Persoonsgegevens). Velden zijn werkvelden (alleen in het geheugen, nu
-// NullWorkStore); keuzelijsten, relatie en de vlag meerling staan ook in de
+// Persoonsgegevens). Velden zijn werkvelden (alleen in het geheugen; bij
+// vergrendelen bewaart de werkstand geen formuliervelden, #76); keuzelijsten, relatie en de vlag meerling staan ook in de
 // werkstand, zodat ze opnieuw tekenen overleven.
 
 const PATIENT_GROUPS = [
@@ -1499,6 +1509,7 @@ function patientDataScreen() {
     body: [
       el('section', { class: 'card' }, el('dl', { class: 'kv-list' }, rows)),
       button(t('patient.edit'), () => { app.say(null); app.showPatientForm('edit'); }, 'primary'),
+      versionsButton(p.id, 'patient'),
     ],
     navbar: true,
   });
@@ -1564,6 +1575,7 @@ function itemScreen() {
         button(t('dossier.edit'), () => { app.say(null); startItemForm(it, 'edit'); }, 'primary'),
         button(t('dossier.correct'), () => { app.say(null); startItemForm(it, 'correct'); }, 'secondary')),
       el('p', { class: 'hint' }, t('dossier.editOrCorrect')),
+      versionsButton(it.id, 'item'),
       open && !ui.closing ? button(isEpisode ? t('dossier.closeEpisodeStart') : t('dossier.closeHypStart'), () => { ui.closing = true; app.say(null); render(); }, 'secondary') : null,
       closePanel,
       !open ? [
@@ -1571,6 +1583,102 @@ function itemScreen() {
         el('p', { class: 'hint' }, t('dossier.reopenHint')),
       ] : null,
     ],
+    navbar: true,
+  });
+}
+
+// --- Eerdere versies (#75) ------------------------------------------------------------------
+
+// Ingang bij een gegeven of de persoonsgegevens; alleen als er een eerdere
+// versie is.
+function versionsButton(id, target) {
+  const n = app.versionCount(id);
+  if (n < 2) return null;
+  return button(t('versions.open', { n }), () => { ui.closing = false; app.say(null); app.openVersions(target); }, 'secondary');
+}
+
+// Velden van één versie als tekst [[tekstsleutel, waarde]], in de volgorde
+// van het scherm; lege velden doen mee, zodat ook leegmaken zichtbaar is.
+function versionRows(kind, d) {
+  if (!d) return [];
+  const date = (v) => formatDate(v) || '';
+  const flag = d.attention ? t('common.yes') : t('common.no');
+  if (kind === PATIENT_KIND) {
+    return personalRows(d, 'full').map(([key, v]) => [key, Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : (v || '')]);
+  }
+  if (kind === EPISODE_KIND) {
+    return [
+      [k('dossier.icpc'), [d.icpc_code, d.icpc_title].filter(Boolean).join(' ')
+        + (d.icpc_version ? ' (' + t('dossier.icpcVersion', { version: d.icpc_version }) + ')' : '')
+        + (d.icpc_addition ? ' · ' + t('dossier.icpcAddition') : '')],
+      [k('dossier.ownText'), d.name || ''],
+      [k('dossier.field.start_date'), date(d.start_date)],
+      [k('dossier.field.onset_date'), date(d.onset_date)],
+      [k('dossier.field.end_date'), date(d.end_date)],
+      [k('dossier.attention'), flag],
+    ];
+  }
+  return [
+    [k('dossier.kind'), KIND_LABEL[kind] ? t(KIND_LABEL[kind]) : ''],
+    [kind === MED_KIND ? k('dossier.field.agent') : k('dossier.field.agentOther'), d.agent || ''],
+    [k('dossier.field.reaction'), d.reaction || ''],
+    [k('dossier.field.severity'), d.severity ? t(SEVERITY_LABEL[d.severity]) : ''],
+    [k('dossier.field.source'), d.source || ''],
+    [k('dossier.field.start_date_hyp'), date(d.start_date)],
+    [k('dossier.field.end_date'), date(d.end_date)],
+    [k('dossier.attention'), flag],
+  ];
+}
+
+const VERSION_TYPE = {
+  created: k('versions.type.created'), updated: k('versions.type.updated'), corrected: k('versions.type.corrected'),
+  closed: k('versions.type.closed'), reopened: k('versions.type.reopened'), deleted: k('versions.type.deleted'),
+};
+
+function emptyText(v) {
+  return v === '' ? t('versions.empty') : v;
+}
+
+function versionCard(kind, v, older, current) {
+  const rows = versionRows(kind, v.data);
+  const before = older ? new Map(versionRows(kind, older.data)) : null;
+  const changed = before ? rows.filter(([key, val]) => before.get(key) !== val) : [];
+  const ms = Date.parse(v.at);
+  return el('section', { class: 'card version' },
+    el('p', { class: 'version-head' },
+      el('strong', {}, t('versions.title', { n: v.version, type: t(VERSION_TYPE[v.type] || VERSION_TYPE.updated) })),
+      current ? el('span', { class: 'badge' }, t('versions.current')) : null,
+      el('span', { class: 'muted version-at' }, Number.isFinite(ms) ? dateTime(ms) : '')),
+    before
+      ? (changed.length
+        ? el('dl', { class: 'kv-list' }, changed.map(([key, val]) => el('div', { class: 'kv' }, el('dt', {}, t(key)),
+          el('dd', {}, el('span', { class: 'muted' }, t('versions.was')), ' ', emptyText(before.get(key) || ''), el('br'),
+            el('span', { class: 'muted' }, t('versions.now')), ' ', el('strong', {}, emptyText(val))))))
+        : el('p', { class: 'muted' }, t('versions.noChange')))
+      : el('p', { class: 'muted' }, t('versions.first')),
+    rows.length ? el('details', { class: 'version-full' },
+      el('summary', {}, t('versions.full')),
+      el('dl', { class: 'kv-list' }, rows.map(([key, val]) => el('div', { class: 'kv' }, el('dt', {}, t(key)), el('dd', {}, emptyText(val)))))) : null);
+}
+
+function versionsScreen() {
+  const vs = app.state.versions;
+  const target = vs ? vs.target : (app.openItem() ? 'item' : 'patient');
+  const back = target === 'item' && app.openItem()
+    ? backLink(app.openItem().kind === EPISODE_KIND ? t('dossier.episode') : t('dossier.hypersensitivity'), () => {
+      app.closeVersions(); app.say(null); app.showSub('item'); render();
+    })
+    : backLink(t('patient.personal'), () => { app.closeVersions(); app.say(null); app.showSub('patient-data'); render(); });
+  const list = vs ? vs.list : null;
+  return page({
+    head: patientHeader(t('versions.screen'), back),
+    body: list === null
+      ? el('p', { class: 'muted', role: 'status' }, t('common.busy'))
+      : [
+        el('p', {}, t('versions.intro')),
+        list.map((v, i) => versionCard(vs.kind, v, list[i + 1] || null, i === 0)),
+        el('p', { class: 'hint' }, t('versions.readOnly')),
+      ],
     navbar: true,
   });
 }
@@ -2134,11 +2242,17 @@ function emptyState(title, text) {
     text ? el('p', {}, text) : null);
 }
 
+// De herinnering telt vanaf de laatste bevestigde externe kopie (#24, X3).
 function backupReminder() {
+  const confirmed = app.state.backupConfirmedAt;
+  if (!backupDue(confirmed)) return null;
   const last = app.state.lastBackupAt;
-  if (!backupDue(last)) return null;
+  let text;
+  if (confirmed !== null) text = t('backup.reminderOld', { when: dateTime(confirmed) });
+  else if (last !== null) text = t('backup.reminderUnconfirmed', { when: dateTime(last) });
+  else text = t('backup.reminderNever');
   return el('div', { class: 'note warn reminder', role: 'status' },
-    el('span', {}, last === null ? t('backup.reminderNever') : t('backup.reminderOld', { when: dateTime(last) })),
+    el('span', {}, text),
     button(t('backup.reminderButton'), () => { app.showScreen('more', 'backup'); app.say(null); render(); }, 'small'));
 }
 
@@ -2149,23 +2263,6 @@ function awayNotice() {
     el('span', {}, t('settings.awayNew', { n: app.state.settings['lock.awayMinutes'] })),
     button(t('settings.awayNewOk'), () => app.acknowledgeAwayNotice(), 'small'),
     button(t('settings.awayNewChange'), () => { app.showScreen('more', 'general'); app.say(null); onTab(); render(); }, 'small'));
-}
-
-// Startscherm zonder geopende patiënt (#72, N4): galago en Patiënt zoeken.
-function noPatientScreen(tab) {
-  return page({
-    head: header({ title: t(NAV.find((n) => n.tab === tab).label), tools: true }),
-    body: [
-      awayNotice(),
-      backupReminder(),
-      el('div', { class: 'empty with-galago' },
-        el('img', { class: 'empty-galago', src: 'img/galago-open.svg', alt: '' }),
-        el('p', { class: 'empty-title' }, t('start.needPatient')),
-        el('p', {}, t('start.needPatientText')),
-        button(t('search.open'), goSearch, 'primary')),
-    ],
-    navbar: true,
-  });
 }
 
 function searchField(id) {
@@ -2196,16 +2293,27 @@ function whenText(ts) {
 
 // Het loepje (#72, analyse 2): laatst geopende patiënten (hooguit 10);
 // typen zoekt in alle patiënten.
+// Ook het startscherm (#76, W5): zonder geopende patiënt, of na
+// ontgrendelen zonder werkstand. Terug gaat naar het scherm vóór het loepje,
+// of naar het dossier van de geopende patiënt; anders is er geen terug.
+function searchTarget() {
+  const before = ui.beforeSearch;
+  const patient = Boolean(openPatient());
+  if (before && before.sub !== 'search' && (before.tab === 'more' || patient)) return before;
+  return patient ? { tab: 'dossier', sub: null } : null;
+}
+
 function searchScreen() {
   const all = app.state.patients;
-  const before = ui.beforeSearch;
-  const back = backLink(t('common.back'), () => {
+  const target = searchTarget();
+  const back = target ? backLink(t('common.back'), () => {
     ui.patientQuery = '';
+    ui.beforeSearch = null;
     app.say(null);
-    if (before && before.tab === app.state.work.tab) app.showSub(before.sub);
-    else app.showSub(null);
+    app.showScreen(target.tab, target.sub);
+    onTab();
     render();
-  });
+  }) : null;
   const byId = new Map(all.map((p) => [p.id, p]));
   const recent = app.state.recentPatients.map((r) => ({ p: byId.get(r.id), ts: r.ts })).filter((r) => r.p);
   let body;
@@ -2224,6 +2332,7 @@ function searchScreen() {
   return page({
     head: header({ title: t('search.title'), back, tools: true }),
     body: [
+      openPatient() ? null : [awayNotice(), backupReminder()],
       el('label', { class: 'h3-label', for: 'patient-search' }, t('search.label')),
       all.length ? searchField('patient-search') : null,
       body,
@@ -2279,7 +2388,7 @@ function patientRow(p, when = null) {
 // SOEP en Recept (#72): lege pagina's; SOEP na fase 3, Recept in fase 3.
 function laterScreen(tab, title, text) {
   const p = openPatient();
-  if (!p) return noPatientScreen(tab);
+  if (!p) return searchScreen();
   return page({
     head: patientHeader(t(NAV.find((n) => n.tab === tab).label), closePatientBack()),
     body: emptyState(t(title), t(text)),
@@ -2448,11 +2557,32 @@ function leaveBackup(then) {
 // Na downloaden: alleen de laatste vier bewaren (#19), met de datum
 // van de vorige back-up zodat zichtbaar is welke bestanden weg kunnen.
 function cleanupNote(b) {
-  if (!b.saved) return null;
+  if (!b.confirmed) return null;
   const text = b.previousAt === null
     ? t('backup.cleanupFirst')
     : t('backup.cleanup', { when: dateTime(b.previousAt) });
   return el('p', { class: 'note', role: 'status' }, text);
+}
+
+// Na downloaden: het vinkje "Het bestand staat op de afgesproken plek" (#24,
+// besluit X2). Eén keer; daarna vast (een bevestiging staat in het logboek).
+function confirmPanel(b) {
+  return el('section', { class: 'card confirm-panel' },
+    el('label', { class: 'check' },
+      el('input', {
+        id: 'backup-confirm', type: 'checkbox', checked: b.confirmed, disabled: b.confirmed || app.state.busy,
+        'aria-describedby': 'backup-confirm-hint',
+        onchange: async (event) => {
+          event.target.checked = false;
+          app.say(null);
+          await app.confirmBackup(b.id);
+          render();
+        },
+      }),
+      el('span', {}, t('backup.confirm'))),
+    el('p', { class: 'hint', id: 'backup-confirm-hint' }, b.confirmed
+      ? t('backup.confirmedHint', { when: dateTime(app.state.backupConfirmedAt) })
+      : t('backup.confirmHint')));
 }
 
 function backupScreen() {
@@ -2464,14 +2594,17 @@ function backupScreen() {
     }),
     body: [
       el('p', {}, t('backup.text')),
-      el('section', { class: 'card' }, el('dl', {},
-        el('dt', {}, t('backup.last')), el('dd', {}, dateTime(app.state.lastBackupAt)))),
+      el('section', { class: 'card' }, el('dl', { class: 'kv-list' },
+        el('div', { class: 'kv' }, el('dt', {}, t('backup.last')), el('dd', {}, dateTime(app.state.lastBackupAt))),
+        el('div', { class: 'kv' }, el('dt', {}, t('backup.confirmedAt')), el('dd', {}, app.state.backupConfirmedAt === null
+          ? el('span', { class: 'warn-text' }, t('backup.notConfirmed'))
+          : dateTime(app.state.backupConfirmedAt))))),
       el('p', { class: 'muted' }, t('backup.policy')),
       b ? [
         el('section', { class: 'card' }, el('p', { class: 'hash' }, t('backup.file', { name: b.name, size: fileSize(b.bytes) }))),
         button(t('backup.download'), downloadBackup, 'primary'),
         el('p', { class: 'muted' }, t('backup.afterDownload')),
-        b.saved ? null : el('p', { class: 'muted' }, t('backup.notSavedYet')),
+        b.saved ? confirmPanel(b) : el('p', { class: 'muted' }, t('backup.notSavedYet')),
         cleanupNote(b),
       ] : button(t('backup.make'), () => app.makeBackup({ appVersion: appVersion() }), 'primary'),
     ],
@@ -2685,12 +2818,12 @@ function readyScreen() {
     if (sub === 'erase') return eraseScreen(false);
     if (sub === 'about') return aboutScreen();
     if (sub === 'measure') return measureScreen();
-    return page({ head: header({ title: t('nav.more'), tools: true }), body: moreTab(), navbar: true });
+    return page({ head: header({ title: t('nav.more'), back: backLink(t('search.title'), toSearchStart), tools: true }), body: moreTab(), navbar: true });
   }
   if (tab === 'soep') return laterScreen('soep', k('soep.emptyTitle'), k('soep.emptyText'));
   if (tab === 'recept') return laterScreen('recept', k('recept.emptyTitle'), k('recept.emptyText'));
   if (sub === 'destroyed' && app.state.destroyedNumber) return destroyedScreen();
-  if (!patient) return noPatientScreen('dossier');
+  if (!patient) return searchScreen();
   if (sub === 'patient-data') return patientDataScreen();
   if (sub === 'patient-edit') return patientFormScreen('edit');
   if (sub === 'item' && app.openItem()) return itemScreen();
@@ -2698,6 +2831,7 @@ function readyScreen() {
   if (sub === 'destroy') return destroyScreen();
   if (sub === 'overview') return overviewScreen();
   if (sub === 'dossier-log') return dossierLogScreen();
+  if (sub === 'versions') return versionsScreen();
   return dossierScreen();
 }
 

@@ -547,3 +547,69 @@ test('geen KDF-upgrade bij de herstelsleutel', async () => {
   await write(store, session, () => V.unlockTx(store, session, { now: NOW }));
   assert.equal(store.meta.kdf.iterations, 600000);
 });
+
+// --- E5b: werkstand in meta (§5.4, #76) en bevestigde back-up (§11.3, #24) --------------
+
+const WORK = Object.freeze({ saved_at: NOW.toISOString(), tab: 'dossier', sub: 'item', patient_id: null, item_id: null });
+
+test('#76: werkstand versleuteld in meta; geen auditregel, geen nieuw controlepunt; niet in de back-up', async () => {
+  const { store } = await setup();
+  const session = await unlockAndLog(store, { password: PASSWORD });
+  const pid = globalThis.crypto.randomUUID();
+  const content = Object.assign({}, WORK, { patient_id: pid });
+  const checkpoint = store.meta.checkpoint;
+  const audit = store.audit.length;
+  const counter = session.counter;
+  V.applyTx(store, await V.workStateTx(store, session, { content }));
+  assert.equal(store.meta.checkpoint, checkpoint, 'controlepunt ongewijzigd');
+  assert.equal(store.audit.length, audit, 'geen auditregel');
+  assert.equal(session.counter, counter + 1, 'één tellerplaats (§3.8)');
+  assert.equal(contains(store.meta.work_state.ct, C.utf8(pid)), false, 'versleuteld');
+  assert.equal(store.meta.work_state.ct.length, C.WORK_STATE_BLOCK + 16, 'opgevuld');
+  assert.deepEqual(await V.readWorkState(store, session), content);
+  await V.fullCheck(store, session);
+  // Na opnieuw ontgrendelen nog te lezen; geen deel van de back-up.
+  const s2 = await unlockAndLog(store, { password: PASSWORD });
+  assert.deepEqual(await V.readWorkState(store, s2), content);
+  const file = await makeBackup(store, s2);
+  const target = V.emptyStore();
+  V.applyTx(target, (await V.restoreTx(file, { password: PASSWORD }, { now: NOW })).tx);
+  assert.equal(target.meta.work_state, undefined);
+  assert.equal(target.meta.backup_confirmed_at, null);
+});
+
+test('#76: een ongeldige of verwisselde werkstand geldt als afwezig, zonder afwijking', async () => {
+  const { store } = await setup();
+  const session = await unlockAndLog(store, { password: PASSWORD });
+  assert.equal(await V.readWorkState(store, session), null);
+  V.applyTx(store, await V.workStateTx(store, session, { content: WORK }));
+  const good = store.meta.work_state;
+  const flipped = Object.assign({}, good, { ct: good.ct.slice() });
+  flipped.ct[0] ^= 1;
+  for (const bad of [flipped, Object.assign({}, good, { kid: 999 }), { kid: good.kid }, 'tekst']) {
+    store.meta.work_state = bad;
+    assert.equal(await V.readWorkState(store, session), null);
+  }
+  // Inhoud buiten de vaste vorm wordt niet versleuteld.
+  for (const content of [Object.assign({}, WORK, { tab: 'Dossier' }), Object.assign({}, WORK, { extra: 1 }), Object.assign({}, WORK, { item_id: 'x' })]) {
+    await assert.rejects(V.workStateTx(store, session, { content }), C.FormatError);
+  }
+  // Andere AAD (een checkpoint is geen werkstand).
+  store.meta.work_state = store.meta.checkpoint;
+  assert.equal(await V.readWorkState(store, session), null);
+  session.needsNewWriteKey = true;
+  await assert.rejects(V.workStateTx(store, session, { content: WORK }), V.WriteKeyNeededError);
+});
+
+test('#24: bevestiging schrijft verify_backup confirmed en backup_confirmed_at in één transactie', async () => {
+  const { store } = await setup();
+  assert.equal(store.meta.backup_confirmed_at, null, 'nieuw ingericht');
+  const session = await unlockAndLog(store, { password: PASSWORD });
+  await makeBackup(store, session);
+  const later = new Date(NOW.getTime() + 5000);
+  await write(store, session, () => V.confirmBackupTx(store, session, { now: later }));
+  assert.equal(store.meta.backup_confirmed_at, later.toISOString());
+  const last = (await auditActions(store, session)).slice(-1)[0];
+  assert.deepEqual([last.action, last.detail, last.record_id], ['verify_backup', 'confirmed', null]);
+  await V.fullCheck(store, session);
+});

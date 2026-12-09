@@ -10,7 +10,7 @@ import { MemoryBackend, WriteQueue, AlreadyOpenError } from '../app/js/store.js'
 import {
   AppController, ERASE_WORD, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, BACKUP_REMINDER_MS,
   backupDue, backupFileName, normalizeGroup, PICKER_AWAY_MS, PICKER_ARM_MS, UPDATE_CHECK_MS, UPDATE_RETRY_MS, updateCheckDue,
-  WORK_TABS, RECENT_PATIENTS, normalizeWork,
+  WORK_TABS, RECENT_PATIENTS, normalizeWork, planRestore,
 } from '../app/js/controller.js';
 import { measureChecks } from '../app/js/benchmark.js';
 import { SETTINGS_KIND } from '../app/js/settings.js';
@@ -859,6 +859,12 @@ test('review PR #14, 1: uitslag van een gecontroleerd bestand verdwijnt bij een 
 
 const MIN = 60 * 1000;
 
+// Vergrendelen bewaart eerst de werkstand (#76) en herlaadt daarna; wacht
+// tot het herladen is gebeurd.
+async function settle(dev, reloads) {
+  for (let i = 0; i < 500 && dev.reloads < reloads; i++) await new Promise((r) => setImmediate(r));
+}
+
 // Toestel met nagebootste timers (setTimeout van de wachttijd).
 function timedDevice(iterations) {
   const dev = device(iterations);
@@ -906,7 +912,7 @@ test('D1: binnen de wachttijd terug: alles staat er nog; terugkomen telt als act
   dev.advance(1);
   app.idleTick();
   assert.equal(app.state.view, 'locking', 'inactiviteit werkt als voorheen');
-  await new Promise((r) => setImmediate(r));
+  await settle(dev, 2);
   assert.equal(dev.reloads, 2);
 });
 
@@ -935,7 +941,8 @@ test('D1: timer op de achtergrond vergrendelt al tijdens het wegzijn', async () 
   timer.fn();
   assert.equal(app.state.view, 'locking');
   app.visible();
-  await new Promise((r) => setImmediate(r));
+  await settle(dev, 2);
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
   assert.equal(dev.reloads, 2, 'maar één keer vergrendeld');
 });
 
@@ -1016,17 +1023,17 @@ test('D1: andere geheime toestanden vergrendelen direct (besluit 3)', async () =
   assert.equal(dev5.timers.size, 0);
 });
 
-test('D1: werkstand: scherm en werkvelden; save bij vergrendelen zonder geheimen, load na ontgrendelen', async () => {
+test('D1/#76: werkstand: scherm en id\'s bij vergrendelen, nooit formuliervelden; load na ontgrendelen', async () => {
   const saved = [];
   let toLoad = null;
   const workStore = {
-    save: async (work, session) => { saved.push({ work: structuredClone(work), hasSession: Boolean(session) }); return true; },
+    save: async (entry, session) => { saved.push({ entry: structuredClone(entry), hasSession: Boolean(session) }); return true; },
     load: async () => toLoad,
     clear: async () => true,
   };
   const dev = timedDevice();
   const app = await readyApp(dev, { workStore });
-  assert.deepEqual(app.state.work, { tab: 'dossier', sub: null, form: null });
+  assert.deepEqual(app.state.work, { tab: 'dossier', sub: 'search', form: null }, 'start: het zoekscherm (W5)');
   app.showScreen('more', 'password');
   app.setWorkField('notitie', 'verzonnen concepttekst');
   assert.deepEqual(app.state.work.form, { fields: { notitie: 'verzonnen concepttekst' } });
@@ -1035,41 +1042,60 @@ test('D1: werkstand: scherm en werkvelden; save bij vergrendelen zonder geheimen
   app.showSub('about');
   assert.equal(app.state.work.form, null, 'ander scherm: formulier vervalt');
   app.showScreen('nergens', 'onbekend');
-  assert.deepEqual([app.state.work.tab, app.state.work.sub], ['dossier', null]);
+  assert.deepEqual([app.state.work.tab, app.state.work.sub], ['dossier', 'search']);
   app.showScreen('more', 'audit');
-  app.setWorkField('veld', 'x');
+  app.setWorkField('veld', 'verzonnen tekst');
   await app.lock();
   assert.equal(saved.length, 1);
-  assert.deepEqual(saved[0], { work: { tab: 'more', sub: 'audit', form: { fields: { veld: 'x' } } }, hasSession: true });
+  assert.deepEqual(saved[0], {
+    entry: { saved_at: dev.now.toISOString(), tab: 'more', sub: 'audit', patient_id: null, item_id: null }, hasSession: true,
+  });
+  assert.ok(!JSON.stringify(saved).includes('verzonnen'), 'geen formuliervelden (W2)');
   assert.ok(!JSON.stringify(saved).includes(PASSWORD), 'geen wachtwoord in de werkstand');
-  assert.deepEqual(app.state.work, { tab: 'dossier', sub: null, form: null }, 'uit het geheugen');
+  assert.deepEqual(app.state.work, { tab: 'dossier', sub: 'search', form: null }, 'uit het geheugen');
 
-  // Na ontgrendelen: load; geldig wordt overgenomen, ongeldig wordt het hoofdscherm.
-  toLoad = { tab: 'more', sub: 'backup', form: { fields: { a: 'b', n: 3 } } };
+  // Na ontgrendelen: geldig wordt overgenomen, een formulier niet.
+  toLoad = { saved_at: dev.now.toISOString(), tab: 'more', sub: 'general', patient_id: null, item_id: null };
   dev.open = false;
   const again = dev.controller({ workStore });
   await again.start();
   await again.unlock({ password: PASSWORD });
-  assert.deepEqual(again.state.work, { tab: 'more', sub: 'backup', form: { fields: { a: 'b' } } });
+  assert.deepEqual(again.state.work, { tab: 'more', sub: 'general', form: null });
   await again.lock();
-  toLoad = { tab: '__proto__', sub: 'x' };
-  dev.open = false;
-  const third = dev.controller({ workStore });
-  await third.start();
-  await third.unlock({ password: PASSWORD });
-  assert.deepEqual(third.state.work, { tab: 'dossier', sub: null, form: null });
+  for (const bad of [{ tab: '__proto__', sub: 'x', saved_at: dev.now.toISOString() }, null, 'tekst']) {
+    toLoad = bad;
+    dev.open = false;
+    const third = dev.controller({ workStore });
+    await third.start();
+    await third.unlock({ password: PASSWORD });
+    assert.deepEqual(third.state.work, { tab: 'dossier', sub: 'search', form: null });
+    await third.lock();
+  }
 });
 
-test('D1: standaard NullWorkStore bewaart niets; na ontgrendelen het hoofdscherm', async () => {
+test('#76: standaard werkstand versleuteld in meta; terug waar je was binnen 8 uur, daarna het zoekscherm', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   app.showScreen('more', 'backup');
   await app.lock();
+  const w = dev.backend.disk.meta.work_state;
+  assert.ok(w && w.kid && w.iv && w.ct, 'werkstand in meta');
+  assert.ok(!new TextDecoder().decode(w.ct).includes('backup'), 'versleuteld');
+  const auditBefore = dev.backend.disk.audit.length;
   dev.open = false;
   const again = dev.controller();
   await again.start();
   await again.unlock({ password: PASSWORD });
-  assert.deepEqual(again.state.work, { tab: 'dossier', sub: null, form: null });
+  assert.deepEqual(again.state.work, { tab: 'more', sub: 'data', form: null }, 'back-up → Gegevens (W2)');
+  assert.deepEqual((await auditContents(dev.backend.disk)).slice(auditBefore).map((c) => c.action), ['unlock'], 'geen regel voor de werkstand');
+  again.showScreen('more', 'about');
+  await again.lock();
+  dev.advance(8 * 60 * MIN);
+  dev.open = false;
+  const late = dev.controller();
+  await late.start();
+  await late.unlock({ password: PASSWORD });
+  assert.deepEqual(late.state.work, { tab: 'dossier', sub: 'search', form: null }, 'na 8 uur het zoekscherm (W3)');
 });
 
 test('D1: geen KDF-upgrade bij de herstelsleutel; het nieuwe wachtwoord krijgt 2.000.000', async () => {
@@ -1196,7 +1222,7 @@ test('review PR #23 P2: een werkstandopslag die niet antwoordt, houdt vergrendel
   // Korte grens in de test; de app wacht hooguit WORK_STORE_MS (1 s).
   const app = await readyApp(dev, { workStore, workStoreMs: 50 });
   assert.equal(new AppController().deps.workStoreMs, 1000);
-  assert.deepEqual(app.state.work, { tab: 'dossier', sub: null, form: null });
+  assert.deepEqual(app.state.work, { tab: 'dossier', sub: 'search', form: null });
   const t0 = Date.now();
   await app.lock();
   assert.ok(Date.now() - t0 < 3000);
@@ -1217,9 +1243,9 @@ test('review PR #23 P2: geladen werkstand niet toepassen na vergrendelen', async
   const pending = app.unlock({ password: PASSWORD });
   while (!release) await new Promise((r) => setImmediate(r));
   await app.lock();
-  release({ tab: 'more', sub: 'backup' });
+  release({ saved_at: dev.now.toISOString(), tab: 'more', sub: 'general', patient_id: null, item_id: null });
   assert.equal(await pending, false);
-  assert.deepEqual(app.state.work, { tab: 'dossier', sub: null, form: null });
+  assert.deepEqual(app.state.work, { tab: 'dossier', sub: 'search', form: null });
 });
 
 test('review PR #23 P1-2: back-upscherm verlaten zonder downloaden of delen: eerst één waarschuwing', async () => {
@@ -1961,7 +1987,7 @@ test('E2: een patiënt openen schrijft eerst één regel view, zonder inhoud', a
   assert.equal(await app.updatePatient(id, Object.assign({}, TEST_PATIENT, { call_name: 'Anna' })), true);
   app.closePatient();
   assert.equal(app.state.openPatientId, null);
-  assert.equal(app.state.work.sub, null);
+  assert.equal(app.state.work.sub, 'search', 'sluiten: het zoekscherm (W5)');
   assert.equal(await app.openPatient(id), true);
   audit = (await auditContents(dev.backend.disk)).slice(before);
   assert.deepEqual(audit.map((c) => c.action + ':' + c.version), ['view:1', 'update:2', 'view:2']);
@@ -1980,7 +2006,7 @@ test('E2: openen lukt niet als het logboek niet kan worden geschreven', async ()
   app.queue.run = async () => { throw new Error('schrijven mislukt'); };
   assert.equal(await app.openPatient(id), false);
   assert.equal(app.state.openPatientId, null);
-  assert.equal(app.state.work.sub, null);
+  assert.equal(app.state.work.sub, 'search');
   app.queue.run = original;
 });
 
@@ -2358,7 +2384,8 @@ test('review PR #71, R1: een mislukte poging zet de wachttijd van 15 minuten nie
 
 test('#72: tabbladen Dossier, SOEP, Recept en Meer; oude tabbladen vallen terug op Dossier', () => {
   assert.deepEqual(WORK_TABS, ['dossier', 'soep', 'recept', 'more']);
-  assert.deepEqual(normalizeWork({ tab: 'patients', sub: 'patient' }), { tab: 'dossier', sub: null, form: null });
+  assert.deepEqual(normalizeWork({ tab: 'patients', sub: 'patient' }), { tab: 'dossier', sub: 'search', form: null });
+  assert.deepEqual(normalizeWork({ tab: 'dossier', sub: 'patient' }), { tab: 'dossier', sub: null, form: null });
   assert.deepEqual(normalizeWork({ tab: 'settings', sub: 'password' }), { tab: 'dossier', sub: 'password', form: null });
   for (const sub of ['search', 'patients', 'general', 'data', 'file-check', 'overview', 'dossier-log']) {
     assert.equal(normalizeWork({ tab: 'more', sub }).sub, sub);
@@ -2384,7 +2411,7 @@ test('#72: laatst geopende patiënten, nieuwste eerst, hooguit 10; na ontgrendel
   assert.deepEqual(app.state.recentPatients.map((r) => r.id), expected);
   app.closePatient();
   assert.equal(app.state.openPatientId, null);
-  assert.deepEqual([app.state.work.tab, app.state.work.sub], ['dossier', null]);
+  assert.deepEqual([app.state.work.tab, app.state.work.sub], ['dossier', 'search']);
   await app.lock();
   assert.deepEqual(app.state.recentPatients, [], 'uit het geheugen');
   dev.open = false;
@@ -2522,4 +2549,147 @@ test('review PR #74 R3: dossier log precies 50 per keer bij gemengde regels, zon
   const seqs = app.state.dossierLog.entries.map((e) => e.seq);
   assert.deepEqual(seqs, all, 'zelfde regels, nieuwste eerst');
   assert.equal(new Set(seqs).size, seqs.length);
+});
+
+// --- E5b: terug waar je was (#76), back-up bevestigen (#24), eerdere versies (#75) ----
+
+async function relock(dev, app, extra = {}) {
+  await app.lock();
+  dev.open = false;
+  const again = dev.controller(extra);
+  await again.start();
+  return again;
+}
+
+test('#76: terug bij de patiënt en het gegeven, met eerst een nieuwe regel view; formulieren worden het gegeven', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  assert.equal(await app.saveItem(HYP_INPUT), true);
+  const itemId = app.state.openItemId;
+  app.showItemForm(MED_KIND, 'edit');
+  app.setWorkField('reaction', 'verzonnen halve invoer');
+  const before = (await auditContents(dev.backend.disk)).length;
+  const again = await relock(dev, app);
+  assert.equal(await again.unlock({ password: PASSWORD }), true);
+  assert.deepEqual(again.state.work, { tab: 'dossier', sub: 'item', form: null }, 'bewerken → het gegeven (W2)');
+  assert.deepEqual([again.state.openPatientId, again.state.openItemId], [patientId, itemId]);
+  assert.equal(again.state.recentPatients[0].id, patientId);
+  const audit = (await auditContents(dev.backend.disk)).slice(before);
+  assert.deepEqual(audit.slice(-2).map((a) => [a.action, a.record_id]), [['unlock', null], ['view', patientId]], 'view na unlock (W4)');
+  assert.ok(!JSON.stringify(dev.backend.disk.meta.work_state).includes('verzonnen'));
+
+  // Eerdere versies → terug bij het gegeven; Persoonsgegevens blijven Persoonsgegevens.
+  assert.equal(await again.openVersions('item'), true);
+  assert.equal(again.state.work.sub, 'versions');
+  const third = await relock(dev, again);
+  await third.unlock({ password: PASSWORD });
+  assert.deepEqual([third.state.work.sub, third.state.openItemId], ['item', itemId]);
+  third.showScreen('dossier', 'patient-data');
+  const fourth = await relock(dev, third);
+  await fourth.unlock({ password: PASSWORD });
+  assert.deepEqual([fourth.state.work.sub, fourth.state.openPatientId, fourth.state.openItemId], ['patient-data', patientId, null]);
+});
+
+test('#76: mislukt de regel view, dan het zoekscherm zonder patiënt; met de herstelsleutel altijd het zoekscherm', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showScreen('dossier', 'patient-data');
+  const again = await relock(dev, app);
+  const original = again.queue.run.bind(again.queue);
+  let calls = 0;
+  again.queue.run = async (...args) => {
+    calls += 1;
+    if (calls > 1) throw new Error('schrijven mislukt');
+    return original(...args);
+  };
+  assert.equal(await again.unlock({ password: PASSWORD }), true);
+  assert.equal(calls, 2, 'unlock en daarna view');
+  assert.deepEqual(again.state.work, { tab: 'dossier', sub: 'search', form: null });
+  assert.equal(again.state.openPatientId, null);
+  again.queue.run = original;
+  // Vergrendelen bewaart nu het zoekscherm; daarna geen patiënt meer.
+  const third = await relock(dev, again);
+  await third.unlock({ password: PASSWORD });
+  assert.equal(third.state.openPatientId, null);
+  assert.ok(patientId);
+});
+
+test('#76: planRestore: ongeldig, verlopen, onbekende patiënt of gegeven en schermen in Meer', () => {
+  const now = T0.getTime();
+  const at = (ms) => new Date(now - ms).toISOString();
+  const patients = [{ id: 'p1' }];
+  const dossier = [{ id: 'i1', data: { patient_id: 'p1' } }, { id: 'i2', data: { patient_id: 'p2' } }];
+  const plan = (entry) => planRestore(Object.assign({ saved_at: at(MIN), patient_id: null, item_id: null }, entry), { now, patients, dossier });
+  const start = { work: { tab: 'dossier', sub: 'search', form: null }, patientId: null, itemId: null };
+  assert.deepEqual(planRestore(null, { now, patients, dossier }), start);
+  assert.deepEqual(plan({ tab: 'more', sub: 'about', saved_at: at(8 * 60 * MIN) }), start, '8 uur is te laat');
+  assert.deepEqual(plan({ tab: 'more', sub: 'about', saved_at: new Date(now + MIN).toISOString() }), start, 'toekomst');
+  assert.deepEqual(plan({ tab: 'more', sub: 'onbekend' }), start);
+  assert.deepEqual(plan({ tab: 'dossier', sub: 'item', patient_id: 'p9', item_id: 'i1' }), start, 'onbekende patiënt');
+  assert.deepEqual(plan({ tab: 'dossier', sub: 'item', patient_id: 'p1', item_id: 'i2' }).itemId, null, 'gegeven van een ander');
+  assert.deepEqual(plan({ tab: 'dossier', sub: 'item-form', patient_id: 'p1', item_id: 'i1' }),
+    { work: { tab: 'dossier', sub: 'item', form: null }, patientId: 'p1', itemId: 'i1' });
+  assert.deepEqual(plan({ tab: 'more', sub: 'password' }).work, { tab: 'more', sub: 'general', form: null });
+  assert.deepEqual(plan({ tab: 'more', sub: 'backup' }).work, { tab: 'more', sub: 'data', form: null });
+  assert.deepEqual(plan({ tab: 'more', sub: 'destroy', patient_id: 'p1' }), { work: { tab: 'more', sub: null, form: null }, patientId: 'p1', itemId: null });
+});
+
+test('#24: bevestigen pas na downloaden of delen, één keer; verify_backup confirmed en backup_confirmed_at', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  assert.equal(app.state.backupConfirmedAt, null);
+  assert.equal(await app.makeBackup({ appVersion: '0.8.0' }), true);
+  const id = app.state.backup.id;
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.confirmBackup(id), false, 'nog niet gedownload');
+  assert.equal(canon(dev.backend.disk), before);
+  app.backupSaved(id);
+  assert.equal(await app.confirmBackup('ander-id'), false);
+  dev.now = new Date(T0.getTime() + MIN);
+  assert.equal(await app.confirmBackup(id), true);
+  assert.equal(app.state.backup.confirmed, true);
+  assert.equal(app.state.backupConfirmedAt, dev.now.getTime());
+  assert.equal(dev.backend.disk.meta.backup_confirmed_at, dev.now.toISOString());
+  assert.equal(app.state.message.key, 'backup.confirmedDone');
+  assert.deepEqual((await auditActions(dev.backend.disk)).slice(-3), ['export', 'verify_backup:equal', 'verify_backup:confirmed']);
+  assert.equal(await app.confirmBackup(id), false, 'één keer');
+  // Een nieuwe back-up is weer onbevestigd; de vorige bevestiging blijft in meta.
+  assert.equal(await app.makeBackup({ appVersion: '0.8.0' }), true);
+  assert.equal(app.state.backup.confirmed, false);
+  await app.lock();
+  const again = await unlocked(dev);
+  assert.equal(again.state.backupConfirmedAt, dev.now.getTime());
+});
+
+test('#75: eerdere versies nieuwste eerst met de soort wijziging; bekijken schrijft niets', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(EPISODE_KIND, 'new');
+  assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'R96', start_date: '2026-11-25' }), true);
+  const id = app.state.openItemId;
+  assert.equal(app.versionCount(id), 1);
+  app.showItemForm(EPISODE_KIND, 'edit');
+  assert.equal(await app.saveItem({ name: 'Andere proefomschrijving' }), true);
+  app.showItemForm(EPISODE_KIND, 'correct');
+  assert.equal(await app.saveItem({ start_date: '2026-11-24' }), true);
+  assert.equal(await app.closeItem('2026-11-25'), true);
+  assert.equal(await app.reopenItem(), true);
+  assert.equal(app.versionCount(id), 5);
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.openVersions('item'), true);
+  assert.equal(canon(dev.backend.disk), before, 'niets in het logboek (V4)');
+  const v = app.state.versions;
+  assert.deepEqual([v.id, v.kind, v.target], [id, EPISODE_KIND, 'item']);
+  assert.deepEqual(v.list.map((x) => [x.version, x.type]), [[5, 'reopened'], [4, 'closed'], [3, 'corrected'], [2, 'updated'], [1, 'created']]);
+  assert.equal(v.list[4].data.name, 'Eigen proefomschrijving');
+  assert.equal(app.state.work.sub, 'versions');
+  assert.equal(await app.openVersions('onzin'), false);
+  // Persoonsgegevens; sluiten van de patiënt haalt de versies uit het geheugen.
+  app.showScreen('dossier', 'patient-data');
+  assert.equal(await app.openVersions('patient'), true);
+  assert.deepEqual([app.state.versions.id, app.state.versions.target, app.state.versions.list.length], [patientId, 'patient', app.versionCount(patientId)]);
+  app.closePatient();
+  assert.equal(app.state.versions, null);
+  assert.equal(await app.openVersions('patient'), false, 'zonder patiënt');
+  await app.lock();
+  assert.equal(app.state.versions, null);
 });
