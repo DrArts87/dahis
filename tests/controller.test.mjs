@@ -2732,7 +2732,6 @@ test('review PR #78, R2: wie Eerdere versies verlaat, laat de versies los; ook v
   assert.ok(app.state.versions);
   app.showScreen('dossier', null);   // via het lint
   assert.equal(app.state.versions, null);
-  assert.equal(app.versionsTarget, null);
   app.showScreen('dossier', 'patient-data');
   assert.equal(await app.openVersions('patient'), true);
   const number = app.state.patients[0].data.number;
@@ -2772,4 +2771,116 @@ test('review PR #78, R3: terug vanuit het zoekscherm leest Eerdere versies opnie
   // Andere schermen: alleen het scherm terug.
   assert.equal(await app.returnTo({ tab: 'more', sub: 'about', versions: null }), true);
   assert.deepEqual([app.state.work.tab, app.state.work.sub], ['more', 'about']);
+});
+
+// Vaste regel van Eerdere versies (review PR #78, R4): op het scherm zijn de
+// versies gezet (list null tijdens het laden), elders zijn ze null.
+function versionsRule(app, label) {
+  const on = app.state.work.sub === 'versions';
+  const vs = app.state.versions;
+  assert.equal(on, vs !== null, label + ': scherm ' + on + ', versies ' + JSON.stringify(vs && vs.target));
+  if (vs) assert.ok(['item', 'patient'].includes(vs.target) && typeof vs.id === 'string', label + ': doel');
+}
+
+function deferredSubkeys(app) {
+  const original = app.session.subkeys.bind(app.session);
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  app.session.subkeys = async (...args) => { await gate; return original(...args); };
+  return () => { release(); app.session.subkeys = original; };
+}
+
+test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt na elke route', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  assert.equal(await app.saveItem(HYP_INPUT), true);
+  const itemId = app.state.openItemId;
+  const step = async (label, fn) => { await fn(); versionsRule(app, label); };
+  const versionsOpen = (target) => app.state.work.sub === 'versions' && app.state.versions.target === target && app.state.versions.list !== null;
+
+  // 1. Rechtstreeks openen, en het scherm is niet via showScreen te openen.
+  await step('openen gegeven', async () => assert.equal(await app.openVersions('item'), true));
+  assert.ok(versionsOpen('item'));
+  await step('showScreen naar versies', async () => { app.showScreen('dossier', 'item'); app.showScreen('dossier', 'versions'); });
+  assert.equal(app.state.work.sub, 'item', 'showScreen weigert het versiescherm');
+  await step('openen persoonsgegevens', async () => { app.showScreen('dossier', 'patient-data'); assert.equal(await app.openVersions('patient'), true); });
+  await step('terugknop', async () => app.showSub('patient-data'));
+  await step('lint', async () => { await app.openVersions('patient'); app.showScreen('soep', null); app.showScreen('dossier', null); });
+
+  // 2. Via het loepje terug, bij de persoonsgegevens en bij een gegeven.
+  for (const [target, parent] of [['patient', 'patient-data'], ['item', 'item']]) {
+    app.state.openItemId = itemId;
+    app.showScreen('dossier', parent);
+    await step('openen ' + target, async () => assert.equal(await app.openVersions(target), true));
+    const screen = app.currentScreen();
+    await step('loepje ' + target, async () => app.showSub('search'));
+    await step('terug ' + target, async () => assert.equal(await app.returnTo(screen), true));
+    assert.ok(versionsOpen(target));
+    assert.equal(app.state.versions.id, target === 'item' ? itemId : patientId);
+  }
+
+  // 3. Een gewone leesfout, bij openen en tijdens het terugkeren: terug naar het eigen scherm, met de melding.
+  const original = app.session.subkeys.bind(app.session);
+  const failRead = () => { app.session.subkeys = async () => { throw new Error('leesfout'); }; };
+  app.showScreen('dossier', 'item');
+  failRead();
+  await step('leesfout bij openen', async () => assert.equal(await app.openVersions('item'), false));
+  assert.deepEqual([app.state.work.sub, app.state.message.key], ['item', 'error.unexpected']);
+  app.session.subkeys = original;
+  app.say(null);
+  await app.openVersions('patient');
+  const screen = app.currentScreen();
+  app.showSub('search');
+  failRead();
+  await step('leesfout bij terugkeren', async () => assert.equal(await app.returnTo(screen), false));
+  assert.deepEqual([app.state.work.sub, app.state.message.key], ['patient-data', 'error.unexpected']);
+  app.session.subkeys = original;
+  app.say(null);
+
+  // 4. Verlaten terwijl het laden nog loopt: de late uitkomst telt niet.
+  for (const leave of [() => app.showSub('item'), () => app.showSub('search'), () => app.showScreen('more', null)]) {
+    app.state.openItemId = itemId;
+    app.showScreen('dossier', 'item');
+    const release = deferredSubkeys(app);
+    const pending = app.openVersions('item');
+    versionsRule(app, 'laden');
+    assert.equal(app.state.versions.list, null, 'Bezig');
+    leave();
+    versionsRule(app, 'verlaten tijdens laden');
+    release();
+    assert.equal(await pending, false);
+    versionsRule(app, 'late uitkomst');
+    assert.notEqual(app.state.work.sub, 'versions');
+  }
+
+  // De app bezig: geweigerd zonder van scherm te wisselen.
+  app.showScreen('dossier', 'item');
+  app.state.busy = true;
+  await step('bezig', async () => assert.equal(await app.openVersions('item'), false));
+  assert.equal(app.state.work.sub, 'item');
+  app.state.busy = false;
+
+  // Patiënt sluiten, dossier, andere patiënt, vernietigen, vergrendelen.
+  await app.openVersions('item');
+  await step('dossier', async () => app.showDossier());
+  await app.openVersions('patient');
+  await step('patiënt sluiten', async () => app.closePatient());
+  assert.equal(await app.openVersions('patient'), false, 'zonder patiënt');
+  versionsRule(app, 'zonder patiënt');
+  assert.equal(await app.createPatient(SECOND_PATIENT), true);
+  assert.equal(await app.openPatient(patientId), true);
+  await app.openVersions('patient');
+  const other = app.state.patients.find((p) => p.id !== patientId).id;
+  await step('andere patiënt', async () => assert.equal(await app.openPatient(other), true));
+  await app.openVersions('patient');
+  const number = app.state.patients.find((p) => p.id === other).data.number;
+  await step('vernietigen', async () => { app.showScreen('dossier', 'destroy'); assert.equal(await app.destroyDossier(number), true); });
+  assert.equal(await app.openPatient(patientId), true);
+  await app.openVersions('patient');
+  const again = await relock(dev, app);
+  versionsRule(app, 'vergrendeld');
+  await again.unlock({ password: PASSWORD });
+  versionsRule(again, 'ontgrendeld');
+  assert.equal(again.state.work.sub, 'patient-data', 'versies worden na ontgrendelen Persoonsgegevens');
+  await again.lock();
 });

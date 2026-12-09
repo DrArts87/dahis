@@ -441,7 +441,7 @@ export class AppController {
       naslag: null,               // {version, published, count, additions, loadedAt} of null
       recentPatients: [],         // laatst geopende patiënten [{id, ts}], nieuwste eerst (#72; alleen in het geheugen)
       dossierLog: null,           // inzage en wijzigingen van de geopende patiënt: {entries, next} (E4)
-      versions: null,             // eerdere versies (#75): {id, kind, list: [{version, at, type, data}]}, nieuwste eerst
+      versions: null,             // eerdere versies (#75): {id, target, kind, list: null of [{version, at, type, data}]}, nieuwste eerst
     };
     this.icpc = null;             // IcpcTable uit de naslag (niet in state: groot)
     this.prescriberId = null;
@@ -450,7 +450,6 @@ export class AppController {
     this.pendingCheck = null;     // vingerafdruk van de getoonde waarschuwing (review PR #59, R2)
     this.dossierLogToken = 0;     // hoger bij openen of sluiten van Inzage en wijzigingen (E4)
     this.versionsToken = 0;       // hoger bij openen of sluiten van Eerdere versies (#75)
-    this.versionsTarget = null;   // 'item' of 'patient' zolang Eerdere versies open is (review PR #78, R1)
   }
 
   // --- Toestand ----------------------------------------------------------------
@@ -587,12 +586,14 @@ export class AppController {
 
   // --- Werkstand ----------------------------------------------------------------
 
-  // Ander scherm: het formulier van het vorige scherm vervalt. Wie Eerdere
-  // versies verlaat, langs welke weg ook, laat de versies los (review PR #78, R2).
+  // Ander scherm: het formulier van het vorige scherm vervalt. Eerdere versies
+  // alleen via openVersions; wie dat scherm verlaat, laat de versies los
+  // (review PR #78, R2 en R4).
   showScreen(tab, sub = null) {
     const next = normalizeWork({ tab, sub });
     const cur = this.state.work;
     if (next.tab === cur.tab && next.sub === cur.sub) return;
+    if (next.sub === 'versions') return;
     if (cur.sub === 'versions') this.closeVersions();
     this.set({ work: next });
   }
@@ -631,7 +632,7 @@ export class AppController {
       const form = this.state.itemForm;
       if (w.sub === 'item') itemId = open;
       else if (w.sub === 'item-form') itemId = form && form.mode !== 'new' && form.id === open ? open : null;
-      else if (w.sub === 'versions') itemId = this.versionsTarget === 'item' ? open : null;
+      else if (w.sub === 'versions') itemId = this.state.versions && this.state.versions.target === 'item' ? open : null;
     }
     return {
       saved_at: this.deps.clock().toISOString(), tab: w.tab, sub: w.sub,
@@ -1522,22 +1523,33 @@ export class AppController {
     return this.backend.store.records.filter((r) => r.id === id).length;
   }
 
-  // Alle versies van het geopende gegeven ('item') of van de persoonsgegevens
-  // ('patient'), nieuwste eerst. Alleen lezen: het bekijken komt niet in het
-  // logboek (V4). De soort wijziging: aangemaakt (versie 1), gecorrigeerd
-  // (detail correction in het logboek), afgesloten of heropend (einddatum
-  // erbij of eraf), anders gewijzigd (V1).
+  // Eerdere versies (#75), één toestand met één ingang en één uitgang (review
+  // PR #78, R4). Vaste regel: staat het scherm open (work.sub 'versions'), dan
+  // is state.versions = {id, target, kind, list} gezet, met list null zolang
+  // het laden loopt; staat het niet open, dan is state.versions null.
+  // - Ingang: alleen openVersions (ook vanaf Terug op het zoekscherm);
+  //   showScreen weigert het scherm.
+  // - Uitgang: elk ander scherm via showScreen, vergrendelen (lock) en
+  //   vernietigen ruimen de versies op; een leesuitkomst daarna telt niet.
+  // - Leesfout op het scherm: terug naar het gegeven of de persoonsgegevens,
+  //   met de foutmelding.
+  //
+  // Alleen lezen: het bekijken komt niet in het logboek (V4). De soort
+  // wijziging: aangemaakt (versie 1), gecorrigeerd (detail correction in het
+  // logboek), afgesloten of heropend (einddatum erbij of eraf), anders
+  // gewijzigd (V1).
   async openVersions(target) {
-    if (this.state.view !== 'ready' || !this.state.openPatientId) return false;
+    if (this.state.view !== 'ready' || this.state.busy || !this.state.openPatientId) return false;
+    if (target !== 'item' && target !== 'patient') return false;
     const item = target === 'item' ? this.openItem() : null;
     if (target === 'item' && (!item || item.data.patient_id !== this.state.openPatientId)) return false;
-    if (target !== 'item' && target !== 'patient') return false;
     const id = item ? item.id : this.state.openPatientId;
     const token = ++this.versionsToken;
-    this.set({ versions: null });
-    this.showScreen('dossier', 'versions');
-    this.versionsTarget = target;
-    return this.guard(async (gen) => {
+    this.set({
+      work: { tab: 'dossier', sub: 'versions', form: null },
+      versions: { id, target, kind: null, list: null },
+    });
+    const ok = await this.guard(async (gen) => {
       const store = this.backend.store;
       const rows = await V.readRecordVersions(store, this.session, id);
       this.alive(gen);
@@ -1570,38 +1582,48 @@ export class AppController {
         list.push({ version: row.version, at: row.updated_at, type, data });
         prev = data;
       }
-      if (token !== this.versionsToken) return;
-      this.set({ versions: { id, kind: rows.length ? rows[0].row.kind : null, target, list: list.reverse() } });
+      if (token !== this.versionsToken) return;   // scherm al verlaten
+      this.set({ versions: { id, target, kind: rows.length ? rows[0].row.kind : null, list: list.reverse() } });
     });
+    const current = token === this.versionsToken;
+    if (!ok && current && this.state.view === 'ready' && this.state.work.sub === 'versions') {
+      this.showScreen('dossier', this.versionsParent(target));   // melding blijft staan
+    }
+    return ok && current;
   }
 
-  // Het scherm van nu, om er later naar terug te gaan (het loepje). Bij
-  // Eerdere versies ook het doel: de versies zelf gaan bij het verlaten uit
-  // het geheugen (review PR #78, R3).
+  // Het scherm onder Eerdere versies: het gegeven, of de persoonsgegevens.
+  versionsParent(target) {
+    return target === 'item' && this.openItem() ? 'item' : 'patient-data';
+  }
+
+  closeVersions() {
+    this.versionsToken += 1;
+    if (this.state.versions !== null) this.set({ versions: null });
+  }
+
+  // Het scherm van nu, om er later naar terug te gaan (het loepje), met bij
+  // Eerdere versies het doel (review PR #78, R3).
   currentScreen() {
     const { tab, sub } = this.state.work;
-    return { tab, sub, versions: sub === 'versions' ? this.versionsTarget : null };
+    const vs = this.state.versions;
+    return { tab, sub, versions: sub === 'versions' && vs ? vs.target : null };
   }
 
-  // Terug naar een onthouden scherm. Eerdere versies worden opnieuw ingelezen
-  // (zonder logregel); lukt dat niet, dan het gegeven of de persoonsgegevens.
+  // Terug naar een onthouden scherm. Eerdere versies gaan via openVersions
+  // (opnieuw inlezen, zonder logregel); weigert of mislukt dat, dan het
+  // gegeven of de persoonsgegevens.
   async returnTo(screen) {
     if (!screen) return false;
     if (screen.sub !== 'versions') {
       this.showScreen(screen.tab, screen.sub);
       return true;
     }
-    if (screen.versions && await this.openVersions(screen.versions)) return true;
-    if (this.state.work.sub !== 'versions') {
-      this.showScreen('dossier', screen.versions === 'item' && this.openItem() ? 'item' : 'patient-data');
+    if (await this.openVersions(screen.versions)) return true;
+    if (this.state.view === 'ready' && this.state.work.sub !== 'versions' && this.state.openPatientId) {
+      this.showScreen('dossier', this.versionsParent(screen.versions));
     }
     return false;
-  }
-
-  closeVersions() {
-    this.versionsToken += 1;
-    this.versionsTarget = null;
-    if (this.state.versions !== null) this.set({ versions: null });
   }
 
   // --- Zoeken: laatst geopende patiënten (#72) ----------------------------------------

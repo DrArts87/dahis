@@ -1660,14 +1660,16 @@ function versionCard(kind, v, older, current) {
       el('dl', { class: 'kv-list' }, rows.map(([key, val]) => el('div', { class: 'kv' }, el('dt', {}, t(key)), el('dd', {}, emptyText(val)))))) : null);
 }
 
+// Alleen via app.openVersions; state.versions is gezet zolang dit scherm open
+// is (review PR #78, R4). Terug gaat via showSub, dat de versies loslaat.
 function versionsScreen() {
   const vs = app.state.versions;
   const target = vs ? vs.target : (app.openItem() ? 'item' : 'patient');
   const back = target === 'item' && app.openItem()
     ? backLink(app.openItem().kind === EPISODE_KIND ? t('dossier.episode') : t('dossier.hypersensitivity'), () => {
-      app.closeVersions(); app.say(null); app.showSub('item'); render();
+      app.say(null); app.showSub('item'); render();
     })
-    : backLink(t('patient.personal'), () => { app.closeVersions(); app.say(null); app.showSub('patient-data'); render(); });
+    : backLink(t('patient.personal'), () => { app.say(null); app.showSub('patient-data'); render(); });
   const list = vs ? vs.list : null;
   return page({
     head: patientHeader(t('versions.screen'), back),
