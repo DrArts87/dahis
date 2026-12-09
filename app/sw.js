@@ -16,7 +16,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.8.0';
-const CODE_HASH = '7dacb295ba8d308b5313906922fbaa6656d72eb3e49be291c28288eb28cae580';
+const CODE_HASH = '45d77b3eacc1cfdc23488b1f5e83d991104645f3387f1bc691acce2c71a74448';
 const FILES = {
   'css/app.css': '1436764b14c668dd7db5a6b8bf5704927c766ae0f22ac1cb731d176e1547eada',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -27,9 +27,9 @@ const FILES = {
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
   'index.html': 'd6b67dae8bb50078d3af33d3d792094b72db295adeb6526543f78e241de48b03',
-  'js/app.js': 'f5900aaebf77f7d3d4828f17ff872248ac9363aae85cb8a44bd20919f51cd0db',
+  'js/app.js': '7b79942e38e38de21d843a70dc259817dd0434ee926e73a72195e4cad02991a6',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': '2e587ddf228e6f41d7979bd44a468e076d1f026c0ffe3872306fb8892cd69997',
+  'js/controller.js': '2281e16dbe4034993b94a1d7956a12cffadd8dea0f8aceb6847ce0ef59b82237',
   'js/crypto.js': '1ce311b2e0736c032c5bdc230e4075c0e5d4f504cf7cc838a14e5db28ccee872',
   'js/dom.js': 'a36c2a0c15026d7dc78a7011bd1dcde693b5d46164235125e12dc4a2f944a015',
   'js/dossier.js': 'b931ef50f984b2db927405c1ba597d0d5157463106171b1117b49e9023ffcbe8',

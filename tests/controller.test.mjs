@@ -2742,3 +2742,34 @@ test('review PR #78, R2: wie Eerdere versies verlaat, laat de versies los; ook v
   assert.equal(app.state.versions, null);
   assert.equal(app.state.work.sub, 'destroyed');
 });
+
+test('review PR #78, R3: terug vanuit het zoekscherm leest Eerdere versies opnieuw in, voor het eigen doel', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  assert.equal(await app.saveItem(HYP_INPUT), true);
+  const itemId = app.state.openItemId;
+  for (const target of ['item', 'patient']) {
+    app.showScreen('dossier', target === 'item' ? 'item' : 'patient-data');
+    assert.equal(await app.openVersions(target), true);
+    const before = canon(dev.backend.disk);
+    const screen = app.currentScreen();
+    assert.deepEqual(screen, { tab: 'dossier', sub: 'versions', versions: target });
+    app.showSub('search');                       // het loepje
+    assert.equal(app.state.versions, null, 'uit het geheugen (R2)');
+    assert.equal(await app.returnTo(screen), true);
+    assert.equal(app.state.work.sub, 'versions');
+    assert.deepEqual([app.state.versions.target, app.state.versions.id], [target, target === 'item' ? itemId : patientId]);
+    assert.equal(canon(dev.backend.disk), before, 'opnieuw inlezen schrijft niets');
+  }
+  // Gegeven niet meer geopend: naar de persoonsgegevens in plaats van een leeg scherm.
+  app.showScreen('dossier', 'item');
+  assert.equal(await app.openVersions('item'), true);
+  const screen = app.currentScreen();
+  app.showSub('search');
+  app.state.openItemId = null;
+  assert.equal(await app.returnTo(screen), false);
+  assert.deepEqual([app.state.work.sub, app.state.versions], ['patient-data', null]);
+  // Andere schermen: alleen het scherm terug.
+  assert.equal(await app.returnTo({ tab: 'more', sub: 'about', versions: null }), true);
+  assert.deepEqual([app.state.work.tab, app.state.work.sub], ['more', 'about']);
+});

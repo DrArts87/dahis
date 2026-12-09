@@ -1575,6 +1575,29 @@ export class AppController {
     });
   }
 
+  // Het scherm van nu, om er later naar terug te gaan (het loepje). Bij
+  // Eerdere versies ook het doel: de versies zelf gaan bij het verlaten uit
+  // het geheugen (review PR #78, R3).
+  currentScreen() {
+    const { tab, sub } = this.state.work;
+    return { tab, sub, versions: sub === 'versions' ? this.versionsTarget : null };
+  }
+
+  // Terug naar een onthouden scherm. Eerdere versies worden opnieuw ingelezen
+  // (zonder logregel); lukt dat niet, dan het gegeven of de persoonsgegevens.
+  async returnTo(screen) {
+    if (!screen) return false;
+    if (screen.sub !== 'versions') {
+      this.showScreen(screen.tab, screen.sub);
+      return true;
+    }
+    if (screen.versions && await this.openVersions(screen.versions)) return true;
+    if (this.state.work.sub !== 'versions') {
+      this.showScreen('dossier', screen.versions === 'item' && this.openItem() ? 'item' : 'patient-data');
+    }
+    return false;
+  }
+
   closeVersions() {
     this.versionsToken += 1;
     this.versionsTarget = null;

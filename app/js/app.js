@@ -46,7 +46,7 @@ const ui = {
   icpcQuery: '',            // zoektekst ICPC in het formulier van een episode
   icpcChoice: null,         // gekozen ICPC-code in het formulier
   icpcPicked: false,        // code in dit formulier opnieuw gekozen in de lijst (review PR #65, R2)
-  beforeSearch: null,       // {tab, sub} vóór het loepje (#72)
+  beforeSearch: null,       // {tab, sub, versions} vóór het loepje (#72; review PR #78, R3)
   overviewMode: 'full',     // dossieroverzicht: full | summary (E4)
   printAsk: false,          // melding "niet versleuteld" vóór het afdrukken staat open (E4)
 };
@@ -528,9 +528,8 @@ function header({ title, sub, subClass, back, chip, tools = false }) {
 
 // Het loepje: zoekscherm openen; terug brengt je naar het scherm van nu.
 function goSearch() {
-  const { tab, sub } = app.state.work;
   leaveBackup(() => {
-    ui.beforeSearch = { tab, sub };
+    ui.beforeSearch = app.currentScreen();
     ui.patientQuery = '';
     app.closeAuditLog(); app.closeBackup(); app.closeDossierLog(); app.say(null);
     app.showSub('search');
@@ -2310,7 +2309,7 @@ function searchScreen() {
     ui.patientQuery = '';
     ui.beforeSearch = null;
     app.say(null);
-    app.showScreen(target.tab, target.sub);
+    app.returnTo(target);   // Eerdere versies opnieuw inlezen (review PR #78, R3)
     onTab();
     render();
   }) : null;
