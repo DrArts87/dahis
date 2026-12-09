@@ -237,6 +237,10 @@ const RESTORE_PARENT = Object.freeze({
   password: 'general', prescriber: 'general', 'file-check': 'data', erase: 'data', backup: 'data',
   destroy: null, destroyed: 'search',
 });
+// Schermen die hun inhoud zelf inlezen, met één ingang (hun open-functie) en
+// één uitgang (elk ander scherm, vergrendelen, vernietigen); review PR #78,
+// R4 en #79.
+const LOADED_SUBS = new Set(['versions', 'dossier-log', 'audit']);
 // Subschermen bij een geopende patiënt (tab dossier).
 const PATIENT_SUBS = new Set(['patient-data', 'item', 'overview', 'dossier-log', 'versions']);
 
@@ -586,16 +590,31 @@ export class AppController {
 
   // --- Werkstand ----------------------------------------------------------------
 
-  // Ander scherm: het formulier van het vorige scherm vervalt. Eerdere versies
-  // alleen via openVersions; wie dat scherm verlaat, laat de versies los
-  // (review PR #78, R2 en R4).
+  // Ander scherm: het formulier van het vorige scherm vervalt. Schermen die
+  // hun inhoud zelf inlezen (Eerdere versies, Dossier log, Logboek) alleen via
+  // hun open-functie; wie zo'n scherm verlaat, laat de inhoud los (review PR
+  // #78, R2 en R4; #79).
   showScreen(tab, sub = null) {
     const next = normalizeWork({ tab, sub });
     const cur = this.state.work;
     if (next.tab === cur.tab && next.sub === cur.sub) return;
-    if (next.sub === 'versions') return;
-    if (cur.sub === 'versions') this.closeVersions();
+    if (LOADED_SUBS.has(next.sub)) return;
+    this.leaveLoaded(cur.sub);
     this.set({ work: next });
+  }
+
+  // Naar een scherm dat zijn inhoud zelf inleest: alleen vanuit een
+  // open-functie, nadat die vooraf heeft gecontroleerd dat het kan.
+  enterLoaded(tab, sub) {
+    const cur = this.state.work.sub;
+    if (cur !== sub) this.leaveLoaded(cur);
+    this.set({ work: { tab, sub, form: null } });
+  }
+
+  leaveLoaded(sub) {
+    if (sub === 'versions') this.closeVersions();
+    else if (sub === 'dossier-log') this.closeDossierLog();
+    else if (sub === 'audit') this.closeAuditLog();
   }
 
   showSub(sub) {
@@ -1472,17 +1491,25 @@ export class AppController {
   // Inzage en wijzigingen (E4): regels uit het logboek over deze patiënt en
   // zijn gegevens, nieuwste eerst, per AUDIT_PAGE_SIZE. Alleen lezen; het
   // bekijken komt zelf niet in het logboek (besluit 3).
+  // Vaste regel (#79, zoals Eerdere versies): op het scherm is dossierLog
+  // gezet (null zolang het laden loopt), elders is het null. Ingang alleen
+  // hier; bij een leesfout terug naar het dossier, met de melding.
   async openDossierLog() {
-    if (this.state.view !== 'ready' || !this.state.openPatientId) return false;
+    if (this.state.view !== 'ready' || this.state.busy || !this.state.openPatientId) return false;
+    this.enterLoaded('dossier', 'dossier-log');
     const token = ++this.dossierLogToken;
     this.set({ dossierLog: null });
-    this.showScreen('dossier', 'dossier-log');
-    return this.loadDossierLog(token, null);
+    const ok = await this.loadDossierLog(token, null);
+    const current = token === this.dossierLogToken;
+    if (!ok && current && this.state.view === 'ready' && this.state.work.sub === 'dossier-log') {
+      this.showScreen('dossier', null);   // melding blijft staan
+    }
+    return ok && current;
   }
 
   async moreDossierLog() {
     const cur = this.state.dossierLog;
-    if (this.state.view !== 'ready' || !cur || cur.next === null) return false;
+    if (this.state.view !== 'ready' || this.state.work.sub !== 'dossier-log' || !cur || cur.next === null) return false;
     return this.loadDossierLog(this.dossierLogToken, cur.next);
   }
 
@@ -1544,11 +1571,9 @@ export class AppController {
     const item = target === 'item' ? this.openItem() : null;
     if (target === 'item' && (!item || item.data.patient_id !== this.state.openPatientId)) return false;
     const id = item ? item.id : this.state.openPatientId;
+    this.enterLoaded('dossier', 'versions');
     const token = ++this.versionsToken;
-    this.set({
-      work: { tab: 'dossier', sub: 'versions', form: null },
-      versions: { id, target, kind: null, list: null },
-    });
+    this.set({ versions: { id, target, kind: null, list: null } });
     const ok = await this.guard(async (gen) => {
       const store = this.backend.store;
       const rows = await V.readRecordVersions(store, this.session, id);
@@ -1610,22 +1635,28 @@ export class AppController {
     return { tab, sub, versions: sub === 'versions' && vs ? vs.target : null };
   }
 
-  // Terug naar een onthouden scherm. Eerdere versies gaan via openVersions
-  // (opnieuw inlezen, zonder logregel). Alleen als die vooraf weigert (het
-  // scherm schakelt dan niet om, wat direct na de aanroep te zien is), dan
-  // het gegeven of de persoonsgegevens. Een leesfout handelt openVersions af;
-  // wie tijdens het laden een ander scherm kiest, blijft daar (review PR #78, R5).
+  // Terug naar een onthouden scherm. Schermen die hun inhoud zelf inlezen,
+  // gaan via hun open-functie (opnieuw inlezen, zonder logregel). Alleen als
+  // die vooraf weigert (het scherm schakelt dan niet om, wat direct na de
+  // aanroep te zien is), dan het scherm eronder. Een leesfout handelt de
+  // open-functie af; wie tijdens het laden een ander scherm kiest, blijft
+  // daar (review PR #78, R5; #79).
   async returnTo(screen) {
     if (!screen) return false;
-    if (screen.sub !== 'versions') {
+    if (!LOADED_SUBS.has(screen.sub)) {
       this.showScreen(screen.tab, screen.sub);
       return true;
     }
-    const loading = this.openVersions(screen.versions);
-    if (this.state.work.sub !== 'versions') {
+    let loading;
+    if (screen.sub === 'versions') loading = this.openVersions(screen.versions);
+    else if (screen.sub === 'dossier-log') loading = this.openDossierLog();
+    else loading = this.openAuditLog();
+    if (this.state.work.sub !== screen.sub) {
       await loading;
-      if (this.state.view === 'ready' && this.state.openPatientId) {
-        this.showScreen('dossier', this.versionsParent(screen.versions));
+      if (this.state.view !== 'ready') return false;
+      if (screen.sub === 'audit') this.showScreen('more', 'data');
+      else if (this.state.openPatientId) {
+        this.showScreen('dossier', screen.sub === 'versions' ? this.versionsParent(screen.versions) : null);
       }
       return false;
     }
@@ -1991,12 +2022,22 @@ export class AppController {
   // onleesbare regel is een afwijking (§10).
   // Elk openen en sluiten verhoogt auditToken; een leesactie die daarvoor
   // begon, laat haar uitslag vallen (review PR #12, P3).
+  // Vaste regel (#79, zoals Eerdere versies): op het scherm is auditOpen
+  // waar en audit gezet (null zolang het laden loopt), elders is auditOpen
+  // onwaar en audit null. Ingang alleen hier (geweigerd als de app bezig is);
+  // bij een leesfout terug naar Gegevens, met de melding.
   async openAuditLog() {
-    if (this.state.view !== 'ready') return false;
+    if (this.state.view !== 'ready' || this.state.busy) return false;
+    this.enterLoaded('more', 'audit');
     const token = ++this.auditToken;
     this.auditOpen = true;
     this.set({ audit: null });
-    return this.loadAuditPage(token, null);
+    const ok = await this.loadAuditPage(token, null);
+    const current = token === this.auditToken && this.auditOpen;
+    if (!ok && current && this.state.view === 'ready' && this.state.work.sub === 'audit') {
+      this.showScreen('more', 'data');   // melding blijft staan
+    }
+    return ok && current;
   }
 
   // Volgende bladzijde met oudere regels.
@@ -2015,11 +2056,6 @@ export class AppController {
       const earlier = before === null ? [] : this.state.audit.entries;
       this.set({ audit: { entries: earlier.concat(page.entries), next: page.next } });
     });
-    // Opnieuw geopend terwijl deze (verouderde) leesactie liep: die nieuwe
-    // opening kon niet starten (busy), dus nu alsnog lezen.
-    if (stale && this.auditOpen && this.state.audit === null && this.state.view === 'ready') {
-      return this.loadAuditPage(this.auditToken, null);
-    }
     return ok && !stale;
   }
 

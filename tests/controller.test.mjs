@@ -431,8 +431,8 @@ test('logboek: regels nieuwste eerst, bladeren, en er wordt niets geschreven', a
   assert.equal(app.state.audit.next, null);
   assert.equal(await app.moreAuditLog(), false, 'geen oudere regels');
   assert.equal(canon(dev.backend.disk), before, 'lezen schrijft niets');
-  app.closeAuditLog();
-  assert.equal(app.state.audit, null);
+  app.showSub('data');
+  assert.equal(app.state.audit, null, 'verlaten ruimt op (#79)');
   await app.lock();
   assert.equal(app.state.audit, null);
 });
@@ -568,22 +568,22 @@ test('P3: een leesactie van vóór het sluiten vult het logboek niet opnieuw', a
   await onboard(dev);
   const app = await unlocked(dev);
   const first = app.openAuditLog();
-  app.closeAuditLog();
+  app.showSub('data');
   assert.equal(await first, false);
   assert.equal(app.state.audit, null, 'gesloten blijft gesloten');
 
-  // Sluiten en meteen weer openen terwijl de oude leesactie loopt.
+  // Verlaten en meteen weer openen terwijl de oude leesactie loopt: de app is
+  // bezig, dus geweigerd zonder van scherm te wisselen (#79); daarna lukt het.
   const old = app.openAuditLog();
-  app.closeAuditLog();
-  const again = app.openAuditLog();
-  assert.equal(app.state.audit, null, 'geen oude lijst zichtbaar');
-  await again;
-  await old;
+  app.showSub('data');
+  assert.equal(await app.openAuditLog(), false);
+  assert.deepEqual([app.state.work.sub, app.state.audit, app.auditOpen], ['data', null, false]);
+  assert.equal(await old, false);
+  assert.equal(await app.openAuditLog(), true);
   assert.ok(app.state.audit && app.state.audit.entries.length > 0, 'nieuwe lijst geladen');
-  assert.equal(app.auditOpen, true);
 
-  // Bladeren na sluiten doet niets.
-  app.closeAuditLog();
+  // Bladeren na verlaten doet niets.
+  app.showSub('data');
   assert.equal(await app.moreAuditLog(), false);
   assert.equal(app.state.audit, null);
 });
@@ -1043,7 +1043,7 @@ test('D1/#76: werkstand: scherm en id\'s bij vergrendelen, nooit formuliervelden
   assert.equal(app.state.work.form, null, 'ander scherm: formulier vervalt');
   app.showScreen('nergens', 'onbekend');
   assert.deepEqual([app.state.work.tab, app.state.work.sub], ['dossier', 'search']);
-  app.showScreen('more', 'audit');
+  assert.equal(await app.openAuditLog(), true);   // alleen via openAuditLog (#79)
   app.setWorkField('veld', 'verzonnen tekst');
   await app.lock();
   assert.equal(saved.length, 1);
@@ -2923,4 +2923,178 @@ test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kie
   app.state.openItemId = null;
   assert.equal(await app.returnTo(screen), false);
   assert.deepEqual([app.state.work.sub, app.state.versions], ['patient-data', null]);
+});
+
+// Vaste regel van Dossier log en Logboek (#79, zoals R4 van PR #78): staat
+// het scherm open, dan is de inhoud gezet (na het laden); staat het niet
+// open, dan is de inhoud leeg en loopt er geen leesactie meer.
+function logRule(app, label) {
+  const sub = app.state.work.sub;
+  assert.equal(sub === 'dossier-log', app.state.dossierLog !== null,
+    label + ': dossier log op scherm ' + sub + ', inhoud ' + (app.state.dossierLog !== null));
+  assert.equal(sub === 'audit', app.state.audit !== null, label + ': logboek op scherm ' + sub + ', inhoud ' + (app.state.audit !== null));
+  assert.equal(sub === 'audit', app.auditOpen, label + ': auditOpen');
+}
+
+test('#79: één route voor Dossier log; de vaste regel geldt na elke route', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  const step = async (label, fn) => { await fn(); logRule(app, label); };
+  const before = canon(dev.backend.disk);
+
+  // 1. Openen, terugknop, lint; showScreen opent het scherm niet.
+  await step('openen', async () => assert.equal(await app.openDossierLog(), true));
+  assert.equal(app.state.work.sub, 'dossier-log');
+  await step('terugknop', async () => app.showDossier());
+  await step('showScreen naar dossier log', async () => app.showScreen('dossier', 'dossier-log'));
+  assert.equal(app.state.work.sub, null, 'showScreen weigert het scherm');
+  await step('lint', async () => { await app.openDossierLog(); app.showScreen('soep', null); });
+  app.showScreen('dossier', null);
+
+  // 2. Via het loepje terug: opnieuw ingelezen.
+  await app.openDossierLog();
+  const screen = app.currentScreen();
+  await step('loepje', async () => app.showSub('search'));
+  await step('terug', async () => assert.equal(await app.returnTo(screen), true));
+  assert.equal(app.state.work.sub, 'dossier-log');
+  assert.equal(canon(dev.backend.disk), before, 'inzien schrijft niets');
+
+  // 3. Leesfout bij openen en bij terugkeren: naar het dossier, met de melding.
+  // Een leesfout die geen afwijking is (een onleesbare regel stopt de app).
+  const failRead = () => Object.defineProperty(app, 'backend', {
+    configurable: true, get: () => ({ get store() { throw new Error('leesfout'); } }),
+  });
+  const restore = () => { delete app.backend; };
+  app.showScreen('dossier', null);
+  failRead();
+  await step('leesfout bij openen', async () => assert.equal(await app.openDossierLog(), false));
+  assert.deepEqual([app.state.work.sub, app.state.message.key], [null, 'error.unexpected']);
+  restore();
+  app.say(null);
+  await app.openDossierLog();
+  const again = app.currentScreen();
+  app.showSub('search');
+  failRead();
+  await step('leesfout bij terugkeren', async () => assert.equal(await app.returnTo(again), false));
+  assert.deepEqual([app.state.work.sub, app.state.message.key], [null, 'error.unexpected']);
+  restore();
+  app.say(null);
+
+  // 4. Verlaten terwijl het laden loopt: de late uitkomst telt niet.
+  for (const leave of [() => app.showDossier(), () => app.showSub('search'), () => app.showScreen('more', null)]) {
+    app.showScreen('dossier', null);
+    const release = deferredSubkeys(app);
+    const pending = app.openDossierLog();
+    assert.deepEqual([app.state.work.sub, app.state.dossierLog], ['dossier-log', null], 'Bezig');
+    leave();
+    logRule(app, 'verlaten tijdens laden');
+    const chosen = { tab: app.state.work.tab, sub: app.state.work.sub };
+    release();
+    assert.equal(await pending, false);
+    logRule(app, 'late uitkomst');
+    assert.deepEqual({ tab: app.state.work.tab, sub: app.state.work.sub }, chosen, 'gekozen scherm blijft');
+  }
+
+  // De app bezig: geweigerd zonder van scherm te wisselen.
+  app.showScreen('dossier', null);
+  app.state.busy = true;
+  await step('bezig', async () => assert.equal(await app.openDossierLog(), false));
+  assert.equal(app.state.work.sub, null);
+  app.state.busy = false;
+
+  // Patiënt sluiten, andere patiënt, vernietigen, vergrendelen en ontgrendelen.
+  await app.openDossierLog();
+  await step('patiënt sluiten', async () => app.closePatient());
+  assert.equal(await app.openDossierLog(), false, 'zonder patiënt');
+  logRule(app, 'zonder patiënt');
+  assert.equal(await app.createPatient(SECOND_PATIENT), true);
+  assert.equal(await app.openPatient(patientId), true);
+  await app.openDossierLog();
+  const other = app.state.patients.find((p) => p.id !== patientId).id;
+  await step('andere patiënt', async () => assert.equal(await app.openPatient(other), true));
+  await app.openDossierLog();
+  const number = app.state.patients.find((p) => p.id === other).data.number;
+  await step('vernietigen', async () => { app.showScreen('dossier', 'destroy'); assert.equal(await app.destroyDossier(number), true); });
+  assert.equal(await app.openPatient(patientId), true);
+  await app.openDossierLog();
+  const next = await relock(dev, app);
+  logRule(app, 'vergrendeld');
+  await next.unlock({ password: PASSWORD });
+  logRule(next, 'ontgrendeld');
+  assert.equal(next.state.work.sub, 'dossier-log', 'terug waar je was (#76), opnieuw ingelezen');
+  await next.lock();
+});
+
+test('#79: één route voor het Logboek; de vaste regel geldt na elke route', async () => {
+  const { dev, app } = await dossierApp();
+  const step = async (label, fn) => { await fn(); logRule(app, label); };
+  const toData = () => app.showScreen('more', 'data');
+
+  // 1. Openen, terugknop, lint; showScreen opent het scherm niet.
+  toData();
+  await step('openen', async () => assert.equal(await app.openAuditLog(), true));
+  assert.deepEqual([app.state.work.tab, app.state.work.sub], ['more', 'audit']);
+  await step('terugknop', async () => app.showSub('data'));
+  await step('showScreen naar logboek', async () => app.showScreen('more', 'audit'));
+  assert.equal(app.state.work.sub, 'data', 'showScreen weigert het scherm');
+  await step('lint', async () => { await app.openAuditLog(); app.showScreen('dossier', null); });
+
+  // 2. Via het loepje terug: opnieuw ingelezen.
+  toData();
+  await app.openAuditLog();
+  const screen = app.currentScreen();
+  await step('loepje', async () => app.showSub('search'));
+  await step('terug', async () => assert.equal(await app.returnTo(screen), true));
+  assert.deepEqual([app.state.work.tab, app.state.work.sub], ['more', 'audit']);
+
+  // 3. Leesfout bij openen en bij terugkeren: naar Gegevens, met de melding.
+  // Een leesfout die geen afwijking is (een onleesbare regel stopt de app).
+  const failRead = () => Object.defineProperty(app, 'backend', {
+    configurable: true, get: () => ({ get store() { throw new Error('leesfout'); } }),
+  });
+  const restore = () => { delete app.backend; };
+  toData();
+  failRead();
+  await step('leesfout bij openen', async () => assert.equal(await app.openAuditLog(), false));
+  assert.deepEqual([app.state.work.sub, app.state.message.key], ['data', 'error.unexpected']);
+  restore();
+  app.say(null);
+  await app.openAuditLog();
+  const again = app.currentScreen();
+  app.showSub('search');
+  failRead();
+  await step('leesfout bij terugkeren', async () => assert.equal(await app.returnTo(again), false));
+  assert.deepEqual([app.state.work.tab, app.state.work.sub, app.state.message.key], ['more', 'data', 'error.unexpected']);
+  restore();
+  app.say(null);
+
+  // 4. Verlaten terwijl het laden loopt: de late uitkomst telt niet.
+  for (const leave of [() => app.showSub('data'), () => app.showSub('search'), () => app.showScreen('dossier', null)]) {
+    toData();
+    const release = deferredSubkeys(app);
+    const pending = app.openAuditLog();
+    assert.deepEqual([app.state.work.sub, app.state.audit], ['audit', null], 'Bezig');
+    leave();
+    logRule(app, 'verlaten tijdens laden');
+    const chosen = { tab: app.state.work.tab, sub: app.state.work.sub };
+    release();
+    assert.equal(await pending, false);
+    logRule(app, 'late uitkomst');
+    assert.deepEqual({ tab: app.state.work.tab, sub: app.state.work.sub }, chosen, 'gekozen scherm blijft');
+  }
+
+  // De app bezig: geweigerd zonder van scherm te wisselen.
+  toData();
+  app.state.busy = true;
+  await step('bezig', async () => assert.equal(await app.openAuditLog(), false));
+  assert.equal(app.state.work.sub, 'data');
+  app.state.busy = false;
+
+  // Vergrendelen en ontgrendelen: terug op het logboek, opnieuw ingelezen.
+  await app.openAuditLog();
+  const next = await relock(dev, app);
+  logRule(app, 'vergrendeld');
+  await next.unlock({ password: PASSWORD });
+  logRule(next, 'ontgrendeld');
+  assert.deepEqual([next.state.work.tab, next.state.work.sub], ['more', 'audit']);
+  await next.lock();
 });

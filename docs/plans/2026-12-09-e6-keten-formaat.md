@@ -1,6 +1,6 @@
 # Plan E6: review van de keten en formaat 1 vaststellen
 
-Status: akkoord gebruiker 2026-12-09 (punten 1–5); volgende stap: E6a (#79)
+Status: akkoord gebruiker 2026-12-09 (punten 1–5); E6a gebouwd (0.8.1, PR); volgende stap: E6b (reviewgids)
 Datum: 2026-12-09
 Hoort bij: [plan fase 2](2026-11-26-fase-2-patientenbestand.md), stap E6
 Soort: `docs`, `test` en `fix`; geen nieuwe functies, geen release (behalve

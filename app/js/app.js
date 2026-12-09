@@ -531,8 +531,8 @@ function goSearch() {
   leaveBackup(() => {
     ui.beforeSearch = app.currentScreen();
     ui.patientQuery = '';
-    app.closeAuditLog(); app.closeBackup(); app.closeDossierLog(); app.say(null);
-    app.showSub('search');
+    app.closeBackup(); app.say(null);
+    app.showSub('search');            // laat Dossier log, Logboek en versies los (#79)
     render();
   });
 }
@@ -565,7 +565,7 @@ function nav() {
         disabled: off,
         'aria-describedby': off ? 'nav-hint' : null,
         onclick: () => leaveBackup(() => {
-          app.showScreen(item.tab, null); app.closeAuditLog(); app.closeBackup(); app.closeDossierLog(); app.say(null); onTab(); render();
+          app.showScreen(item.tab, null); app.closeBackup(); app.say(null); onTab(); render();
         }),
       }, symbol(item.icon), t(item.label));
     }),
@@ -2311,7 +2311,7 @@ function searchScreen() {
     ui.patientQuery = '';
     ui.beforeSearch = null;
     app.say(null);
-    app.returnTo(target);   // Eerdere versies opnieuw inlezen (review PR #78, R3)
+    app.returnTo(target);   // versies, Dossier log en Logboek opnieuw inlezen (review PR #78, R3; #79)
     onTab();
     render();
   }) : null;
@@ -2518,7 +2518,7 @@ function dataScreen() {
       el('h3', {}, t('more.audit')),
       el('section', { class: 'card' }, el('ul', { class: 'list' },
         listItem('i-clock', t('more.audit'), {
-          onclick: async () => { app.showSub('audit'); app.say(null); render(); await app.openAuditLog(); },
+          onclick: () => { app.say(null); app.openAuditLog(); },   // opent zelf het scherm (#79)
         }))),
       el('section', { class: 'danger-zone', 'aria-labelledby': 'danger-zone' },
         el('h3', { id: 'danger-zone' }, t('more.danger')),
@@ -2698,7 +2698,7 @@ function auditScreen() {
   return page({
     head: header({
       title: t('more.audit'), tools: true,
-      back: backLink(t('more.data'), () => { app.showSub('data'); app.closeAuditLog(); app.say(null); render(); }),
+      back: backLink(t('more.data'), () => { app.say(null); app.showSub('data'); render(); }),
     }),
     body: [
       el('p', { class: 'muted' }, t('audit.text')),
