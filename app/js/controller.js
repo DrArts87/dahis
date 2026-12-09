@@ -1611,19 +1611,25 @@ export class AppController {
   }
 
   // Terug naar een onthouden scherm. Eerdere versies gaan via openVersions
-  // (opnieuw inlezen, zonder logregel); weigert of mislukt dat, dan het
-  // gegeven of de persoonsgegevens.
+  // (opnieuw inlezen, zonder logregel). Alleen als die vooraf weigert (het
+  // scherm schakelt dan niet om, wat direct na de aanroep te zien is), dan
+  // het gegeven of de persoonsgegevens. Een leesfout handelt openVersions af;
+  // wie tijdens het laden een ander scherm kiest, blijft daar (review PR #78, R5).
   async returnTo(screen) {
     if (!screen) return false;
     if (screen.sub !== 'versions') {
       this.showScreen(screen.tab, screen.sub);
       return true;
     }
-    if (await this.openVersions(screen.versions)) return true;
-    if (this.state.view === 'ready' && this.state.work.sub !== 'versions' && this.state.openPatientId) {
-      this.showScreen('dossier', this.versionsParent(screen.versions));
+    const loading = this.openVersions(screen.versions);
+    if (this.state.work.sub !== 'versions') {
+      await loading;
+      if (this.state.view === 'ready' && this.state.openPatientId) {
+        this.showScreen('dossier', this.versionsParent(screen.versions));
+      }
+      return false;
     }
-    return false;
+    return loading;
   }
 
   // --- Zoeken: laatst geopende patiënten (#72) ----------------------------------------

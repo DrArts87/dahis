@@ -2847,10 +2847,11 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
     assert.equal(app.state.versions.list, null, 'Bezig');
     leave();
     versionsRule(app, 'verlaten tijdens laden');
+    const chosen = { tab: app.state.work.tab, sub: app.state.work.sub };
     release();
     assert.equal(await pending, false);
     versionsRule(app, 'late uitkomst');
-    assert.notEqual(app.state.work.sub, 'versions');
+    assert.deepEqual({ tab: app.state.work.tab, sub: app.state.work.sub }, chosen, 'gekozen scherm blijft (R5)');
   }
 
   // De app bezig: geweigerd zonder van scherm te wisselen.
@@ -2883,4 +2884,43 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   versionsRule(again, 'ontgrendeld');
   assert.equal(again.state.work.sub, 'patient-data', 'versies worden na ontgrendelen Persoonsgegevens');
   await again.lock();
+});
+
+test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kiest, blijft daar', async () => {
+  const { app } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  assert.equal(await app.saveItem(HYP_INPUT), true);
+  const itemId = app.state.openItemId;
+  const exits = [
+    ['Meer', () => app.showScreen('more', null), { tab: 'more', sub: null }],
+    ['lint Dossier', () => app.showScreen('dossier', null), { tab: 'dossier', sub: null }],
+    ['terugknop', (target) => app.showSub(target === 'item' ? 'item' : 'patient-data'), null],
+  ];
+  for (const target of ['patient', 'item']) {
+    for (const [label, leave, expected] of exits) {
+      app.state.openItemId = itemId;
+      app.showScreen('dossier', target === 'item' ? 'item' : 'patient-data');
+      assert.equal(await app.openVersions(target), true);
+      const screen = app.currentScreen();
+      app.showSub('search');
+      const release = deferredSubkeys(app);
+      const pending = app.returnTo(screen);
+      assert.deepEqual([app.state.work.sub, app.state.versions.list], ['versions', null], label + ': laden');
+      leave(target);
+      const chosen = expected || { tab: 'dossier', sub: target === 'item' ? 'item' : 'patient-data' };
+      release();
+      assert.equal(await pending, false, label);
+      assert.deepEqual({ tab: app.state.work.tab, sub: app.state.work.sub }, chosen, target + ', ' + label + ': gekozen scherm blijft');
+      assert.equal(app.state.versions, null, label + ': versies opgeruimd');
+    }
+  }
+  // Vooraf geweigerd (gegeven niet meer open): wel naar de persoonsgegevens.
+  app.state.openItemId = itemId;
+  app.showScreen('dossier', 'item');
+  await app.openVersions('item');
+  const screen = app.currentScreen();
+  app.showSub('search');
+  app.state.openItemId = null;
+  assert.equal(await app.returnTo(screen), false);
+  assert.deepEqual([app.state.work.sub, app.state.versions], ['patient-data', null]);
 });
