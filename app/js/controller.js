@@ -19,12 +19,12 @@
 //   locking            bezig met vergrendelen of wissen; de pagina herlaadt
 //
 // Werkstand (state.work, stap D1): het scherm (tab, sub) en de velden van
-// een formulier die daarvoor zijn aangemerkt. Bij vergrendelen gaat hij via
-// deps.workStore.save() weg (nu NullWorkStore: niets bewaard) en uit het
-// geheugen; na ontgrendelen probeert de controller workStore.load(). Zo kan
-// "verder waar je was" later (fase 2/3, versleuteld concept) zonder grote
-// wijzigingen. Wachtwoorden en de herstelsleutel komen nooit in de
-// werkstand.
+// een formulier die daarvoor zijn aangemerkt. Bij vergrendelen bewaart
+// deps.workStore.save() alleen het scherm, de geopende patiënt en het
+// geopende gegeven, versleuteld in meta (formaat §5.4, #76); nooit
+// formuliervelden, wachtwoorden of de herstelsleutel. Na ontgrendelen binnen
+// WORK_RESTORE_MS komt de gebruiker daar terug, met een nieuwe regel `view`
+// bij een patiënt; anders op het zoekscherm.
 //
 // Vergrendelen bij verbergen (stap D1): in 'ready' zonder lopende handeling
 // geldt de wachttijd lock.awayMinutes; in elke andere toestand met geheimen
@@ -83,9 +83,18 @@ export function backupDue(lastBackupAt, now = Date.now()) {
   return now - lastBackupAt >= BACKUP_REMINDER_MS || lastBackupAt > now;
 }
 
-function lastBackupOf(meta) {
-  const v = meta && meta.last_backup_at;
+function metaTime(meta, key) {
+  const v = meta && meta[key];
   return typeof v === 'string' && isTimestamp(v) ? Date.parse(v) : null;
+}
+
+function lastBackupOf(meta) {
+  return metaTime(meta, 'last_backup_at');
+}
+
+// Laatste bevestigde externe kopie (#24); de herinnering telt hiervandaan.
+function confirmedBackupOf(meta) {
+  return metaTime(meta, 'backup_confirmed_at');
 }
 
 function pad2(n) {
@@ -151,7 +160,7 @@ export const WORK_SUBS = Object.freeze([
   'password', 'about', 'measure', 'erase', 'audit', 'backup', 'prescriber',
   'search', 'patients', 'general', 'data', 'file-check',
   'patient-data', 'patient-new', 'patient-edit', 'item', 'item-form', 'destroy', 'destroyed',
-  'overview', 'dossier-log',
+  'overview', 'dossier-log', 'versions',
 ]);
 // Zoekscherm: zoveel laatst ingeziene patiënten (#72, analyse 2 en 8).
 export const RECENT_PATIENTS = 10;
@@ -192,15 +201,19 @@ export function updateCheckDue(lastOkMs, nowMs, lastFailMs = null) {
   return waited(lastOkMs, nowMs, UPDATE_CHECK_MS) && waited(lastFailMs, nowMs, UPDATE_RETRY_MS);
 }
 
+// Startscherm (W5, #76): het zoekscherm.
 export function defaultWork() {
-  return { tab: 'dossier', sub: null, form: null };
+  return { tab: 'dossier', sub: 'search', form: null };
 }
 
 // Werkstand strikt overnemen: alleen bekende schermen en tekstvelden.
 export function normalizeWork(work) {
   const out = defaultWork();
   if (!work || typeof work !== 'object') return out;
-  if (WORK_TABS.includes(work.tab)) out.tab = work.tab;
+  if (WORK_TABS.includes(work.tab)) {
+    out.tab = work.tab;
+    out.sub = null;
+  }
   if (work.sub === null || WORK_SUBS.includes(work.sub)) out.sub = work.sub === undefined ? null : work.sub;
   const f = work.form;
   if (f && typeof f === 'object' && f.fields && typeof f.fields === 'object' && !Array.isArray(f.fields)) {
@@ -213,8 +226,65 @@ export function normalizeWork(work) {
   return out;
 }
 
-// Opslag van de werkstand. Nu bewaart hij niets; in fase 2/3 komt hier een
-// versleuteld concept (eigen formaatbesluit).
+// Terug waar je was (#76, besluit W3): binnen deze termijn na het
+// vergrendelen, daarna het zoekscherm.
+export const WORK_RESTORE_MS = 8 * 60 * 60 * 1000;
+
+// Schermen die niet zelf terugkomen na ontgrendelen (W2: geen formulieren,
+// geen invoer van geheimen): het scherm erboven.
+const RESTORE_PARENT = Object.freeze({
+  'item-form': 'item', 'patient-edit': 'patient-data', 'patient-new': 'patients',
+  password: 'general', prescriber: 'general', 'file-check': 'data', erase: 'data', backup: 'data',
+  destroy: null, destroyed: 'search',
+});
+// Subschermen bij een geopende patiënt (tab dossier).
+const PATIENT_SUBS = new Set(['patient-data', 'item', 'overview', 'dossier-log', 'versions']);
+
+// Wat er na ontgrendelen terugkomt (#76): {work, patientId, itemId}. Alleen
+// bestaande patiënten en gegevens van die patiënt; anders het zoekscherm.
+export function planRestore(entry, { now, patients, dossier }) {
+  const start = { work: defaultWork(), patientId: null, itemId: null };
+  if (!entry) return start;
+  const saved = Date.parse(entry.saved_at);
+  if (!Number.isFinite(saved) || now < saved || now - saved >= WORK_RESTORE_MS) return start;
+  const work = normalizeWork({ tab: entry.tab, sub: entry.sub });
+  if (work.tab !== entry.tab || work.sub !== entry.sub) return start;
+  const patient = entry.patient_id ? patients.find((p) => p.id === entry.patient_id) : null;
+  const item = patient && entry.item_id
+    ? dossier.find((it) => it.id === entry.item_id && it.data.patient_id === patient.id) : null;
+  let sub = Object.prototype.hasOwnProperty.call(RESTORE_PARENT, work.sub) ? RESTORE_PARENT[work.sub] : work.sub;
+  if (work.tab === 'more') {
+    if (sub === 'item' || sub === 'patient-data') sub = null;
+    return { work: { tab: 'more', sub, form: null }, patientId: patient ? patient.id : null, itemId: null };
+  }
+  if (!patient) return start;
+  if (sub === 'versions') sub = item ? 'item' : 'patient-data';
+  if (sub === 'item' && !item) sub = null;
+  if (work.tab !== 'dossier' || (sub !== null && sub !== 'search' && !PATIENT_SUBS.has(sub))) sub = sub === 'search' ? 'search' : null;
+  return { work: { tab: work.tab, sub, form: null }, patientId: patient.id, itemId: sub === 'item' ? item.id : null };
+}
+
+// Werkstand in de kluis (formaat §5.4): versleuteld in meta, overschreven
+// bij elk vergrendelen, niet in het logboek of de back-up.
+export class VaultWorkStore {
+  constructor(controller) { this.controller = controller; }
+
+  async save(entry, session) {
+    const queue = this.controller.queue;
+    if (!queue) return false;
+    await queue.runPlain((store) => V.workStateTx(store, session, { content: entry }));
+    return true;
+  }
+
+  async load(session) {
+    const backend = this.controller.backend;
+    return backend ? V.readWorkState(backend.store, session) : null;
+  }
+
+  async clear() { return false; }   // Alles wissen wist de hele database
+}
+
+// Bewaart niets (tests).
 export class NullWorkStore {
   async save(work, session) { return false; }     // eslint-disable-line no-unused-vars
   async load(session) { return null; }            // eslint-disable-line no-unused-vars
@@ -256,6 +326,7 @@ function sortPatients(list) {
 // Ontsleutelde dossiergegevens uit het geheugen (vergrendelen, wissen, stop).
 const EMPTY_DOSSIER = Object.freeze({
   dossier: [], openItemId: null, itemForm: null, itemErrors: {}, destroyedNumber: null, recentPatients: [], dossierLog: null,
+  versions: null,
 });
 
 function isEmpty(store) {
@@ -298,7 +369,7 @@ export class AppController {
       random: (n) => randomBytes(n),
       storageStatus,
       requestPersist,
-      workStore: new NullWorkStore(),
+      workStore: null,
       // Naslag op het toestel (ICPC, besluit 8): localStorage, buiten de kluis.
       naslagStore: new NaslagStore(defaultStorage()),
       // PBKDF2-rondes voor nieuwe wraps en de grens van de KDF-upgrade. De app
@@ -308,6 +379,7 @@ export class AppController {
       setTimer: (fn, ms) => globalThis.setTimeout(fn, ms),
       clearTimer: (id) => globalThis.clearTimeout(id),
     }, deps);
+    if (!this.deps.workStore) this.deps.workStore = new VaultWorkStore(this);
     this.listeners = new Set();
     this.storage = null;
     this.session = null;
@@ -348,7 +420,8 @@ export class AppController {
       patientMeasurements: {},    // aantal uit MEASURE_PATIENTS -> {buildMs, readMs, createMs}
       backupMeasurements: {},     // MiB uit MEASURE_BACKUP_MIB -> {bytes, buildMs, writeMs, readMs} of {error}
       lastBackupAt: null,         // ms of null (meta.last_backup_at)
-      backup: null,               // klaar om te delen: {id, name, bytes, createdAt, previousAt, saved, warned}
+      backupConfirmedAt: null,    // ms of null (meta.backup_confirmed_at, #24)
+      backup: null,               // klaar om te downloaden: {id, name, bytes, createdAt, previousAt, saved, warned, confirmed}
       fileCheck: null,            // uitslag van een gecontroleerd bestand (vergrendelscherm)
       work: defaultWork(),        // werkstand: scherm en formulier
       awayNotice: false,          // melding: nieuwe instelling wachttijd nog niet bewaard
@@ -368,6 +441,7 @@ export class AppController {
       naslag: null,               // {version, published, count, additions, loadedAt} of null
       recentPatients: [],         // laatst geopende patiënten [{id, ts}], nieuwste eerst (#72; alleen in het geheugen)
       dossierLog: null,           // inzage en wijzigingen van de geopende patiënt: {entries, next} (E4)
+      versions: null,             // eerdere versies (#75): {id, target, kind, list: null of [{version, at, type, data}]}, nieuwste eerst
     };
     this.icpc = null;             // IcpcTable uit de naslag (niet in state: groot)
     this.prescriberId = null;
@@ -375,6 +449,7 @@ export class AppController {
     this.highestNumber = 0;       // hoogste bestaande patiëntnummer (vangnet, besluit B1)
     this.pendingCheck = null;     // vingerafdruk van de getoonde waarschuwing (review PR #59, R2)
     this.dossierLogToken = 0;     // hoger bij openen of sluiten van Inzage en wijzigingen (E4)
+    this.versionsToken = 0;       // hoger bij openen of sluiten van Eerdere versies (#75)
   }
 
   // --- Toestand ----------------------------------------------------------------
@@ -511,11 +586,15 @@ export class AppController {
 
   // --- Werkstand ----------------------------------------------------------------
 
-  // Ander scherm: het formulier van het vorige scherm vervalt.
+  // Ander scherm: het formulier van het vorige scherm vervalt. Eerdere versies
+  // alleen via openVersions; wie dat scherm verlaat, laat de versies los
+  // (review PR #78, R2 en R4).
   showScreen(tab, sub = null) {
     const next = normalizeWork({ tab, sub });
     const cur = this.state.work;
     if (next.tab === cur.tab && next.sub === cur.sub) return;
+    if (next.sub === 'versions') return;
+    if (cur.sub === 'versions') this.closeVersions();
     this.set({ work: next });
   }
 
@@ -533,12 +612,32 @@ export class AppController {
     this.state.work = Object.assign({}, cur, { form: { fields } });
   }
 
-  // Geladen werkstand; de aanroeper past hem pas toe na alive(gen)
-  // (review PR #23).
+  // Geladen werkstand (de inhoud van §5.4, of null); de aanroeper past hem
+  // pas toe na alive(gen) (review PR #23).
   async loadWork(session) {
     let saved = null;
     try { saved = await withTimeout(this.deps.workStore.load(session), this.deps.workStoreMs); } catch (err) { saved = null; }
-    return normalizeWork(saved);
+    return saved && typeof saved === 'object' ? saved : null;
+  }
+
+  // Wat bij vergrendelen wordt bewaard (§5.4): scherm en id's, geen velden.
+  // Het gegeven alleen als het scherm erover gaat: het gegeven zelf, het
+  // formulier om het te wijzigen of te corrigeren, of zijn eerdere versies
+  // (review PR #78, R1).
+  workEntry() {
+    const w = normalizeWork(this.state.work);
+    const open = this.state.openItemId || null;
+    let itemId = null;
+    if (w.tab === 'dossier' && open) {
+      const form = this.state.itemForm;
+      if (w.sub === 'item') itemId = open;
+      else if (w.sub === 'item-form') itemId = form && form.mode !== 'new' && form.id === open ? open : null;
+      else if (w.sub === 'versions') itemId = this.state.versions && this.state.versions.target === 'item' ? open : null;
+    }
+    return {
+      saved_at: this.deps.clock().toISOString(), tab: w.tab, sub: w.sub,
+      patient_id: this.state.openPatientId || null, item_id: itemId,
+    };
   }
 
   // Gooit StaleError als de app sinds `gen` is vergrendeld of gewist.
@@ -708,6 +807,12 @@ export class AppController {
   // secret: {password} of {recoveryKey} (tekst).
   async unlock(secret) {
     if (this.state.view !== 'locked') return false;
+    const ok = await this.unlockInner(secret);
+    if (ok) await this.afterRestore();
+    return ok;
+  }
+
+  async unlockInner(secret) {
     return this.guard(async (gen) => {
       let session;
       this.checkKind = 'quick';
@@ -752,16 +857,34 @@ export class AppController {
       this.alive(gen);
       const dossier = await readAllDossier(this.backend.store, session);
       this.alive(gen);
-      const recentPatients = await this.readRecentPatients(session, patients.patients);
+      let recentPatients = await this.readRecentPatients(session, patients.patients);
       this.alive(gen);
+      const saved = await this.loadWork(session);
+      this.alive(gen);
+      // Terug waar je was (#76): alleen ontgrendeld met het wachtwoord en met
+      // complete gegevens van de voorschrijver; bij een patiënt eerst een
+      // nieuwe regel `view` (W4). Mislukt die, dan het zoekscherm.
+      let plan = planRestore(saved, { now: this.now(), patients: patients.patients, dossier });
+      const complete = isComplete(prescriber.prescriber) && isValidSignature(signature.signature);
+      if (session.route !== 'password' || !complete) plan = planRestore(null, {});
+      if (plan.patientId) {
+        const p = patients.patients.find((x) => x.id === plan.patientId);
+        try {
+          await this.queue.run(session, (store, s, now) => V.auditTx(store, s, [
+            { action: 'view', kind: PATIENT_KIND, record_id: p.id, version: p.version },
+          ], { now }));
+          recentPatients = [{ id: p.id, ts: this.deps.clock().toISOString() }].concat(recentPatients.filter((x) => x.id !== p.id)).slice(0, RECENT_PATIENTS);
+        } catch (err) {
+          if (err instanceof IntegrityError || err instanceof V.ConflictError) throw err;
+          plan = planRestore(null, {});
+        }
+        this.alive(gen);
+      }
       this.applySettings(settings);
       this.applyPrescriber(prescriber);
       this.applySignature(signature);
       this.applyPatients(patients);
-      this.set({ dossier, recentPatients });
-      const work = await this.loadWork(session);
-      this.alive(gen);
-      this.set({ work });
+      this.set({ dossier, recentPatients, work: plan.work, openPatientId: plan.patientId, openItemId: plan.itemId });
       this.session = session;
       this.activity();
       if (session.route === 'recovery') {
@@ -770,8 +893,18 @@ export class AppController {
       } else {
         this.set({ view: this.readyView(), failedUnlocks: 0, lastFullCheckAt: session.lastFullCheckAt });
       }
-      this.set({ lastBackupAt: lastBackupOf(this.backend.store.meta), fileCheck: null });
+      this.set({
+        lastBackupAt: lastBackupOf(this.backend.store.meta), backupConfirmedAt: confirmedBackupOf(this.backend.store.meta), fileCheck: null,
+      });
     });
+  }
+
+  // Na ontgrendelen terug op een scherm dat zijn inhoud zelf inleest (#76).
+  async afterRestore() {
+    if (this.state.view !== 'ready') return;
+    const sub = this.state.work.sub;
+    if (sub === 'audit') await this.openAuditLog();
+    else if (sub === 'dossier-log' && this.state.openPatientId) await this.openDossierLog();
   }
 
   async setRecoveryPassword(password, repeat) {
@@ -1056,6 +1189,7 @@ export class AppController {
         recentPatients: [{ id, ts: this.deps.clock().toISOString() }].concat(this.state.recentPatients.filter((x) => x.id !== id)).slice(0, RECENT_PATIENTS),
       });
       this.closeDossierLog();
+      this.closeVersions();
       this.showScreen('dossier', null);
     });
   }
@@ -1063,8 +1197,9 @@ export class AppController {
   closePatient() {
     this.pendingCheck = null;
     this.closeDossierLog();
+    this.closeVersions();
     this.set({ openPatientId: null, patientErrors: {}, patientWarnings: {}, patientTwins: [], openItemId: null, itemForm: null, itemErrors: {} });
-    this.showScreen('dossier', null);
+    this.showScreen('dossier', 'search');
   }
 
   // Formulier van een nieuwe patiënt, of wijzigen van de geopende patiënt.
@@ -1086,6 +1221,7 @@ export class AppController {
   showDossier() {
     if (!this.state.openPatientId) return;
     this.closeDossierLog();
+    this.closeVersions();
     this.set({ openItemId: null, itemForm: null, itemErrors: {} });
     this.showScreen('dossier', null);
   }
@@ -1286,6 +1422,7 @@ export class AppController {
         recentPatients: this.state.recentPatients.filter((x) => x.id !== id),
       });
       this.closeDossierLog();
+      this.closeVersions();
       this.showScreen('dossier', 'destroyed');
     });
   }
@@ -1376,6 +1513,123 @@ export class AppController {
   closeDossierLog() {
     this.dossierLogToken += 1;
     if (this.state.dossierLog !== null) this.set({ dossierLog: null });
+  }
+
+  // --- Eerdere versies (#75) -----------------------------------------------------------
+
+  // Aantal bewaarde versies van een record (zonder te ontsleutelen).
+  versionCount(id) {
+    if (!id || !this.backend) return 0;
+    return this.backend.store.records.filter((r) => r.id === id).length;
+  }
+
+  // Eerdere versies (#75), één toestand met één ingang en één uitgang (review
+  // PR #78, R4). Vaste regel: staat het scherm open (work.sub 'versions'), dan
+  // is state.versions = {id, target, kind, list} gezet, met list null zolang
+  // het laden loopt; staat het niet open, dan is state.versions null.
+  // - Ingang: alleen openVersions (ook vanaf Terug op het zoekscherm);
+  //   showScreen weigert het scherm.
+  // - Uitgang: elk ander scherm via showScreen, vergrendelen (lock) en
+  //   vernietigen ruimen de versies op; een leesuitkomst daarna telt niet.
+  // - Leesfout op het scherm: terug naar het gegeven of de persoonsgegevens,
+  //   met de foutmelding.
+  //
+  // Alleen lezen: het bekijken komt niet in het logboek (V4). De soort
+  // wijziging: aangemaakt (versie 1), gecorrigeerd (detail correction in het
+  // logboek), afgesloten of heropend (einddatum erbij of eraf), anders
+  // gewijzigd (V1).
+  async openVersions(target) {
+    if (this.state.view !== 'ready' || this.state.busy || !this.state.openPatientId) return false;
+    if (target !== 'item' && target !== 'patient') return false;
+    const item = target === 'item' ? this.openItem() : null;
+    if (target === 'item' && (!item || item.data.patient_id !== this.state.openPatientId)) return false;
+    const id = item ? item.id : this.state.openPatientId;
+    const token = ++this.versionsToken;
+    this.set({
+      work: { tab: 'dossier', sub: 'versions', form: null },
+      versions: { id, target, kind: null, list: null },
+    });
+    const ok = await this.guard(async (gen) => {
+      const store = this.backend.store;
+      const rows = await V.readRecordVersions(store, this.session, id);
+      this.alive(gen);
+      // Regels create en update van dit record, om een correctie te herkennen.
+      const want = new Set(rows.map((r) => r.row.version).filter((v) => v > 1));
+      const details = new Map();
+      let before = null;
+      while (want.size) {
+        const page = await V.readAuditPage(store, this.session, before === null ? {} : { before });
+        this.alive(gen);
+        for (const e of page.entries) {
+          if (e.record_id === id && e.action === 'update' && want.has(e.version)) {
+            details.set(e.version, e.detail);
+            want.delete(e.version);
+          }
+        }
+        if (page.next === null) break;
+        before = page.next;
+      }
+      const list = [];
+      let prev = null;
+      for (const { row, content } of rows) {
+        const data = content.deleted ? null : content.data;
+        let type = 'updated';
+        if (row.version === 1) type = 'created';
+        else if (!data) type = 'deleted';
+        else if (details.get(row.version) === 'correction') type = 'corrected';
+        else if (prev && prev.end_date && !data.end_date) type = 'reopened';
+        else if (prev && !prev.end_date && data.end_date) type = 'closed';
+        list.push({ version: row.version, at: row.updated_at, type, data });
+        prev = data;
+      }
+      if (token !== this.versionsToken) return;   // scherm al verlaten
+      this.set({ versions: { id, target, kind: rows.length ? rows[0].row.kind : null, list: list.reverse() } });
+    });
+    const current = token === this.versionsToken;
+    if (!ok && current && this.state.view === 'ready' && this.state.work.sub === 'versions') {
+      this.showScreen('dossier', this.versionsParent(target));   // melding blijft staan
+    }
+    return ok && current;
+  }
+
+  // Het scherm onder Eerdere versies: het gegeven, of de persoonsgegevens.
+  versionsParent(target) {
+    return target === 'item' && this.openItem() ? 'item' : 'patient-data';
+  }
+
+  closeVersions() {
+    this.versionsToken += 1;
+    if (this.state.versions !== null) this.set({ versions: null });
+  }
+
+  // Het scherm van nu, om er later naar terug te gaan (het loepje), met bij
+  // Eerdere versies het doel (review PR #78, R3).
+  currentScreen() {
+    const { tab, sub } = this.state.work;
+    const vs = this.state.versions;
+    return { tab, sub, versions: sub === 'versions' && vs ? vs.target : null };
+  }
+
+  // Terug naar een onthouden scherm. Eerdere versies gaan via openVersions
+  // (opnieuw inlezen, zonder logregel). Alleen als die vooraf weigert (het
+  // scherm schakelt dan niet om, wat direct na de aanroep te zien is), dan
+  // het gegeven of de persoonsgegevens. Een leesfout handelt openVersions af;
+  // wie tijdens het laden een ander scherm kiest, blijft daar (review PR #78, R5).
+  async returnTo(screen) {
+    if (!screen) return false;
+    if (screen.sub !== 'versions') {
+      this.showScreen(screen.tab, screen.sub);
+      return true;
+    }
+    const loading = this.openVersions(screen.versions);
+    if (this.state.work.sub !== 'versions') {
+      await loading;
+      if (this.state.view === 'ready' && this.state.openPatientId) {
+        this.showScreen('dossier', this.versionsParent(screen.versions));
+      }
+      return false;
+    }
+    return loading;
   }
 
   // --- Zoeken: laatst geopende patiënten (#72) ----------------------------------------
@@ -1581,7 +1835,7 @@ export class AppController {
       const id = this.backupSerial;
       this.backupFile = { id, text, name };
       this.set({
-        backup: { id, name, bytes: bytes.length, createdAt: at.getTime(), previousAt, saved: false, warned: false },
+        backup: { id, name, bytes: bytes.length, createdAt: at.getTime(), previousAt, saved: false, warned: false, confirmed: false },
         lastBackupAt: lastBackupOf(this.backend.store.meta),
         lastFullCheckAt: this.session.lastFullCheckAt,
       });
@@ -1602,6 +1856,26 @@ export class AppController {
     const b = this.state.backup;
     if (!this.backupOpen(id) || b.saved) return;
     this.set({ backup: Object.assign({}, b, { saved: true }) });
+  }
+
+  // Het vinkje "Het bestand staat op de afgesproken plek" (#24, besluit X2):
+  // alleen na het downloaden van deze back-up, één keer. Schrijft
+  // verify_backup met detail confirmed en backup_confirmed_at (§11.3 stap 6);
+  // de herinnering telt daarna vanaf nu (X3).
+  async confirmBackup(id) {
+    const b = this.state.backup;
+    if (!this.backupOpen(id) || !b.saved || b.confirmed) return false;
+    return this.guard(async (gen) => {
+      await this.queue.run(this.session, (store, s, now) => V.confirmBackupTx(store, s, { now }));
+      this.alive(gen);
+      const cur = this.state.backup;
+      this.set({
+        backup: cur && cur.id === id ? Object.assign({}, cur, { confirmed: true }) : cur,
+        backupConfirmedAt: confirmedBackupOf(this.backend.store.meta),
+        lastFullCheckAt: this.session.lastFullCheckAt,
+      });
+      this.say('backup.confirmedDone');
+    });
   }
 
   backupOpen(id) {
@@ -1821,7 +2095,7 @@ export class AppController {
     this.clearAway();
     this.pickerArmedAt = null;
     const session = this.session;
-    const work = this.state.view === 'ready' ? normalizeWork(this.state.work) : null;
+    const work = this.state.view === 'ready' && session ? this.workEntry() : null;
     this.session = null;
     this.pending = null;
     this.recoverySecret = null;
@@ -1829,6 +2103,7 @@ export class AppController {
     this.auditToken += 1;
     this.auditOpen = false;
     this.dossierLogToken += 1;
+    this.versionsToken += 1;
     this.set({
       view: 'locking', step: null, recoveryKey: null, groups: null, busy: false, message: null,
       audit: null, checking: false, backup: null, fileCheck: null, work: defaultWork(),
@@ -1841,7 +2116,7 @@ export class AppController {
     this.pendingCheck = null;
     this.signatureId = null;
     try {
-      // Nu NullWorkStore: er wordt niets bewaard. Vergrendelen wacht hooguit
+      // Werkstand in meta (§5.4, #76). Vergrendelen wacht hooguit
       // WORK_STORE_MS op de opslag van de werkstand (review PR #23).
       if (work && session) await withTimeout(this.deps.workStore.save(work, session), this.deps.workStoreMs);
     } catch (err) {
@@ -1901,7 +2176,7 @@ export class AppController {
     }
     this.storage = null;
     this.erasing = false;
-    try { await this.deps.workStore.clear(); } catch (err) { /* nu niets bewaard */ }
+    try { await this.deps.workStore.clear(); } catch (err) { /* de database is al gewist */ }
     // Ook de naslag op het toestel (besluit 8).
     this.deps.naslagStore.clear();
     this.icpc = null;

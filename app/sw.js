@@ -15,10 +15,10 @@
 'use strict';
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
-const VERSION = '0.7.2';
-const CODE_HASH = '06783348be075b2ce9dcb5c1bb2aa02e6f5dc93878c08310425ffc6909a0ee03';
+const VERSION = '0.8.0';
+const CODE_HASH = '1752817fc84ac331eb4761f2eafa4e7a379bf18eba1773c927f99e4e86080f5d';
 const FILES = {
-  'css/app.css': 'e2b86b1ec5fa0211fdd80a7c5465ba730f94f0e2f9e12711b2e80ae83f0dba00',
+  'css/app.css': '1436764b14c668dd7db5a6b8bf5704927c766ae0f22ac1cb731d176e1547eada',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
   'icons/icon-512.png': 'b343af987b68af8170afc33f05cd4d7df9b0ef2b0743a4839fac4d2719767889',
   'icons/maskable-512.png': '2f31ea3c158ef2f6be8d0db386f4f7ddb3e77b35598c7c861ed169f7a18c6949',
@@ -27,14 +27,14 @@ const FILES = {
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
   'index.html': 'd6b67dae8bb50078d3af33d3d792094b72db295adeb6526543f78e241de48b03',
-  'js/app.js': '063a256b28cb7888b902ff9294e889c73d19771b124a39fb8c3b28a131743a3c',
+  'js/app.js': '39a7df457e814ce7d6d1477fdb874a83954111b8d766a75d18a7273fa647cd64',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': 'ce042942235034accaf6eea5e17db0977cf976ceb22e9280369e5e40cef03b06',
-  'js/crypto.js': '662322ad374fda7688fb72115f981d586e3961b072faf3508abc6ea1374ecb5f',
+  'js/controller.js': 'cb7f745b5434791c3caf61cb86927223b13c05d7292125086bea9bace7aa80c0',
+  'js/crypto.js': '1ce311b2e0736c032c5bdc230e4075c0e5d4f504cf7cc838a14e5db28ccee872',
   'js/dom.js': 'a36c2a0c15026d7dc78a7011bd1dcde693b5d46164235125e12dc4a2f944a015',
   'js/dossier.js': 'b931ef50f984b2db927405c1ba597d0d5157463106171b1117b49e9023ffcbe8',
   'js/i18n.js': '0558e4cae1a98c22e993077d8d53a67407dc970c2eaa792e28d402a9012acc97',
-  'js/i18n/nl.js': 'ef349ac57d796255ec30353fb279e42f87e6f1c517f84bb18b4daa601a9d8842',
+  'js/i18n/nl.js': '5e9347c17ada0f902e8dd2a955111c6467d16f88aedd7d57680952daf4400f73',
   'js/naslag.js': '433904e3f3f91a207177c9466ba3be76bff1c09675dad79568c1b33708c7e3aa',
   'js/patient.js': '09584b5014ed7b946bbf28a4fed3f80f2c8df7d999164b99251b5a593cc08fd0',
   'js/patientstore.js': 'f9c91ad415c932cd732f48959b25d3587ab436beaf254f7eac183136b6c80bd8',
@@ -42,7 +42,7 @@ const FILES = {
   'js/settings.js': '21880f5f06ea53f9a24784bb19fe1b37c90df2ebec1abb4b28c3482892dffa6e',
   'js/signature.js': '09f103a7dcbdb02a453559f734e352b399142c4e19e4b3a20eaa159faca7e6fd',
   'js/store.js': '8a4b56bc67e108a7201b879a623dea1b86cd147c68cb8e036352a1d472aebfe9',
-  'js/vault.js': 'ef293ca692575e21b3c0a581d051ff2fc4b3f503fedd9e59d4f051d092f334d8',
+  'js/vault.js': 'f77f25f0c98ed995f19f3eca4301868856b7fc18b5278e12b96f7c98accce9e6',
   'manifest.webmanifest': 'f40056063d21cbfdf42cbf89d93f8d737f421ca41d3b789f34eab206e8e9a606',
 };
 // EINDE RELEASE

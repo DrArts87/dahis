@@ -437,6 +437,26 @@ test('back-up gelijk aan de export op IndexedDB: verify_backup en last_backup_at
   await IdbBackend.deleteDatabase(name);
 });
 
+test('#76 en #24: werkstand en bevestigde back-up duurzaam in IndexedDB; werkstand zonder nieuw controlepunt', async () => {
+  const name = dbName('werkstand');
+  let { backend, queue, clock } = await install(name);
+  let session = await unlock(backend, queue);
+  const content = { saved_at: clock.fn().toISOString(), tab: 'more', sub: 'about', patient_id: null, item_id: null };
+  const checkpoint = backend.store.meta.checkpoint;
+  const auditLength = backend.store.audit.length;
+  await queue.runPlain((store) => V.workStateTx(store, session, { content }));
+  assert(backend.store.meta.checkpoint === checkpoint && backend.store.audit.length === auditLength, 'controlepunt en logboek ongewijzigd');
+  await queue.run(session, (store, s, now) => V.confirmBackupTx(store, s, { now }));
+  backend.close();
+  ({ backend, queue } = await reopen(name, clock));
+  assert(backend.store.meta.backup_confirmed_at === clock.fn().toISOString(), 'backup_confirmed_at vastgelegd');
+  session = await unlock(backend, queue);
+  assert(JSON.stringify(await V.readWorkState(backend.store, session)) === JSON.stringify(content), 'werkstand terug');
+  await V.fullCheck(backend.store, session);
+  backend.close();
+  await IdbBackend.deleteDatabase(name);
+});
+
 test('testbestand formaat 1 terugzetten op IndexedDB, met wachtwoord en met herstelsleutel', async () => {
   const fixture = await (await fetch('fixtures/testbestand-formaat-1.json')).json();
   const file = C.utf8(fixture.bestand);

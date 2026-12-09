@@ -111,7 +111,7 @@ vóór de review van de keten en het vaststellen van formaat 1 (E6).
 | E3 | ([plan](2026-11-28-e3-dossier.md)) Dossier: bekijken, persoonsgegevens wijzigen, corrigeren, vernietigen; allergieën en voorgeschiedenis (raakpunten R5, R6); logregels `create`, `update` (raakpunt R7), `view`, `destroy` zonder inhoud | 0.7.0 |
 | E4 | ([plan](2026-11-29-e4-overzicht.md), samen met E5, versie 0.7.2) Afdrukbaar overzicht per patiënt (indeling: de medische samenvatting uit het model als uitgangspunt) (inzage of afschrift; print-CSS, logregel `print`); overzicht van de inzage in een dossier uit het logboek; bewaartermijn per dossier zichtbaar (WGBO) | 0.7.2 |
 | E5 | Meer opsplitsen (#44) en back-up controleren vanuit Meer (#43), na het canvas. Samen met E4 in één PR ([plan E4 en E5](2026-11-29-e4-overzicht.md), besluit 2026-11-29), versie 0.7.2 | 0.7.2 |
-| E5b | Gaten uit de toetsen en open issues dichten vóór de audit (besluit gebruiker 2026-11-29): als eerste L9, een scherm *Eerdere versies* bij een gegeven (alleen lezen; [toets #53](../compliance/logboek-referentiemodel.md)). Welke andere issues meegaan, kiezen gebruiker en Claude samen in een eigen plan | 0.7.x |
+| E5b | ([plan](2026-11-29-e5b-gaten.md)) Gaten dichten vóór de audit (besluit gebruiker 2026-11-29): eerdere versies van een gegeven (#75, L9), na ontgrendelen terug waar je was (#76) en een bevestigde externe kopie van de back-up (#24); alles wat het formaat raakt vóór formaat 1 | 0.8.0 |
 | E6 | Volledige review van de keten; daarna formaat 1 *vastgesteld* (eigen PR, met #24) | geen release |
 
 Projectplan §6 fase 2: persoon (E1, E3), zoeken en lijst (E2), afdrukbaar

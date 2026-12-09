@@ -734,6 +734,49 @@ export async function openCheckpoint(key, epoch, wrapper) {
   return content;
 }
 
+// --- Werkstand (§5.4, app 0.8.0) ---------------------------------------------------------
+
+// Het scherm waar de gebruiker was bij vergrendelen (#76): alleen namen en
+// id's, nooit inhoud. Versleuteld met de recordsubsleutel van de actuele
+// schrijfsleutel, met een eigen AAD; geen deel van controlepunt of back-up.
+export const WORK_STATE_BLOCK = 256;
+const WORK_STATE_FIELDS = ['saved_at', 'tab', 'sub', 'patient_id', 'item_id'];
+const SCREEN_RE = /^[a-z][a-z-]{0,31}$/;
+
+export function validateWorkStateContent(c) {
+  require(hasExactKeys(c, WORK_STATE_FIELDS), 'werkstand: ongeldige velden');
+  require(isTimestamp(c.saved_at) && typeof c.tab === 'string' && SCREEN_RE.test(c.tab)
+    && (c.sub === null || (typeof c.sub === 'string' && SCREEN_RE.test(c.sub))), 'werkstand: scherm');
+  for (const f of ['patient_id', 'item_id']) require(c[f] === null || (typeof c[f] === 'string' && UUID_RE.test(c[f])), 'werkstand: ' + f);
+}
+
+export function workStateAad(kid, epoch) {
+  return aadBytes(['dahis/1/work_state', kid, epoch]);
+}
+
+export async function sealWorkState(key, kid, epoch, content, iv) {
+  validateWorkStateContent(content);
+  const ordered = {};
+  for (const f of WORK_STATE_FIELDS) ordered[f] = content[f];
+  const { iv: i, ct } = await encrypt(key, padJson(ordered, WORK_STATE_BLOCK, 1), workStateAad(kid, epoch), iv);
+  return { kid, iv: i, ct };
+}
+
+// Gooit FormatError als de werkstand niet te openen of ongeldig is; de
+// aanroeper negeert hem dan (geen afwijking, §5.4).
+export async function openWorkState(key, epoch, wrapper) {
+  validateCheckpointWrapper(wrapper);
+  let plaintext;
+  try {
+    plaintext = await decrypt(key, wrapper.iv, wrapper.ct, workStateAad(wrapper.kid, epoch));
+  } catch (err) {
+    throw new FormatError('Werkstand niet te ontsleutelen');
+  }
+  const content = parseJsonStrict(plaintext, WORK_STATE_BLOCK, 1);
+  validateWorkStateContent(content);
+  return content;
+}
+
 // --- Reservering van het IV-budget (§3.8) ----------------------------------------------
 
 export function reservationData(kid, until) {

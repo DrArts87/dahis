@@ -66,7 +66,8 @@ lezen en wijzigen, maar het wachtwoord en de herstelsleutel niet kent.
 **Zichtbaar zonder sleutel**
 - IndexedDB: `format`, `created_at`, `device_id`, `epoch`, KDF-parameters,
   de salts van de schrijfsleutels, de reservering, `last_backup_at`,
-  `failed_unlocks`; per recordversie `id`, `version`, `kid`, `kind`,
+  `backup_confirmed_at`, `failed_unlocks`, en of er een werkstand is
+  (§5.4; vaste grootte); per recordversie `id`, `version`, `kid`, `kind`,
   `updated_at` en de grootte in blokken van 512 bytes; per auditregel `seq`,
   `kid` en de grootte in blokken van 128 bytes. Daaruit volgen aantallen en
   het tijdpatroon van wijzigingen.
@@ -385,13 +386,47 @@ Database `dahis`, IndexedDB-versie 1.
 | `checkpoint` | `{kid, iv, ct}` (§9) | ja |
 | `reservation` | `{kid, until, mac}` (§3.8) | HMAC |
 | `last_backup_at` | tijdstip of `null` | nee |
+| `backup_confirmed_at` | tijdstip of `null` (§11.3 stap 6; app 0.8.0) | nee; de regel `verify_backup` `confirmed` wel |
 | `failed_unlocks` | `{count, last_at}` | nee |
+| `work_state` | `{kid, iv, ct}` (§5.4; app 0.8.0) | ja |
+
+`backup_confirmed_at` en `work_state` kunnen ontbreken in een opslag van vóór
+app 0.8.0; ontbreken geldt als `null`. Beide gaan **niet** mee in de back-up.
 
 ### 5.2 `records`
 keyPath `["id", "version"]`, index `kind`. Zie §6.
 
 ### 5.3 `audit`
 keyPath `seq`. Zie §8.
+
+### 5.4 Werkstand (`meta.work_state`)
+Bij vergrendelen bewaart de app waar de gebruiker was, zodat ontgrendelen
+binnen 8 uur daar terugkomt (issue #76). Alleen het scherm en de id's, nooit
+formuliervelden:
+```
+inhoud = {saved_at, tab, sub, patient_id, item_id}   (velden in deze volgorde)
+pt     = UTF8(JSON(inhoud)), opgevuld tot 256 bytes (§2.2)
+aad    = ["dahis/1/work_state", "<kid>", "<epoch van kid>"]
+ct     = AES-256-GCM(K_kid,record, iv, pt, aad)
+meta.work_state = {kid, iv, ct}
+```
+- `saved_at` is een tijdstip; `tab` is tekst en `sub` `null` of tekst, volgens
+  `^[a-z][a-z-]{0,31}$`; `patient_id` en `item_id` zijn `null` of een UUIDv4.
+  Andere velden worden geweigerd.
+- Schrijven: alleen met de actuele schrijfsleutel binnen de reservering (één
+  tellerplaats, §3.8); nooit een nieuwe schrijfsleutel alleen hiervoor. De
+  sleutel `work_state` wordt overschreven, zonder auditregel en zonder nieuw
+  controlepunt: de werkstand is geen dossiergegeven en valt buiten de
+  toestandsdigest (§7). De transactie controleert wel dat het controlepunt
+  ongewijzigd is (§9.1).
+- Lezen: lukt ontsleutelen of strikt inlezen niet, of bestaat de `kid` niet,
+  dan geldt de werkstand als afwezig. Dat is **geen** afwijking (§10): het
+  ergste gevolg is het startscherm.
+- Na het lezen beslist de app: ouder dan 8 uur, in de toekomst, ontgrendeld
+  met de herstelsleutel, een onbekende patiënt of een onvolledige registratie
+  van de voorschrijver geeft het zoekscherm. Een hersteld patiëntscherm
+  schrijft eerst een nieuwe regel `view`; lukt dat niet, dan het zoekscherm.
+- Terugzetten (§11.5) en alles wissen laten geen werkstand achter.
 
 ## 6. Records
 
@@ -493,7 +528,7 @@ h_seq = SHA-256(h_vorige ‖ be64(seq) ‖ be32(kid) ‖ iv ‖ ct)
 | `write_key` | nieuwe schrijfsleutel (§3.2) | nieuwe `kid` |
 | `export` | back-up gemaakt | |
 | `import` | back-up teruggezet | |
-| `verify_backup` | back-up gecontroleerd | `integrity` of `equal` |
+| `verify_backup` | back-up gecontroleerd, of de externe kopie bevestigd | `integrity`, `equal` of `confirmed` (§11.3 stap 6) |
 | `integrity_check` | periodieke of gevraagde volledige controle geslaagd | |
 | `print` | afdruk of PDF gemaakt | |
 | `app_update` | nieuwe app-versie geactiveerd | versienummer |
@@ -689,8 +724,14 @@ mee.
    0.4.0 (met wachttijd) mislukte het delen op de OnePlus (proef D1; uitzoeken
    in issue #30). Het bestand gaat buiten het toestel via Bestanden →
    Downloads, naar de afgesproken cloudmap. Wie niet downloadt, heeft wel een
-   bijgewerkte `last_backup_at` maar geen bestand; dat is geaccepteerd tot
-   issue #24 (bevestigde externe kopie).
+   bijgewerkte `last_backup_at` maar geen bestand; daarom stap 6.
+6. **Bevestigen** (issue #24, app 0.8.0): na downloaden of delen vinkt de
+   gebruiker aan dat het bestand op de afgesproken plek staat. Atomair een
+   regel `verify_backup` met detail `confirmed` en `backup_confirmed_at`. De
+   app kan dat niet zelf nagaan; het is een verklaring van de gebruiker. Eén
+   bevestiging per gemaakte back-up. De herinnering op het startscherm gaat
+   uit van `backup_confirmed_at`: een back-up die gemaakt maar niet bevestigd
+   is, telt als niet gemaakt.
 
 ### 11.4 Controleren
 - **Interne integriteit** (elke back-up): §11.5 stap 1–5 zonder te schrijven.
@@ -731,7 +772,8 @@ Stap 1–6 gebeuren in het geheugen; er wordt niets geschreven.
    `write_key`, `recovery_used` en `password_change` (indien van toepassing)
    en `import`, en een nieuw controlepunt, allemaal in het geheugen.
 8. In één transactie, na controle dat de opslag nog leeg is: `meta`
-   (inclusief nieuwe schrijfsleutel en reservering), records, auditregels en
+   (inclusief nieuwe schrijfsleutel en reservering; `last_backup_at` en
+   `backup_confirmed_at` `null`, geen `work_state`), records, auditregels en
    controlepunt schrijven. Mislukt dit, dan blijft de opslag leeg en begint
    een nieuwe poging bij stap 7 met een nieuwe salt.
 

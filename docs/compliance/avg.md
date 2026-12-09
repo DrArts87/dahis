@@ -79,7 +79,10 @@ kluis en de back-up op het toestel en bevat geen persoonsgegevens.
   een regel `print` in het logboek. Wie het dossier wanneer inzag, staat in
   *Dossier log*. Eerste afschrift kosteloos.
 - **Correctie/aanvulling** (art. 16, WGBO): wijzigen met versie­geschiedenis;
-  een eigen verklaring van de patiënt kan worden toegevoegd.
+  een eigen verklaring van de patiënt kan worden toegevoegd. Vanaf 0.8.0
+  (#75) zijn bij elk gegeven en bij de persoonsgegevens alle eerdere
+  versies in te zien (*Eerdere versies*), met per versie wat er anders is
+  en of het een correctie was.
 - **Vernietiging** (WGBO art. 7:455): op verzoek, tenzij een aanmerkelijk
   belang van een ander zich verzet. In de app: *Dossier acties* →
   *Dossier vernietigen* (vanaf 0.7.0). Het logboek bewaart per record een
@@ -93,7 +96,9 @@ kluis en de back-up op het toestel en bevat geen persoonsgegevens.
   wekelijks gemaakt; de app herinnert eraan na 7 dagen. De app downloadt
   het bestand (Delen via het deelmenu werkt niet op de OnePlus, issue #30);
   bewaar het daarna op
-  OneDrive (zie *Verwerkers en diensten*).
+  OneDrive (zie *Verwerkers en diensten*). Vanaf 0.8.0 (#24) vink je daarna
+  in de app aan dat het bestand daar staat; de herinnering telt vanaf die
+  bevestiging.
 - **Hersteltest**: elk kwartaal volgens de
   [herstelprocedure](herstelprocedure.md) §6 (agenda *App onderhoud*).
 - **Bestemming**: back-ups gaan alleen naar Downloads op de telefoon en de
