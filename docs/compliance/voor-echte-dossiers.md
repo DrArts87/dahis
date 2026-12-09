@@ -22,7 +22,7 @@ versie 0.5.0: vanaf die release mogen de eigen gegevens in de app.
 | ☑ | Patiëntenbestand met logging van inzage en wijziging (NEN 7513) | Claude | Stap E (fase 2): E1–E4, 0.6.0–0.7.2; per dossier *Dossier log*. De formele toets aan NEN 7513 hoort bij de review (E6) |
 | ☐ | Volledige review van de keten door de auditor | Gebruiker, auditor | Na fase 2 |
 | ☐ | Formaat 1 *vastgesteld* (eigen PR, na de review) | Claude, gebruiker | Na de review |
-| ☐ | Back-upstatus met een bevestigde externe kopie: de herinnering mag niet wegvallen als het bestand de telefoon niet heeft verlaten (direct vergrendelen, app sluiten, mislukte upload) | Claude, gebruiker | [#24](https://github.com/DrArts87/dahis/issues/24); bij het vaststellen van formaat 1; review PR #23 |
+| ☐ | Back-upstatus met een bevestigde externe kopie: de herinnering mag niet wegvallen als het bestand de telefoon niet heeft verlaten (direct vergrendelen, app sluiten, mislukte upload) | Claude, gebruiker | [#24](https://github.com/DrArts87/dahis/issues/24); review PR #23. Gebouwd in 0.8.0 (plan E5b): vinkje na downloaden, regel `verify_backup` `confirmed`, `backup_confirmed_at` (`formaat.md` §11.3 stap 6); `tests/controller.test.mjs`, `tests/vault.test.mjs`, `tests/browser.mjs`. Afvinken na de proef op de OnePlus |
 | ☐ | Eisen aan een recept nagelopen (Geneesmiddelenwet) | Claude, gebruiker | Fase 3, vóór recepten |
 
 ## Organisatie
