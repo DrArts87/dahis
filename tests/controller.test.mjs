@@ -2693,3 +2693,52 @@ test('#75: eerdere versies nieuwste eerst met de soort wijziging; bekijken schri
   await app.lock();
   assert.equal(app.state.versions, null);
 });
+
+test('review PR #78, R1: de werkstand bewaart alleen het gegeven van het actieve scherm', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  assert.equal(await app.saveItem(HYP_INPUT), true);
+  const itemId = app.state.openItemId;
+  // Via het lint naar Dossier, dan Eerdere versies van de persoonsgegevens.
+  app.showScreen('dossier', null);
+  app.showScreen('dossier', 'patient-data');
+  assert.equal(await app.openVersions('patient'), true);
+  assert.equal(app.workEntry().item_id, null);
+  const again = await relock(dev, app);
+  await again.unlock({ password: PASSWORD });
+  assert.deepEqual([again.state.work.sub, again.state.openPatientId, again.state.openItemId], ['patient-data', patientId, null]);
+  // Een nieuw gegeven invoeren na een geopend gegeven: terug in de dossierlijst, niet bij het oude gegeven.
+  again.state.openItemId = itemId;
+  again.showItemForm(MED_KIND, 'new');
+  assert.equal(again.workEntry().item_id, null);
+  const third = await relock(dev, again);
+  await third.unlock({ password: PASSWORD });
+  assert.deepEqual([third.state.work.sub, third.state.openItemId], [null, null]);
+  // Wijzigen en de eigen versies van het gegeven houden het gegeven wel vast.
+  third.state.openItemId = itemId;
+  third.showScreen('dossier', 'item');
+  third.showItemForm(MED_KIND, 'edit');
+  assert.equal(third.workEntry().item_id, itemId);
+  third.showScreen('dossier', 'item');
+  assert.equal(await third.openVersions('item'), true);
+  assert.equal(third.workEntry().item_id, itemId);
+  await third.lock();
+});
+
+test('review PR #78, R2: wie Eerdere versies verlaat, laat de versies los; ook vóór vernietigen', async () => {
+  const { app } = await dossierApp();
+  app.showScreen('dossier', 'patient-data');
+  assert.equal(await app.openVersions('patient'), true);
+  assert.ok(app.state.versions);
+  app.showScreen('dossier', null);   // via het lint
+  assert.equal(app.state.versions, null);
+  assert.equal(app.versionsTarget, null);
+  app.showScreen('dossier', 'patient-data');
+  assert.equal(await app.openVersions('patient'), true);
+  const number = app.state.patients[0].data.number;
+  app.showScreen('dossier', 'destroy');
+  assert.equal(app.state.versions, null);
+  assert.equal(await app.destroyDossier(number), true);
+  assert.equal(app.state.versions, null);
+  assert.equal(app.state.work.sub, 'destroyed');
+});

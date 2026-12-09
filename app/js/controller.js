@@ -450,6 +450,7 @@ export class AppController {
     this.pendingCheck = null;     // vingerafdruk van de getoonde waarschuwing (review PR #59, R2)
     this.dossierLogToken = 0;     // hoger bij openen of sluiten van Inzage en wijzigingen (E4)
     this.versionsToken = 0;       // hoger bij openen of sluiten van Eerdere versies (#75)
+    this.versionsTarget = null;   // 'item' of 'patient' zolang Eerdere versies open is (review PR #78, R1)
   }
 
   // --- Toestand ----------------------------------------------------------------
@@ -586,11 +587,13 @@ export class AppController {
 
   // --- Werkstand ----------------------------------------------------------------
 
-  // Ander scherm: het formulier van het vorige scherm vervalt.
+  // Ander scherm: het formulier van het vorige scherm vervalt. Wie Eerdere
+  // versies verlaat, langs welke weg ook, laat de versies los (review PR #78, R2).
   showScreen(tab, sub = null) {
     const next = normalizeWork({ tab, sub });
     const cur = this.state.work;
     if (next.tab === cur.tab && next.sub === cur.sub) return;
+    if (cur.sub === 'versions') this.closeVersions();
     this.set({ work: next });
   }
 
@@ -617,11 +620,22 @@ export class AppController {
   }
 
   // Wat bij vergrendelen wordt bewaard (§5.4): scherm en id's, geen velden.
+  // Het gegeven alleen als het scherm erover gaat: het gegeven zelf, het
+  // formulier om het te wijzigen of te corrigeren, of zijn eerdere versies
+  // (review PR #78, R1).
   workEntry() {
     const w = normalizeWork(this.state.work);
+    const open = this.state.openItemId || null;
+    let itemId = null;
+    if (w.tab === 'dossier' && open) {
+      const form = this.state.itemForm;
+      if (w.sub === 'item') itemId = open;
+      else if (w.sub === 'item-form') itemId = form && form.mode !== 'new' && form.id === open ? open : null;
+      else if (w.sub === 'versions') itemId = this.versionsTarget === 'item' ? open : null;
+    }
     return {
       saved_at: this.deps.clock().toISOString(), tab: w.tab, sub: w.sub,
-      patient_id: this.state.openPatientId || null, item_id: this.state.openItemId || null,
+      patient_id: this.state.openPatientId || null, item_id: itemId,
     };
   }
 
@@ -1407,6 +1421,7 @@ export class AppController {
         recentPatients: this.state.recentPatients.filter((x) => x.id !== id),
       });
       this.closeDossierLog();
+      this.closeVersions();
       this.showScreen('dossier', 'destroyed');
     });
   }
@@ -1521,6 +1536,7 @@ export class AppController {
     const token = ++this.versionsToken;
     this.set({ versions: null });
     this.showScreen('dossier', 'versions');
+    this.versionsTarget = target;
     return this.guard(async (gen) => {
       const store = this.backend.store;
       const rows = await V.readRecordVersions(store, this.session, id);
@@ -1561,6 +1577,7 @@ export class AppController {
 
   closeVersions() {
     this.versionsToken += 1;
+    this.versionsTarget = null;
     if (this.state.versions !== null) this.set({ versions: null });
   }
 
