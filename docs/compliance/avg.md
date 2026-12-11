@@ -138,6 +138,24 @@ op ☑.
 | C4 | Hoe is doorgifte buiten de EER (AVG hoofdstuk V) beoordeeld? | *In te vullen* | |
 | C5 | Hoe wordt het wekelijks verwijderen gecontroleerd, inclusief prullenbak en versiegeschiedenis? | *In te vullen* | |
 
+## Logboek: bewaartermijn
+Besluit verwerkingsverantwoordelijke 2026-12-11 (review van de keten, N10).
+De regeling bij NEN 7513 noemt minimaal **vijf jaar** vanaf het schrijven van
+een logregel ([Stcrt. 2019, 38007](https://zoek.officielebekendmakingen.nl/stcrt-2019-38007.html)).
+- **Actieve opslag**: alle regels blijven bewaard. Formaat 1 kan geen regels
+  verwijderen (formaat §14).
+- **Nooit eerder dan vijf jaar**: een regel gaat op zijn vroegst vijf jaar na
+  het schrijven weg, en niet zolang het dossier waar hij over gaat nog
+  bewaard moet worden.
+- **Inkorten** komt pas met een nieuw formaatnummer en een migratie (formaat
+  §14), op zijn vroegst vijf jaar na de eerste echte gegevens.
+- **Back-ups** volgen het bewaarbeleid hierboven (vier weken); het log gaat
+  in elke back-up mee.
+- **Buiten gebruik stellen** van de installatie: de laatste back-up, met het
+  log, bewaren zolang het langst lopende dossier dat vraagt (20 jaar na de
+  laatste wijziging, WGBO art. 7:454), met het wachtwoord of de
+  herstelsleutel op de veilige plek.
+
 ## DPIA
 Een DPIA is verplicht bij grootschalige verwerking van gezondheidsgegevens.
 Dat is hier niet het geval, maar een korte DPIA wordt aanbevolen omdat het om

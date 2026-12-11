@@ -3,7 +3,8 @@
 Formaat: **1**
 Status: concept voor de alpha, herzien na vier reviewrondes (2026-11-25);
 tekst van §3.8, §9.1, §9.2 en §9.4 verduidelijkt na de code-audit en de
-review van taak 4; metingen in §2.4 en §9.4 (taak 6).
+review van taak 4; metingen in §2.4 en §9.4 (taak 6); aangevuld na de review
+van de keten (issue #83, 2026-12-11): §5.1, §8.2 (`patient_id`), §11.3, §14.
 Wordt *vastgesteld* na taak 3 (implementatie en testvectoren), de metingen op
 het referentietoestel en een volgende review. Tot dan kan formaat 1 nog zonder
 migratie wijzigen, omdat er geen echte gegevens in bestaan.
@@ -386,7 +387,7 @@ Database `dahis`, IndexedDB-versie 1.
 | `checkpoint` | `{kid, iv, ct}` (§9) | ja |
 | `reservation` | `{kid, until, mac}` (§3.8) | HMAC |
 | `last_backup_at` | tijdstip of `null` | nee |
-| `backup_confirmed_at` | tijdstip of `null` (§11.3 stap 6; app 0.8.0) | nee; de regel `verify_backup` `confirmed` wel |
+| `backup_confirmed_at` | tijdstip of `null` (§11.3 stap 6; app 0.8.0). Alleen een hint: de herinnering gaat uit van de regel (§11.3 stap 6) | nee; de regel `verify_backup` `confirmed` wel |
 | `failed_unlocks` | `{count, last_at}` | nee |
 | `work_state` | `{kid, iv, ct}` (§5.4; app 0.8.0) | ja |
 
@@ -511,6 +512,7 @@ h_seq = SHA-256(h_vorige ‖ be64(seq) ‖ be32(kid) ‖ iv ‖ ct)
 | `result` | `ok`, `error` of `denied` |
 | `device_id` | uit `meta` |
 | `detail` | vaste code of getal, of `null`; **nooit** vrije tekst, namen of medische gegevens |
+| `patient_id` | id van het `patient`-record bij een regel over een patiënt of een dossiergegeven (ook bij `destroy`, `view` en `print`); anders `null`. Vanaf app 0.8.2 (review keten, R3) |
 
 | action | Wanneer | detail |
 |---|---|---|
@@ -532,6 +534,16 @@ h_seq = SHA-256(h_vorige ‖ be64(seq) ‖ be32(kid) ‖ iv ‖ ct)
 | `integrity_check` | periodieke of gevraagde volledige controle geslaagd | |
 | `print` | afdruk of PDF gemaakt | |
 | `app_update` | nieuwe app-versie geactiveerd | versienummer |
+
+**`patient_id`** legt de koppeling tussen een regel en de patiënt vast in het
+blijvende log, zodat die ook na het vernietigen van een dossier aan te tonen
+is (NEN 7513, inzageverzoek). Het is een pseudoniem id, zonder inhoud. Het
+veld staat als laatste. Regels van vóór app 0.8.2 hebben het veld niet;
+strikt inlezen (§2.3) accepteert precies twee vormen: de tien andere velden
+zonder `patient_id`, of die tien plus `patient_id`. Ontbreken geldt als
+`null`. Nieuwe regels hebben altijd alle elf velden, met `patient_id` als
+laatste. Bij een
+regel over het `patient`-record is `patient_id` gelijk aan `record_id`.
 
 Nieuwe acties komen er alleen bij in dit document. De vh in auditregels legt
 vast welke versie bij welke handeling hoort; of het geheel aan NEN 7513
@@ -730,8 +742,11 @@ mee.
    regel `verify_backup` met detail `confirmed` en `backup_confirmed_at`. De
    app kan dat niet zelf nagaan; het is een verklaring van de gebruiker. Eén
    bevestiging per gemaakte back-up. De herinnering op het startscherm gaat
-   uit van `backup_confirmed_at`: een back-up die gemaakt maar niet bevestigd
-   is, telt als niet gemaakt.
+   uit van de **laatste regel `verify_backup` met detail `confirmed` na de
+   laatste regel `import`** (app 0.8.2, review keten R2): `backup_confirmed_at`
+   is niet beschermd, en een teruggezette back-up neemt de bevestigingen van
+   het oude toestel mee. Een back-up die gemaakt maar niet bevestigd is,
+   telt als niet gemaakt.
 
 ### 11.4 Controleren
 - **Interne integriteit** (elke back-up): §11.5 stap 1–5 zonder te schrijven.
@@ -878,9 +893,13 @@ van toen.
 - Back-ups lezen gaat via een lezer per formaatnummer in de header
   (`vault.js`); een nummer zonder lezer (nieuwer dan de app) geeft de melding
   dat de app eerst moet worden bijgewerkt.
-- Het `schema` per kind migreert los van het formaat, bij het lezen.
+- Het `schema` per kind migreert los van het formaat, bij het lezen. Een
+  bekend kind met een **hoger** `schema` dan de app kent (bijvoorbeeld uit
+  een back-up van een nieuwere app) wordt niet getoond en niet bewerkt; de
+  app meldt dat hij eerst moet worden bijgewerkt (app 0.8.2, review keten
+  R1). Een onbekend kind blijft ongemoeid en gaat mee in de back-up.
 - Formaat 1 verwijdert geen auditregels; inkorten na de bewaartermijn vraagt
-  een nieuw formaat.
+  een nieuw formaat (bewaarbeleid: `docs/compliance/avg.md`, *Logboek*).
 
 ## 15. Leesbaar zonder de app
 Het formaat gebruikt alleen openbare standaarden. De noodontsleutelaar

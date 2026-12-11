@@ -92,10 +92,6 @@ function lastBackupOf(meta) {
   return metaTime(meta, 'last_backup_at');
 }
 
-// Laatste bevestigde externe kopie (#24); de herinnering telt hiervandaan.
-function confirmedBackupOf(meta) {
-  return metaTime(meta, 'backup_confirmed_at');
-}
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -424,7 +420,7 @@ export class AppController {
       patientMeasurements: {},    // aantal uit MEASURE_PATIENTS -> {buildMs, readMs, createMs}
       backupMeasurements: {},     // MiB uit MEASURE_BACKUP_MIB -> {bytes, buildMs, writeMs, readMs} of {error}
       lastBackupAt: null,         // ms of null (meta.last_backup_at)
-      backupConfirmedAt: null,    // ms of null (meta.backup_confirmed_at, #24)
+      backupConfirmedAt: null,    // ms of null: laatste verify_backup confirmed na de laatste import (#24, R2)
       backup: null,               // klaar om te downloaden: {id, name, bytes, createdAt, previousAt, saved, warned, confirmed}
       fileCheck: null,            // uitslag van een gecontroleerd bestand (vergrendelscherm)
       work: defaultWork(),        // werkstand: scherm en formulier
@@ -880,6 +876,10 @@ export class AppController {
       this.alive(gen);
       const saved = await this.loadWork(session);
       this.alive(gen);
+      // De herinnering telt vanaf de beschermde regel, niet vanaf het veld in
+      // meta (#24; review keten R2).
+      const confirmedAt = await V.lastConfirmedBackup(this.backend.store, session);
+      this.alive(gen);
       // Terug waar je was (#76): alleen ontgrendeld met het wachtwoord en met
       // complete gegevens van de voorschrijver; bij een patiënt eerst een
       // nieuwe regel `view` (W4). Mislukt die, dan het zoekscherm.
@@ -890,7 +890,7 @@ export class AppController {
         const p = patients.patients.find((x) => x.id === plan.patientId);
         try {
           await this.queue.run(session, (store, s, now) => V.auditTx(store, s, [
-            { action: 'view', kind: PATIENT_KIND, record_id: p.id, version: p.version },
+            { action: 'view', kind: PATIENT_KIND, record_id: p.id, version: p.version, patient_id: p.id },
           ], { now }));
           recentPatients = [{ id: p.id, ts: this.deps.clock().toISOString() }].concat(recentPatients.filter((x) => x.id !== p.id)).slice(0, RECENT_PATIENTS);
         } catch (err) {
@@ -913,9 +913,9 @@ export class AppController {
         this.set({ view: this.readyView(), failedUnlocks: 0, lastFullCheckAt: session.lastFullCheckAt });
       }
       this.set({
-        lastBackupAt: lastBackupOf(this.backend.store.meta), backupConfirmedAt: confirmedBackupOf(this.backend.store.meta), fileCheck: null,
+        lastBackupAt: lastBackupOf(this.backend.store.meta), backupConfirmedAt: confirmedAt, fileCheck: null,
       });
-    });
+    }, { messages: { NewerSchemaError: 'record.newerSchema' } });
   }
 
   // Na ontgrendelen terug op een scherm dat zijn inhoud zelf inleest (#76).
@@ -1199,7 +1199,7 @@ export class AppController {
     if (!p) return false;
     return this.guard(async (gen) => {
       await this.queue.run(this.session, (store, s, now) => V.auditTx(store, s, [
-        { action: 'view', kind: PATIENT_KIND, record_id: id, version: p.version },
+        { action: 'view', kind: PATIENT_KIND, record_id: id, version: p.version, patient_id: id },
       ], { now }));
       this.alive(gen);
       this.set({
@@ -1429,7 +1429,7 @@ export class AppController {
     }
     const itemIds = this.state.dossier.filter((it) => it.data.patient_id === id).map((it) => it.id);
     return this.guard(async (gen) => {
-      await this.queue.run(this.session, (store, s, now) => V.destroyRecordsTx(store, s, { ids: [id].concat(itemIds), now }));
+      await this.queue.run(this.session, (store, s, now) => V.destroyRecordsTx(store, s, { ids: [id].concat(itemIds), patientId: id, now }));
       this.alive(gen);
       const gone = new Set(itemIds);
       this.pendingCheck = null;
@@ -1478,7 +1478,7 @@ export class AppController {
     let ok = false;
     const done = await this.guard(async (gen) => {
       await this.queue.run(this.session, (store, s, now) => V.auditTx(store, s, [
-        { action: 'print', kind: PATIENT_KIND, record_id: id, version: p.version },
+        { action: 'print', kind: PATIENT_KIND, record_id: id, version: p.version, patient_id: id },
       ], { now }));
       this.alive(gen);
       if (this.state.openPatientId !== id) return;
@@ -1526,7 +1526,7 @@ export class AppController {
         this.alive(gen);
         next = page.next;
         for (const e of page.entries) {
-          if (!e.record_id || !ids.has(e.record_id)) continue;
+          if (e.patient_id !== id && (!e.record_id || !ids.has(e.record_id))) continue;
           found.push(e);
           if (found.length === V.AUDIT_PAGE_SIZE) { next = e.seq > 1 ? e.seq : null; break; }
         }
@@ -1899,10 +1899,12 @@ export class AppController {
     return this.guard(async (gen) => {
       await this.queue.run(this.session, (store, s, now) => V.confirmBackupTx(store, s, { now }));
       this.alive(gen);
+      const confirmedAt = await V.lastConfirmedBackup(this.backend.store, this.session);
+      this.alive(gen);
       const cur = this.state.backup;
       this.set({
         backup: cur && cur.id === id ? Object.assign({}, cur, { confirmed: true }) : cur,
-        backupConfirmedAt: confirmedBackupOf(this.backend.store.meta),
+        backupConfirmedAt: confirmedAt,
         lastFullCheckAt: this.session.lastFullCheckAt,
       });
       this.say('backup.confirmedDone');

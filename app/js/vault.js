@@ -721,13 +721,62 @@ export async function readAuditPage(store, session, { before = null, limit = AUD
     const c = await asIntegrity('chain', async () => openAudit((await session.subkeys(row.kid)).audit, session.epochOf(row.kid), row, hPrev));
     entries.push({
       seq: row.seq, kid: row.kid, ts: c.ts, action: c.action, kind: c.kind, record_id: c.record_id,
-      version: c.version, result: c.result, detail: c.detail,
+      version: c.version, result: c.result, detail: c.detail, patient_id: c.patient_id,
     });
   }
   return { entries, next: start > 0 ? start + 1 : null };
 }
 
+// Laatste bevestigde externe kopie (formaat §11.3 stap 6; review keten R2):
+// het tijdstip (ms) van de nieuwste regel verify_backup met detail confirmed
+// ná de laatste regel import, of null. meta.backup_confirmed_at is niet
+// beschermd en dient alleen als hint: ontbreekt hij, dan is er geen
+// bevestiging (hij wordt in dezelfde transactie als de regel geschreven, en
+// terugzetten maakt hem leeg) en hoeft het log niet gelezen te worden.
+export async function lastConfirmedBackup(store, session) {
+  const hint = store.meta.backup_confirmed_at;
+  if (hint === null || hint === undefined) return null;
+  let before = null;
+  do {
+    const page = await readAuditPage(store, session, before === null ? {} : { before });
+    for (const e of page.entries) {
+      if (e.action === 'import') return null;
+      if (e.action === 'verify_backup' && e.detail === 'confirmed') return Date.parse(e.ts);
+    }
+    before = page.next;
+  } while (before !== null);
+  return null;
+}
+
 // --- Records ----------------------------------------------------------------------------
+
+// Hoogste schema dat deze app per bekend kind kan lezen (formaat §6.3, §14;
+// review keten R1). Een hoger schema komt van een nieuwere app: niet tonen en
+// niet bewerken, maar melden dat de app eerst moet worden bijgewerkt. Een
+// onbekend kind (bijvoorbeeld test_*) wordt hier niet gecontroleerd.
+export const RECORD_SCHEMAS = Object.freeze({
+  settings: 1, prescriber: 1, signature: 1, patient: 1, patient_counter: 1,
+  med_hypersensitivity: 1, other_hypersensitivity: 1, episode: 1,
+});
+
+export class NewerSchemaError extends Error {
+  constructor(kind) { super('Nieuwer schema voor ' + kind); this.name = 'NewerSchemaError'; }
+}
+
+async function openKnown(session, row) {
+  const content = await openRecord((await session.subkeys(row.kid)).record, session.epochOf(row.kid), row);
+  const max = Object.prototype.hasOwnProperty.call(RECORD_SCHEMAS, row.kind) ? RECORD_SCHEMAS[row.kind] : null;
+  if (max !== null && content.schema > max) throw new NewerSchemaError(row.kind);
+  return content;
+}
+
+// De patiënt waar een record bij hoort, voor het veld patient_id in de
+// logregel (formaat §8.2; review keten R3).
+export function patientIdOf(kind, id, data) {
+  if (kind === 'patient') return id;
+  const p = data && typeof data === 'object' ? data.patient_id : null;
+  return typeof p === 'string' && UUID_RE.test(p) ? p : null;
+}
 
 function versionsOf(store, id) {
   return store.records.filter((r) => r.id === id).sort((a, b) => a.version - b.version);
@@ -737,7 +786,7 @@ export async function readRecord(store, session, id) {
   const versions = versionsOf(store, id);
   if (!versions.length) return null;
   const row = versions[versions.length - 1];
-  return { row, content: await openRecord((await session.subkeys(row.kid)).record, session.epochOf(row.kid), row) };
+  return { row, content: await openKnown(session, row) };
 }
 
 // Alle bewaarde versies van een record, oudste eerst; alleen lezen. Versies
@@ -746,7 +795,7 @@ export async function readRecord(store, session, id) {
 export async function readRecordVersions(store, session, id) {
   const out = [];
   for (const row of versionsOf(store, id)) {
-    out.push({ row, content: await openRecord((await session.subkeys(row.kid)).record, session.epochOf(row.kid), row) });
+    out.push({ row, content: await openKnown(session, row) });
   }
   return out;
 }
@@ -756,7 +805,9 @@ export async function putRecordTx(store, session, { id = uuid(), kind, data, sch
   const version = versions.length ? versions[versions.length - 1].version + 1 : 1;
   return buildTx(store, session, {
     records: [{ id, version, kind, content: { schema, data } }],
-    auditItems: [(h) => ({ action: version === 1 ? 'create' : 'update', kind, record_id: id, version, vh: h[0] })],
+    auditItems: [(h) => ({
+      action: version === 1 ? 'create' : 'update', kind, record_id: id, version, vh: h[0], patient_id: patientIdOf(kind, id, data),
+    })],
     now,
   });
 }
@@ -772,43 +823,51 @@ export async function putRecordsTx(store, session, { items, now }) {
     const versions = versionsOf(store, id);
     const version = versions.length ? versions[versions.length - 1].version + 1 : 1;
     if (it.detail !== undefined && version === 1) throw new FormatError('Detail alleen bij een nieuwe versie');
-    return { id, version, kind: it.kind, content: { schema: it.schema || 1, data: it.data }, detail: it.detail };
+    return {
+      id, version, kind: it.kind, content: { schema: it.schema || 1, data: it.data }, detail: it.detail,
+      patientId: patientIdOf(it.kind, id, it.data),
+    };
   });
   if (new Set(records.map((r) => r.id)).size !== records.length) throw new FormatError('Dubbel record-id');
   return buildTx(store, session, {
     records,
     auditItems: records.map((r, i) => (h) => ({
       action: r.version === 1 ? 'create' : 'update', kind: r.kind, record_id: r.id, version: r.version, vh: h[i],
-      detail: r.detail,
+      detail: r.detail, patient_id: r.patientId,
     })),
     now,
   });
 }
 
-export async function deleteRecordTx(store, session, { id, schema = 1, now }) {
+export async function deleteRecordTx(store, session, { id, schema = 1, patientId = null, now }) {
   const versions = versionsOf(store, id);
   if (!versions.length) throw new FormatError('Record bestaat niet');
   const last = versions[versions.length - 1];
   return buildTx(store, session, {
     records: [{ id, version: last.version + 1, kind: last.kind, content: { schema, deleted: true } }],
-    auditItems: [(h) => ({ action: 'delete', kind: last.kind, record_id: id, version: last.version + 1, vh: h[0] })],
+    auditItems: [(h) => ({
+      action: 'delete', kind: last.kind, record_id: id, version: last.version + 1, vh: h[0],
+      patient_id: patientIdOf(last.kind, id, null) || patientId,
+    })],
     now,
   });
 }
 
-export async function destroyRecordTx(store, session, { id, now }) {
+export async function destroyRecordTx(store, session, { id, patientId = null, now }) {
   const versions = versionsOf(store, id);
   if (!versions.length) throw new FormatError('Record bestaat niet');
   return buildTx(store, session, {
-    auditItems: [{ action: 'destroy', kind: versions[0].kind, record_id: id }],
+    auditItems: [{ action: 'destroy', kind: versions[0].kind, record_id: id, patient_id: patientIdOf(versions[0].kind, id, null) || patientId }],
     deleteRecordIds: [id],
     now,
   });
 }
 
 // Meerdere records in één transactie vernietigen (E3: een dossier op verzoek
-// van de patiënt), met per record een regel destroy zonder inhoud.
-export async function destroyRecordsTx(store, session, { ids, now }) {
+// van de patiënt), met per record een regel destroy zonder inhoud. patientId
+// komt in elke regel (formaat §8.2, review keten R3), zodat de koppeling met
+// de patiënt na het vernietigen in het log blijft.
+export async function destroyRecordsTx(store, session, { ids, patientId = null, now }) {
   if (!Array.isArray(ids) || ids.length === 0) throw new FormatError('Geen records');
   if (new Set(ids).size !== ids.length) throw new FormatError('Dubbel record-id');
   const kinds = ids.map((id) => {
@@ -817,7 +876,7 @@ export async function destroyRecordsTx(store, session, { ids, now }) {
     return versions[0].kind;
   });
   return buildTx(store, session, {
-    auditItems: ids.map((id, i) => ({ action: 'destroy', kind: kinds[i], record_id: id })),
+    auditItems: ids.map((id, i) => ({ action: 'destroy', kind: kinds[i], record_id: id, patient_id: patientIdOf(kinds[i], id, null) || patientId })),
     deleteRecordIds: ids.slice(),
     now,
   });
