@@ -53,12 +53,13 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #78 | E5b, versie 0.8.0 ([plan E5b](plans/2026-11-29-e5b-gaten.md)): *Eerdere versies* bij elk gegeven en bij de persoonsgegevens, met de soort wijziging en wat er anders is, zonder logregel (#75); terug waar je was na ontgrendelen binnen 8 uur (werkstand versleuteld in `meta.work_state`, formaat §5.4; eerst een nieuwe regel `view`; anders het zoekscherm, dat nu het startpunt is; #76); vinkje *Het bestand staat op de afgesproken plek* na downloaden (`verify_backup` `confirmed`, `backup_confirmed_at`, formaat §11.3 stap 6; herinnering telt vanaf de bevestiging; #24). Ontworpen op het canvas |
 | #80 | E6a, versie 0.8.1 ([plan E6](plans/2026-12-09-e6-keten-formaat.md)): *Dossier log* en *Logboek* volgen dezelfde vaste regel als *Eerdere versies* (één toestand, één ingang via de open-functie, één uitgang; `showScreen` weigert deze schermen en laat hun inhoud los bij verlaten). Lost op: na loepje → *Terug* bleven beide op "Bezig" staan; bij een leesfout terug naar het dossier of Gegevens met de melding. Routetest over alle routes (#79) |
 | #82 | E6b: [reviewgids](reviews/2026-12-keten.md) voor de review van de keten en invulkader C1–C5 voor #25 in `avg.md`. Review op #83: *eerst oplossen* (R1–R3, NEN-tabel) |
-| (PR) | E6c, versie 0.8.2 (review keten #83): `patient_id` in elke logregel over een patiënt of dossiergegeven, ook na vernietigen (R3, formaat §8.2; oude regels zonder het veld blijven geldig); een bekend kind met een hoger `schema` wordt niet gelezen en de app blijft vergrendeld met de melding *eerst bijwerken* (R1, formaat §14, `V.RECORD_SCHEMAS`); de back-upherinnering gaat uit van de laatste `verify_backup` `confirmed` na de laatste `import` (R2, `V.lastConfirmedBackup`); bewaarbeleid van het log in `avg.md` (N10); NEN-tabel bijgewerkt (2024, N13, N14). Review PR #84: alle records en de teller worden vóór de regel `unlock` gelezen, het logboek erna (R4, R5) |
+| #84 | E6c, versie 0.8.2 (review keten #83): `patient_id` in elke logregel over een patiënt of dossiergegeven, ook na vernietigen (R3, formaat §8.2; oude regels zonder het veld blijven geldig); een bekend kind met een hoger `schema` wordt niet gelezen en de app blijft vergrendeld met de melding *eerst bijwerken* (R1, formaat §14, `V.RECORD_SCHEMAS`); de back-upherinnering gaat uit van de laatste `verify_backup` `confirmed` na de laatste `import` (R2, `V.lastConfirmedBackup`); bewaarbeleid van het log in `avg.md` (N10); NEN-tabel bijgewerkt (2024, N13, N14). Review PR #84: alle records en de teller worden vóór de regel `unlock` gelezen, het logboek erna (R4, R5) |
 
-**Live**: Pages is ingericht; release `v0.7.2` (codehash
-`06783348be075b2ce9dcb5c1bb2aa02e6f5dc93878c08310425ffc6909a0ee03`) staat op
+**Live**: Pages is ingericht; release `v0.8.2` (codehash
+`25b3da3d9276800df14c932a1688073918702379b2e1218199a80c057ff4961d`) staat op
 `https://drarts87.github.io/dahis/` (controleer met `sw.js` op de site), met
-0.6.2, 0.7.0 en 0.7.1 erin. De gebruiker heeft 0.7.2 op de OnePlus nagelopen
+0.8.1 erin; proef 0.8.0 en 0.8.2 in orde ([plan E6](plans/2026-12-09-e6-keten-formaat.md)).
+Daarvoor `v0.7.2` met 0.6.2, 0.7.0 en 0.7.1 erin. De gebruiker heeft 0.7.2 op de OnePlus nagelopen
 via de *Dahis proeflijst*: in orde (uitkomst in het
 [plan E4 en E5](plans/2026-11-29-e4-overzicht.md)). Meting patiënten op de
 OnePlus (0.6.1): 5.000 patiënten inlezen 0,59 s, nieuwe patiënt 0,10 s. Sinds 0.5.0
@@ -209,11 +210,10 @@ uitgebracht als 0.6.1) en fix 0.6.2 (#63, nog niet uitgebracht) staan op
 in één PR volgens het [plan E4 en E5](plans/2026-11-29-e4-overzicht.md)
 (#74), uitgebracht als `v0.7.2`; proef op de OnePlus in orde. **E5b**
 (0.8.0: eerdere versies #75, terug waar je was #76, bevestigde back-up #24)
-staat op `main` (#78); release `v0.8.0` en de proef op de OnePlus staan nog
-open. **E6** volgens het [plan E6](plans/2026-12-09-e6-keten-formaat.md):
-E6a (0.8.1, #79) staat op `main` (#80), nog niet uitgebracht; de
-[reviewgids](reviews/2026-12-keten.md) (E6b) in een PR, daarna de review van de keten,
-formaat 1 vaststellen (na de proef van 0.8.0) en #25, en pas dan echte gegevens; daarna fase 3
+staat op `main` (#78), uitgebracht als `v0.8.0`; proef in orde. **E6** volgens het [plan E6](plans/2026-12-09-e6-keten-formaat.md):
+E6a (0.8.1, #80), de [reviewgids](reviews/2026-12-keten.md) (E6b, #82) en de
+eerste ronde van E6c (0.8.2, #84; review op #83) staan op `main`, uitgebracht als
+`v0.8.2`; daarna de herreview van de keten op #83, formaat 1 vaststellen (E6d) en #25, en pas dan echte gegevens; daarna fase 3
 (#54) en SOEP. Elk plan begint met de
 open issues en het referentiemodel (`CLAUDE.md` §4); #43 en #44 eerst als
 voorstel op het canvas. Open issues:

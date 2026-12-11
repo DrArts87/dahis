@@ -22,7 +22,7 @@ versie 0.5.0: vanaf die release mogen de eigen gegevens in de app.
 | ☑ | Patiëntenbestand met logging van inzage en wijziging (NEN 7513) | Claude | Stap E (fase 2): E1–E4, 0.6.0–0.7.2; per dossier *Dossier log*. De formele toets aan NEN 7513 hoort bij de review (E6) |
 | ☐ | Volledige review van de keten door de auditor | Gebruiker, auditor | Na fase 2 |
 | ☐ | Formaat 1 *vastgesteld* (eigen PR, na de review) | Claude, gebruiker | Na de review |
-| ☐ | Back-upstatus met een bevestigde externe kopie: de herinnering mag niet wegvallen als het bestand de telefoon niet heeft verlaten (direct vergrendelen, app sluiten, mislukte upload) | Claude, gebruiker | [#24](https://github.com/DrArts87/dahis/issues/24); review PR #23. Gebouwd in 0.8.0 (plan E5b): vinkje na downloaden, regel `verify_backup` `confirmed`, `backup_confirmed_at` (`formaat.md` §11.3 stap 6); `tests/controller.test.mjs`, `tests/vault.test.mjs`, `tests/browser.mjs`. Afvinken na de proef op de OnePlus |
+| ☑ | Back-upstatus met een bevestigde externe kopie: de herinnering mag niet wegvallen als het bestand de telefoon niet heeft verlaten (direct vergrendelen, app sluiten, mislukte upload) | Claude, gebruiker | [#24](https://github.com/DrArts87/dahis/issues/24); review PR #23. Gebouwd in 0.8.0 (plan E5b): vinkje na downloaden, regel `verify_backup` `confirmed`, `backup_confirmed_at` (`formaat.md` §11.3 stap 6); `tests/controller.test.mjs`, `tests/vault.test.mjs`, `tests/browser.mjs`. Proef 0.8.0 op de OnePlus in orde (2026-12-09); vanaf 0.8.2 telt de herinnering vanaf de beveiligde regel (review keten R2), proef 0.8.2 in orde (2026-12-11) |
 | ☐ | Eisen aan een recept nagelopen (Geneesmiddelenwet) | Claude, gebruiker | Fase 3, vóór recepten |
 
 ## Organisatie
