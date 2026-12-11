@@ -122,6 +122,22 @@ kluis en de back-up op het toestel en bevat geen persoonsgegevens.
   een back-up van vóór een vernietiging terugzet, voert de vernietiging
   opnieuw uit.
 
+### Cloudopslag van back-ups beoordelen (#25)
+Invulkader voor de verwerkingsverantwoordelijke, vóór echte dossiers
+([#25](https://github.com/DrArts87/dahis/issues/25), plan E6). De vragen
+komen uit het issue. Claude vult hier niets in: dit is een eigen
+beoordeling, geen juridisch advies. Na het invullen gaat #25 dicht (in de PR
+met de antwoorden) en gaat het punt op [vóór echte dossiers](voor-echte-dossiers.md)
+op ☑.
+
+| # | Vraag | Antwoord en onderbouwing | Datum |
+|---|---|---|---|
+| C1 | Welke bestemmingen voor back-ups van echte gegevens zijn toegestaan? (nu: Downloads op de telefoon en de privé-OneDrive; niet per mail) | *In te vullen* | |
+| C2 | Welke rol heeft de aanbieder (verwerker of niet), en waarom? | *In te vullen* | |
+| C3 | Als verwerker: welke afspraken vraagt art. 28 AVG, en zijn die met een privé-account te maken? Zo niet: welke andere bestemming (bijvoorbeeld een tweede eigen apparaat of een versleutelde USB-stick)? | *In te vullen* | |
+| C4 | Hoe is doorgifte buiten de EER (AVG hoofdstuk V) beoordeeld? | *In te vullen* | |
+| C5 | Hoe wordt het wekelijks verwijderen gecontroleerd, inclusief prullenbak en versiegeschiedenis? | *In te vullen* | |
+
 ## DPIA
 Een DPIA is verplicht bij grootschalige verwerking van gezondheidsgegevens.
 Dat is hier niet het geval, maar een korte DPIA wordt aanbevolen omdat het om
