@@ -1,6 +1,8 @@
 # Plan E6: review van de keten en formaat 1 vaststellen
 
-Status: akkoord gebruiker 2026-12-09 (punten 1–5); E6a gebouwd (0.8.1, PR); volgende stap: E6b (reviewgids)
+Status: akkoord gebruiker 2026-12-09 (punten 1–5); E6a (#80), E6b (#82) en de eerste ronde
+van E6c (#84, 0.8.2) op `main`; v0.8.2 uitgebracht en nagelopen; volgende stap: herreview
+van de keten op #83, daarna E6d
 Datum: 2026-12-09
 Hoort bij: [plan fase 2](2026-11-26-fase-2-patientenbestand.md), stap E6
 Soort: `docs`, `test` en `fix`; geen nieuwe functies, geen release (behalve
@@ -93,3 +95,13 @@ Vier kleine PR's achter elkaar, elk met een eigen review:
 - #25 is door de gebruiker ingevuld en gesloten.
 - Op de lijst *vóór echte dossiers* staan alle punten van Techniek op ☑,
   behalve de recepteisen (fase 3).
+
+## Uitkomst proeven op de OnePlus
+- **0.8.0** (2026-12-09, *Dahis proeflijst*): stap 1–8 in orde, zonder
+  opmerkingen; stap 9 (na 8 uur het zoekscherm) nog niet gedaan.
+- **0.8.1** is niet apart uitgebracht; de stappen zitten in de proef van
+  0.8.2.
+- **0.8.2** (2026-12-11, release `v0.8.2`, codehash `25b3da3d…4961d`): stap
+  r1, r2 en t1–t6, t8 en t9 in orde, zonder opmerkingen. Stap t7
+  (vergrendelen op *Dossier log*) is niet gedaan; het gedrag is gedekt door
+  de routetest uit #79 en kan bij een volgende proef mee.
