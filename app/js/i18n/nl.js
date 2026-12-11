@@ -408,6 +408,7 @@ export default Object.freeze({
   'backup.tooLarge': 'Back-up mislukt: het bestand zou groter worden dan 256 MiB.',
   'backup.tooBig': 'Dit bestand is groter dan 256 MiB en wordt niet ingelezen.',
   'backup.newerFormat': 'Deze back-up is gemaakt met een nieuwere versie van Dahis. Werk de app eerst bij.',
+  'record.newerSchema': 'Er staan gegevens in de app van een nieuwere versie van Dahis. Werk de app eerst bij; tot dan blijft hij vergrendeld.',
   'backup.reminderNever': 'Er is nog geen back-up. Maak er een en bewaar die buiten dit toestel.',
   'backup.reminderOld': 'De laatste bevestigde back-up is van {when}. Tijd voor een nieuwe.',
   'backup.reminderUnconfirmed': 'De back-up van {when} is nog niet bevestigd op de afgesproken plek. Maak een nieuwe, download hem en vink aan dat hij in je cloudmap staat.',

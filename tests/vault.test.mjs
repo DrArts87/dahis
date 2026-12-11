@@ -376,7 +376,7 @@ test('logboek lezen: nieuwste eerst, bladeren, en er wordt niets geschreven', as
   const last = seen[seen.length - 1];
   assert.equal(last.action + ':' + last.detail, 'create:install');
   assert.ok(seen.some((e) => e.action === 'unlock' && e.detail === 'password'));
-  assert.deepEqual(Object.keys(last).sort(), ['action', 'detail', 'kid', 'kind', 'record_id', 'result', 'seq', 'ts', 'version']);
+  assert.deepEqual(Object.keys(last).sort(), ['action', 'detail', 'kid', 'kind', 'patient_id', 'record_id', 'result', 'seq', 'ts', 'version']);
   assert.deepEqual(store, before, 'lezen schrijft niets');
 });
 
@@ -613,3 +613,102 @@ test('#24: bevestiging schrijft verify_backup confirmed en backup_confirmed_at i
   assert.deepEqual([last.action, last.detail, last.record_id], ['verify_backup', 'confirmed', null]);
   await V.fullCheck(store, session);
 });
+
+// --- Review van de keten (#83) ------------------------------------------------------------
+
+const PATIENT_ID = '0b3c5a3e-1f2d-4c6b-8a9e-7d1f2e3c4b5a';
+
+test('#83 R3: patient_id in elke regel over een patiënt of dossiergegeven, ook na vernietigen', async () => {
+  const { store } = await setup();
+  const session = await unlockAndLog(store, { password: PASSWORD });
+  await putRecord(store, session, { id: PATIENT_ID, kind: 'patient', data: { family_name: 'Testpersoon' } });
+  const item = (await write(store, session, () => V.putRecordsTx(store, session, {
+    items: [{ kind: 'episode', data: { patient_id: PATIENT_ID, name: 'test' } }], now: NOW,
+  }))).putRecords[0].id;
+  await write(store, session, () => V.putRecordsTx(store, session, {
+    items: [{ id: item, kind: 'episode', data: { patient_id: PATIENT_ID, name: 'test 2' }, detail: 'correction' }], now: NOW,
+  }));
+  await write(store, session, () => V.auditTx(store, session, [
+    { action: 'view', kind: 'patient', record_id: PATIENT_ID, version: 1, patient_id: PATIENT_ID },
+  ], { now: NOW }));
+  await write(store, session, () => V.destroyRecordsTx(store, session, { ids: [PATIENT_ID, item], patientId: PATIENT_ID, now: NOW }));
+  assert.equal(store.records.length, 0);
+  const rows = await auditActions(store, session);
+  const about = rows.filter((c) => c.record_id === PATIENT_ID || c.record_id === item);
+  assert.deepEqual(about.map((c) => c.action), ['create', 'create', 'update', 'view', 'destroy', 'destroy']);
+  for (const c of about) assert.equal(c.patient_id, PATIENT_ID, c.action + ' ' + c.kind);
+  for (const c of rows.filter((x) => x.record_id === null)) assert.equal(c.patient_id, null, c.action);
+  // Zonder record kan een overzicht na vernietigen alleen nog op patient_id filteren.
+  const page = await V.readAuditPage(store, session);
+  assert.equal(page.entries.filter((e) => e.patient_id === PATIENT_ID).length, 6);
+  await V.fullCheck(store, session);
+});
+
+test('#83 R3: een ongeldige patient_id in de inhoud komt niet in het log; strikt inlezen kent twee vormen', async () => {
+  const { store } = await setup();
+  const session = await unlockAndLog(store, { password: PASSWORD });
+  await write(store, session, () => V.putRecordsTx(store, session, {
+    items: [{ kind: 'episode', data: { patient_id: 'geen-uuid', name: 'test' } }], now: NOW,
+  }));
+  assert.equal((await auditActions(store, session)).slice(-1)[0].patient_id, null);
+  const base = C.auditContent({ ts: NOW.toISOString(), action: 'view', device_id: store.meta.device_id });
+  assert.equal(Object.keys(base).slice(-1)[0], 'patient_id', 'nieuwe regels: elf velden, patient_id als laatste');
+  const old = Object.assign({}, base);
+  delete old.patient_id;
+  C.validateAuditContent(old);                                          // regel van vóór 0.8.2
+  assert.throws(() => C.validateAuditContent(Object.assign({}, base, { patient_id: 'x' })), C.FormatError);
+  const other = Object.assign({}, old, { patient: PATIENT_ID });
+  assert.throws(() => C.validateAuditContent(other), C.FormatError);
+  // Een oude regel (zonder het veld) leest als patient_id null.
+  const kid = store.meta.checkpoint.kid;
+  const sealed = await C.sealAudit((await session.subkeys(kid)).audit, session.epochOf(kid), { seq: 1, kid, hPrev: C.ZERO_HASH }, old);
+  const opened = await C.openAudit((await session.subkeys(kid)).audit, session.epochOf(kid), sealed, C.ZERO_HASH);
+  assert.equal(opened.patient_id, null);
+});
+
+test('#83 R1: een bekend kind met een hoger schema wordt niet gelezen, ook niet na terugzetten', async () => {
+  const { store } = await setup();
+  const session = await unlockAndLog(store, { password: PASSWORD });
+  for (const kind of Object.keys(V.RECORD_SCHEMAS)) {
+    const id = (await putRecord(store, session, { kind, data: {}, schema: V.RECORD_SCHEMAS[kind] + 1 })).putRecords[0].id;
+    await assert.rejects(V.readRecord(store, session, id), V.NewerSchemaError, kind);
+    await assert.rejects(V.readRecordVersions(store, session, id), V.NewerSchemaError, kind);
+  }
+  const known = (await putRecord(store, session, { kind: 'patient', data: {}, schema: 1 })).putRecords[0].id;
+  assert.equal((await V.readRecord(store, session, known)).content.schema, 1);
+  const test = (await putRecord(store, session, { kind: 'test_persoon', data: {}, schema: 7 })).putRecords[0].id;
+  assert.equal((await V.readRecord(store, session, test)).content.schema, 7, 'onbekend kind: niet gecontroleerd');
+  const file = await makeBackup(store, session);
+  const target = V.emptyStore();
+  V.applyTx(target, (await V.restoreTx(file, { password: PASSWORD }, { now: NOW })).tx);
+  const s2 = await unlockAndLog(target, { password: PASSWORD });
+  const newer = target.records.find((r) => r.kind === 'episode').id;
+  await assert.rejects(V.readRecord(target, s2, newer), V.NewerSchemaError);
+});
+
+test('#83 R2: de herinnering gaat uit van verify_backup confirmed na de laatste import, niet van meta', async () => {
+  const { store } = await setup();
+  const session = await unlockAndLog(store, { password: PASSWORD });
+  assert.equal(await V.lastConfirmedBackup(store, session), null, 'nooit bevestigd');
+  store.meta.backup_confirmed_at = NOW.toISOString();                   // vervalst, zonder regel
+  assert.equal(await V.lastConfirmedBackup(store, session), null, 'datum zonder regel telt niet');
+  store.meta.backup_confirmed_at = null;
+  await makeBackup(store, session);
+  const later = new Date(NOW.getTime() + 5000);
+  await write(store, session, () => V.confirmBackupTx(store, session, { now: later }));
+  assert.equal(await V.lastConfirmedBackup(store, session), later.getTime());
+  store.meta.backup_confirmed_at = new Date(NOW.getTime() + 999999).toISOString();
+  assert.equal(await V.lastConfirmedBackup(store, session), later.getTime(), 'het tijdstip komt uit de regel');
+  store.meta.backup_confirmed_at = null;
+  assert.equal(await V.lastConfirmedBackup(store, session), null, 'zonder hint geen bevestiging');
+  // Teruggezet: de bevestiging van het oude toestel telt niet, ook niet met een hint.
+  store.meta.backup_confirmed_at = later.toISOString();
+  const file = await makeBackup(store, session);
+  const target = V.emptyStore();
+  V.applyTx(target, (await V.restoreTx(file, { password: PASSWORD }, { now: NOW })).tx);
+  assert.equal(target.meta.backup_confirmed_at, null);
+  const s2 = await unlockAndLog(target, { password: PASSWORD });
+  target.meta.backup_confirmed_at = later.toISOString();
+  assert.equal(await V.lastConfirmedBackup(target, s2), null);
+});
+

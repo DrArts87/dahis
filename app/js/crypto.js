@@ -616,7 +616,10 @@ export const AUDIT_ACTIONS = [
   'password_change', 'recovery_used', 'key_rotation', 'write_key', 'export', 'import',
   'verify_backup', 'integrity_check', 'print', 'app_update',
 ];
-const AUDIT_FIELDS = ['ts', 'action', 'kind', 'record_id', 'version', 'vh', 'state', 'result', 'device_id', 'detail'];
+// patient_id staat als laatste veld (formaat §8.2, app 0.8.2); regels van
+// daarvoor hebben het niet. Strikt inlezen accepteert precies die twee vormen.
+const AUDIT_FIELDS_V1 = ['ts', 'action', 'kind', 'record_id', 'version', 'vh', 'state', 'result', 'device_id', 'detail'];
+const AUDIT_FIELDS = AUDIT_FIELDS_V1.concat(['patient_id']);
 const DETAIL_RE = /^[a-z0-9_.]{1,32}$/;
 
 function isHash64(v) {
@@ -628,7 +631,7 @@ function isHash64(v) {
 }
 
 export function validateAuditContent(c) {
-  require(hasExactKeys(c, AUDIT_FIELDS), 'auditregel: ongeldige velden');
+  require(hasExactKeys(c, AUDIT_FIELDS) || hasExactKeys(c, AUDIT_FIELDS_V1), 'auditregel: ongeldige velden');
   require(isTimestamp(c.ts), 'auditregel: ts');
   require(AUDIT_ACTIONS.includes(c.action), 'auditregel: onbekende actie');
   require(c.kind === null || (typeof c.kind === 'string' && KIND_RE.test(c.kind)), 'auditregel: kind');
@@ -640,6 +643,8 @@ export function validateAuditContent(c) {
   require(typeof c.device_id === 'string' && UUID_RE.test(c.device_id), 'auditregel: device_id');
   require(c.detail === null || (typeof c.detail === 'string' && DETAIL_RE.test(c.detail))
     || isUint(c.detail, 0, Number.MAX_SAFE_INTEGER), 'auditregel: detail');
+  require(c.patient_id === undefined || c.patient_id === null
+    || (typeof c.patient_id === 'string' && UUID_RE.test(c.patient_id)), 'auditregel: patient_id');
 }
 
 // Bouwt de inhoud van een auditregel in de vaste veldvolgorde.
@@ -676,6 +681,7 @@ export async function openAudit(key, epoch, row, hPrev) {
   }
   const content = parseJsonStrict(plaintext, AUDIT_BLOCK, AUDIT_MAX_BLOCKS);
   validateAuditContent(content);
+  if (content.patient_id === undefined) content.patient_id = null;   // regel van vóór 0.8.2
   return content;
 }
 

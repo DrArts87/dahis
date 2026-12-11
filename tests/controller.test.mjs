@@ -3098,3 +3098,86 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   assert.deepEqual([next.state.work.tab, next.state.work.sub], ['more', 'audit']);
   await next.lock();
 });
+
+// --- Review van de keten (#83) ------------------------------------------------------------
+
+test('#83 R1: het schema per kind in de modules is wat de kluis kent', async () => {
+  const S = await import('../app/js/settings.js');
+  const P = await import('../app/js/prescriber.js');
+  const G = await import('../app/js/signature.js');
+  const PT = await import('../app/js/patient.js');
+  const D = await import('../app/js/dossier.js');
+  assert.deepEqual(Object.assign({}, V.RECORD_SCHEMAS), {
+    [S.SETTINGS_KIND]: S.SETTINGS_SCHEMA, [P.PRESCRIBER_KIND]: P.PRESCRIBER_SCHEMA, [G.SIGNATURE_KIND]: G.SIGNATURE_SCHEMA,
+    [PT.PATIENT_KIND]: PT.PATIENT_SCHEMA, [PT.PATIENT_COUNTER_KIND]: PT.PATIENT_COUNTER_SCHEMA,
+    [D.MED_KIND]: D.DOSSIER_SCHEMA, [D.OTHER_KIND]: D.DOSSIER_SCHEMA, [D.EPISODE_KIND]: D.DOSSIER_SCHEMA,
+  });
+});
+
+test('#83 R1: gegevens van een nieuwer schema: vergrendeld blijven met de melding, niets bewerkt', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.queue.run(app.session, (store, s, now) => V.putRecordTx(store, s, {
+    kind: EPISODE_KIND, data: { patient_id: '0b3c5a3e-1f2d-4c6b-8a9e-7d1f2e3c4b5a' }, schema: 2, now,
+  }));
+  await app.lock();
+  dev.open = false;
+  const again = dev.controller();
+  await again.start();
+  const before = canon(dev.backend.disk);
+  assert.equal(await again.unlock({ password: PASSWORD }), false);
+  assert.equal(again.state.view, 'locked');
+  assert.equal(again.state.message.key, 'record.newerSchema');
+  assert.equal(again.session, null);
+  assert.equal(canon(dev.backend.disk), before, 'niets geschreven: geen unlock, geen KDF-upgrade (review PR #84, R4)');
+});
+
+test('review PR #84, R5: teruggezette kluis met alleen een nieuwere teller: ontgrendelen geweigerd, niets geschreven', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.queue.run(app.session, (store, s, now) => V.putRecordTx(store, s, {
+    kind: PATIENT_COUNTER_KIND, data: { last: 1 }, schema: 2, now,
+  }));
+  await app.queue.run(app.session, (store, s, now) => V.exportTx(store, s, { now }));
+  const file = C.utf8(await V.buildBackupFile(app.backend.store, app.session, { now: dev.clock(), appVersion: '0.8.2' }));
+  await app.lock();
+  const other = device();
+  other.backend.disk = V.emptyStore();
+  V.applyTx(other.backend.disk, (await V.restoreTx(file, { password: PASSWORD }, { now: other.clock(), iterations: TEST_ITERATIONS })).tx);
+  const again = other.controller();
+  await again.start();
+  assert.equal(again.state.view, 'locked');
+  const before = canon(other.backend.disk);
+  assert.equal(await again.unlock({ password: PASSWORD }), false);
+  assert.equal(again.state.message.key, 'record.newerSchema');
+  assert.equal(canon(other.backend.disk), before);
+});
+
+test('#83 R2: een datum in meta zonder bevestiging in het log zet de herinnering niet uit', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.lock();
+  dev.open = false;
+  dev.backend.disk.meta.backup_confirmed_at = dev.now.toISOString();   // vervalst
+  const again = await unlocked(dev);
+  assert.equal(again.state.view === 'ready' || again.state.view === 'prescriber', true);
+  assert.equal(again.state.backupConfirmedAt, null);
+});
+
+test('#83 R3: dossier vernietigen: elke regel destroy heeft de patient_id', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(EPISODE_KIND, 'new');
+  assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'R96', start_date: '2026-11-25' }), true);
+  assert.equal(await app.destroyDossier(app.state.patients[0].data.number), true);
+  const { session } = await V.unlock(dev.backend.disk, { password: PASSWORD });
+  const page = await V.readAuditPage(dev.backend.disk, session);
+  const destroyed = page.entries.filter((e) => e.action === 'destroy');
+  assert.equal(destroyed.length, 2);
+  for (const e of destroyed) assert.equal(e.patient_id, patientId);
+  const views = page.entries.filter((e) => e.action === 'view');
+  assert.ok(views.length >= 1 && views.every((e) => e.patient_id === patientId));
+});
+
