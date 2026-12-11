@@ -45,6 +45,12 @@ export async function readAllDossier(store, session) {
   return items;
 }
 
+// Leest de teller van de patiëntnummers (alle versies) alleen om het schema te
+// controleren: een nieuwer schema geeft V.NewerSchemaError (review PR #84, R5).
+export async function readCounterRecords(store, session) {
+  for (const id of idsOf(store, PATIENT_COUNTER_KIND)) await V.readRecordVersions(store, session, id);
+}
+
 // Toont het logboek ooit een patiënt of een teller? Alleen nodig als de teller
 // ontbreekt, dus in de praktijk één keer: bij de eerste patiënt.
 export async function auditShowsPatients(store, session) {

@@ -3125,12 +3125,34 @@ test('#83 R1: gegevens van een nieuwer schema: vergrendeld blijven met de meldin
   dev.open = false;
   const again = dev.controller();
   await again.start();
-  const records = canon(dev.backend.disk.records);
+  const before = canon(dev.backend.disk);
   assert.equal(await again.unlock({ password: PASSWORD }), false);
   assert.equal(again.state.view, 'locked');
   assert.equal(again.state.message.key, 'record.newerSchema');
   assert.equal(again.session, null);
-  assert.equal(canon(dev.backend.disk.records), records, 'geen record gewijzigd');
+  assert.equal(canon(dev.backend.disk), before, 'niets geschreven: geen unlock, geen KDF-upgrade (review PR #84, R4)');
+});
+
+test('review PR #84, R5: teruggezette kluis met alleen een nieuwere teller: ontgrendelen geweigerd, niets geschreven', async () => {
+  const dev = device();
+  await onboard(dev);
+  const app = await unlocked(dev);
+  await app.queue.run(app.session, (store, s, now) => V.putRecordTx(store, s, {
+    kind: PATIENT_COUNTER_KIND, data: { last: 1 }, schema: 2, now,
+  }));
+  await app.queue.run(app.session, (store, s, now) => V.exportTx(store, s, { now }));
+  const file = C.utf8(await V.buildBackupFile(app.backend.store, app.session, { now: dev.clock(), appVersion: '0.8.2' }));
+  await app.lock();
+  const other = device();
+  other.backend.disk = V.emptyStore();
+  V.applyTx(other.backend.disk, (await V.restoreTx(file, { password: PASSWORD }, { now: other.clock(), iterations: TEST_ITERATIONS })).tx);
+  const again = other.controller();
+  await again.start();
+  assert.equal(again.state.view, 'locked');
+  const before = canon(other.backend.disk);
+  assert.equal(await again.unlock({ password: PASSWORD }), false);
+  assert.equal(again.state.message.key, 'record.newerSchema');
+  assert.equal(canon(other.backend.disk), before);
 });
 
 test('#83 R2: een datum in meta zonder bevestiging in het log zet de herinnering niet uit', async () => {

@@ -51,7 +51,7 @@ import {
   PATIENT_KIND, PATIENT_SCHEMA, PATIENT_COUNTER_KIND, PATIENT_COUNTER_SCHEMA, MAX_PATIENT_NUMBER,
   MULTIPLE_BIRTH, validatePatient, formatNumber, sortKey, displayName, twinKey,
 } from './patient.js';
-import { readAllPatients, readAllDossier, safeLastNumber, counterId } from './patientstore.js';
+import { readAllPatients, readAllDossier, readCounterRecords, safeLastNumber, counterId } from './patientstore.js';
 import {
   DOSSIER_KINDS, HYPERSENSITIVITY_KINDS, DOSSIER_SCHEMA, EPISODE_KIND, OVERVIEW_MODES, validateItem, mergeInput, isOpen,
   retentionUntil,
@@ -852,16 +852,11 @@ export class AppController {
       // Vergrendeld tijdens het afleiden van de sleutel: geen sessie openen
       // en niets schrijven.
       this.alive(gen);
-      // Met de KDF-upgrade in dezelfde transactie (§12.2 stap 6, review PR
-      // #23 P1-3): mislukt het schrijven, dan staat er niets in het log en
-      // kan de gebruiker het gewoon opnieuw proberen.
-      await this.queue.run(session, (store, s, now) => V.unlockTx(store, s, {
-        now, password: secret.password, iterations: this.deps.kdfIterations,
-      }));
-      this.alive(gen);
       // Eerst inlezen, pas na alive(gen) in de toestand zetten: wie tijdens
       // het ontsleutelen vergrendelt, krijgt niets terug in het geheugen
-      // (review PR #39, P2).
+      // (review PR #39, P2). Alle records worden vóór de regel unlock gelezen:
+      // een record van een nieuwer schema (NewerSchemaError) weigert de
+      // ontgrendeling dan zonder iets te schrijven (review PR #84, R4).
       const settings = await this.readSettings(session);
       this.alive(gen);
       const prescriber = await this.readPrescriber(session);
@@ -872,9 +867,22 @@ export class AppController {
       this.alive(gen);
       const dossier = await readAllDossier(this.backend.store, session);
       this.alive(gen);
-      let recentPatients = await this.readRecentPatients(session, patients.patients);
-      this.alive(gen);
       const saved = await this.loadWork(session);
+      this.alive(gen);
+      // Ook de teller van de patiëntnummers, die anders pas bij Nieuwe patiënt
+      // wordt gelezen (review PR #84, R5).
+      await readCounterRecords(this.backend.store, session);
+      this.alive(gen);
+      // Met de KDF-upgrade in dezelfde transactie (§12.2 stap 6, review PR
+      // #23 P1-3): mislukt het schrijven, dan staat er niets in het log en
+      // kan de gebruiker het gewoon opnieuw proberen.
+      await this.queue.run(session, (store, s, now) => V.unlockTx(store, s, {
+        now, password: secret.password, iterations: this.deps.kdfIterations,
+      }));
+      this.alive(gen);
+      // Het logboek pas lezen na unlockTx: een verschuldigde volledige
+      // controle loopt daar vóór de eerste schrijfactie (§12.2 stap 4).
+      let recentPatients = await this.readRecentPatients(session, patients.patients);
       this.alive(gen);
       // De herinnering telt vanaf de beschermde regel, niet vanaf het veld in
       // meta (#24; review keten R2).
