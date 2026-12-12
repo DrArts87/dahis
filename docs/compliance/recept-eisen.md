@@ -1,6 +1,7 @@
 # Toets: eisen aan een recept (fase 3, F0)
 
-Status: besloten (2026-12-12): K1–K6; de proef met een apotheker (F5) volgt
+Status: besloten (2026-12-12): K1–K7, review ronde 1 (R1–R3) verwerkt; de
+proef met een apotheker (F5) volgt
 Hoort bij: [plan fase 3](../plans/2026-12-12-fase-3-medicatie.md) (M2, V6,
 V11, U6–U8), [plan F0](../plans/2026-12-12-f0-recepteisen.md); issue #54
 Bronnen: zie *Bronnen* onderaan. Gelezen op 2026-12-12 in de geldende versie
@@ -15,7 +16,8 @@ de Geneesmiddelenwet; alle gegevens zijn er (voorschrijver, patiënt, middel,
 hoeveelheid, sterkte, wijze van gebruik, handtekening). Daarbovenop gelden:
 
 - voor **23 werkzame stoffen** de reden van voorschrijven op het recept
-  (Regeling Geneesmiddelenwet art. 6.11);
+  (Regeling Geneesmiddelenwet art. 6.11); Dahis zet die er ook altijd op bij
+  een Opiumwetrecept (K4);
 - voor een **Opiumwetrecept** de eisen van Opiumwetbesluit art. 3: een eigen
   blad, ondertekend met de datum van ondertekening, de hoeveelheid en het
   aantal herhalingen voluit in letters, en het maximum per etmaal. Art. 3
@@ -60,12 +62,12 @@ het papier, nooit in een logregel (formaat §8).
 | A4 | Hoeveelheid | Gmw art. 1 pp | Verstrekkingsverzoek: hoeveelheid met eenheid (M4, voorzet dosering × duur, V2) | Hoeveelheid met eenheid; bij een Opiumwetrecept ook B4 |
 | A5 | Sterkte | Gmw art. 1 pp | Bij het middel (uit de naam afgeleid, aanpasbaar; M3) | Sterkte bij de naam |
 | A6 | Wijze van gebruik | Gmw art. 1 pp | Gebruiksvoorschrift uit de gestructureerde dosering (M4, V1) | Leesbare tekst per soort dosering; tests |
-| A7 | Patiënt te identificeren | Gmw art. 1 pp | Naam, geboortedatum en adres; geen patiëntnummer (V5) | Alle drie op het recept; geen patiëntnummer |
+| A7 | Patiënt te identificeren | Gmw art. 1 pp | Uit `patient`, per gegeven: naam (geslachtsnaam met voorvoegsels volgens het naamgebruik), geboortedatum, adres (straat en huisnummer, postcode) en woonplaats; geen patiëntnummer (V5). Ontbreekt een van deze gegevens, dan waarschuwt de app vóór het afdrukken welk gegeven ontbreekt; afdrukken blijft mogelijk (K7) | Elk gegeven op het recept; geen patiëntnummer; test met een dossier zonder adres of woonplaats: waarschuwing met het ontbrekende gegeven, daarna afdrukken mogelijk |
 | A8 | Ondertekend (of met een code beveiligd) | Gmw art. 1 pp | Afgedrukte handtekening uit `signature` (V6); optioneel een lege regel (M2). Oordeel apotheker in F5 (K1) | Handtekening of lege regel; keuze per afdruk |
 | A9 | Datum | (praktijk; de datum van ondertekening is voor het Opiumwetrecept verplicht, B3) | Datum van het verstrekkingsverzoek | Datum op elk recept; herdruk zie A12 |
 | A10 | Herhalen alleen zo vaak als op het recept staat | Besluit Gmw art. 6 lid 1 | Dahis zet geen herhalingen op een recept; een herhaalrecept is een nieuw recept (M12) | Geen herhaalregel op een gewoon recept. Let op: anticonceptiva en insuline worden ook zonder vermelding herhaald, tenzij "slechts eenmaal" op het recept staat (Besluit art. 6 lid 2, Regeling art. 6.8); Dahis doet daar niets mee |
-| A11 | Reden van voorschrijven bij 23 werkzame stoffen | Gmw art. 68 lid 2; Regeling Gmw art. 6.11 en bijlage | De lijst van de bijlage zit in de app (openbare wettekst). Bij zo'n stof staat het vinkje *reden op het recept* standaard aan, met de uitleg "wettelijk verplicht" (K4); de reden is de ICPC en titel van de episode (M5) | Vinkje aan bij elke stof van de lijst, ook in een combinatie; reden op het recept; test met verzonnen middelen |
-| A12 | Herdruk | (geen wettelijke eis; risico op dubbele aflevering) | Oorspronkelijke datum, "herdruk" met datum (V8), "Herdruk, vervangt het recept van ‹datum›" (K5), "gecorrigeerd op" na een correctie (R2) | Test afdrukken → corrigeren → herdrukken |
+| A11 | Reden van voorschrijven bij 23 werkzame stoffen | Gmw art. 68 lid 2; Regeling Gmw art. 6.11 en bijlage | De lijst van de bijlage zit in de app (openbare wettekst). Het vinkje *reden op het recept* staat standaard uit en is aan te vinken (V4). Bij een stof van de lijst, ook in een combinatie, en bij een Opiumwetrecept staat het **altijd aan en is het niet uit te zetten**, met de uitleg "wettelijk verplicht" (K4). De reden is de ICPC en titel van de episode; die is altijd ingevuld, want een afspraak hoort verplicht bij een episode (M5) | Tests met verzonnen middelen: standaard uit en aan te vinken bij een gewoon middel; bij een stof van de lijst, een combinatiepreparaat met zo'n stof en een Opiumwetrecept aan en niet uit te zetten; reden op de afdruk; een afspraak zonder episode is niet op te slaan |
+| A12 | Herdruk | (geen wettelijke eis; risico op dubbele aflevering) | Drie datums, elk met een eigen label: de **receptdatum** blijft de oorspronkelijke datum (V8); "Herdruk, vervangt het recept van ‹receptdatum›" met de **herdrukdatum** (K5); de **datum van ondertekening** is de datum van deze afdruk, bij een herdruk dus de herdrukdatum (B3). "Gecorrigeerd op" na een correctie (R2) | Tests: afdrukken → corrigeren → herdrukken; herdruk op een latere dag: receptdatum ongewijzigd, herdrukdatum en datum van ondertekening gelijk aan de dag van de herdruk |
 
 **Bijlage bij Regeling Gmw art. 6.11** (reden van voorschrijven verplicht):
 azathioprine, carbamazepine, chloroquine, ciclosporine, colchicine, danazol,
@@ -105,10 +107,10 @@ plan van F1 uit.
 |---|---|---|---|---|
 | B1 | Elk middel op een afzonderlijk recept | art. 3 lid 1 | Eigen blad (V5) | Nooit twee middelen op een Opiumwetblad |
 | B2 | In onuitwisbare letters | art. 3 lid 2 | Afgedrukt (laser of inkt) | – |
-| B3 | Ondertekend, met de datum van ondertekening | art. 3 lid 2 | Handtekening volgens V6 (K1), met de datum van het recept als datum van ondertekening; plan B na afwijzing in F5: lege regel met "datum ondertekening" | Datum bij de handtekening |
+| B3 | Ondertekend, met de datum van ondertekening | art. 3 lid 2 | Handtekening volgens V6 (K1) met "Datum ondertekening": de datum van deze afdruk (bij een eerste afdruk gelijk aan de receptdatum, bij een herdruk de herdrukdatum, A12). Plan B na afwijzing in F5: lege regel om te tekenen en een lege plek voor de datum, met de hand in te vullen | Datum bij de handtekening; herdruk op een latere dag (A12) |
 | B4 | Naam van het middel en de hoeveelheid **voluit in letters** | art. 3 lid 2 b | Hoeveelheid in cijfers én letters, bijvoorbeeld "30 (dertig) tabletten"; alleen een geheel getal, de arts rondt af (K3) | Getal naar Nederlandse tekst, tests over grenzen; geen decimaal getal toegestaan |
 | B5 | Voorschrijver: naam en voorletters, adres, woonplaats, telefoonnummer | art. 3 lid 2 a | `prescriber` (alle velden, K6) | Als A1 |
-| B6 | Patiënt: naam en voorletters, adres, woonplaats | art. 3 lid 3 a | Als A7 | Als A7 |
+| B6 | Patiënt: naam en voorletters, adres, woonplaats | art. 3 lid 3 a | Per gegeven: geslachtsnaam (als A7), **voorletters** (afgeleid uit de voornamen, of het veld voorletters), adres en **woonplaats**. Ontbreekt een van deze gegevens, dan waarschuwt de app vóór het afdrukken welk gegeven ontbreekt; afdrukken blijft mogelijk (K7) | Voorletters en woonplaats apart getest; afleiden van voorletters uit voornamen; test met een dossier zonder voorletters of voornamen: waarschuwing, daarna afdrukken mogelijk |
 | B7 | Wijze van gebruik met de **per etmaal ten hoogste te gebruiken hoeveelheid** | art. 3 lid 3 b | Maximum per etmaal verplicht, ook bij een vaste dosering (K3) | Veld verplicht bij het kenmerk; op het recept |
 | B8 | Toegelaten aantal herhalingen, **voluit in letters** | art. 3 lid 3 c | "Herhalingen: geen" (K3) | Op elk Opiumwetrecept |
 | – | "in manu medici" | art. 3 lid 4 | Niet van toepassing (de voorschrijver levert niet zelf af) | – |
@@ -123,9 +125,10 @@ uit het record `patient` en zijn op het recept niet met de hand te wijzigen.
 | K1 | Handtekening op een Opiumwetrecept | Zoals V6: standaard afgedrukt. De apotheker beoordeelt in F5 of dat voldoet; bij afwijzing wordt de lege regel om met de hand te tekenen en dateren de standaard (plan B) |
 | K2 | Wanneer is iets een Opiumwetrecept | Kenmerk *Opiumwetrecept (art. 3)* volgens art. 3 en 8, uit de naslag; bij die middelen altijd duidelijk en niet uit te zetten. Twijfelgevallen in het plan van F1 |
 | K3 | Hoeveelheid en herhalingen in letters | Hoeveelheid in cijfers en letters, alleen een geheel getal (de arts rondt af); "Herhalingen: geen"; maximum per etmaal verplicht |
-| K4 | Reden van voorschrijven bij de 23 stoffen | De lijst zit in de app; het vinkje staat bij die stoffen standaard aan, met de uitleg "wettelijk verplicht". Administratieve wettelijke eis, geen klinische beslisondersteuning (MDR-toets) |
+| K4 | Reden van voorschrijven bij de 23 stoffen | De lijst zit in de app. Het vinkje staat standaard uit en is aan te vinken; bij de 23 stoffen en bij een Opiumwetrecept altijd aan en niet uit te zetten, met de uitleg "wettelijk verplicht" (aangescherpt na review R1). Administratieve wettelijke eis, geen klinische beslisondersteuning (MDR-toets) |
 | K5 | Herdruk | "Herdruk, vervangt het recept van ‹datum›", naast V8; de handtekening volgt K1 |
 | K6 | Gegevens van de voorschrijver | Alle tien velden op het recept; meer dan de wet vraagt, zodat de apotheek alles kan vinden |
+| K7 | Ontbrekend verplicht patiëntgegeven (review R2) | Een waarschuwing vóór het afdrukken die het ontbrekende gegeven noemt; geen harde blokkade, afdrukken blijft mogelijk. De arts blijft verantwoordelijk voor een volledig recept |
 
 ## Zachte normen
 

@@ -1,6 +1,7 @@
 # Plan F0: toets recepteisen
 
-Status: akkoord gebruiker 2026-12-12 (K1–K6, U6–U8); uitgevoerd in deze PR
+Status: akkoord gebruiker 2026-12-12 (K1–K7, U6–U8); review ronde 1 (R1–R3)
+verwerkt; uitgevoerd in PR #96
 Datum: 2026-12-12
 Hoort bij: [plan fase 3](2026-12-12-fase-3-medicatie.md) taak F0, issue
 [#54](https://github.com/DrArts87/dahis/issues/54)
@@ -18,7 +19,7 @@ Basis: `main` op `df0e986` (plan fase 3, #94)
 Geraakt: Verstrekkingsverzoek, Medicatievoorschrift-bericht, Medewerker en
 Reden van voorschrijven (plan fase 3, M2, M5, M7). Geen nieuw raakpunt: F0
 legt de wettelijke eisen vast. Waar die iets toevoegen aan de besluiten van
-het plan fase 3, staat het als K1–K6 in de toets.
+het plan fase 3, staat het als K1–K7 in de toets.
 
 ## In het kort
 De gebruiker heeft voor U6 en U7 gevraagd de wetteksten zelf op te zoeken
@@ -36,14 +37,15 @@ Gmw art. 6.11).
 | K1 | Handtekening ook op een Opiumwetrecept volgens V6 (afgedrukt). De apotheker beoordeelt in F5 of dat voldoet; bij afwijzing wordt de lege regel de standaard (plan B) |
 | K2 | Kenmerk *Opiumwetrecept (art. 3)*: lijst I en de tien stoffen van lijst II uit art. 8 lid 1, uit de naslag; bij die middelen altijd duidelijk, niet uit te zetten. Twijfelgevallen (art. 8 lid 2, vrije tekst) in het plan van F1 |
 | K3 | Hoeveelheid in cijfers en letters, alleen een geheel getal; "Herhalingen: geen"; maximum per etmaal verplicht |
-| K4 | De lijst van de 23 stoffen in de app; vinkje *reden op het recept* daar standaard aan, met "wettelijk verplicht" |
+| K4 | De lijst van de 23 stoffen in de app; vinkje *reden op het recept* standaard uit en aan te vinken; bij de 23 stoffen en een Opiumwetrecept altijd aan en niet uit te zetten, met "wettelijk verplicht" (na review R1) |
 | K5 | Herdruk: "Herdruk, vervangt het recept van ‹datum›"; handtekening volgens K1 |
 | K6 | Alle tien velden van de voorschrijver op het recept |
+| K7 | Ontbreekt een verplicht patiëntgegeven (naam, voorletters bij Opiumwet, adres, woonplaats), dan een waarschuwing vóór het afdrukken; geen harde blokkade (review R2) |
 | U8 | Dahis alleen voor recepten aan naasten, buiten de huisartsenpraktijk; geen HIS of EVS beschikbaar, zelfstandig bevoegd. Geen verder onderzoek |
 
 ## Taken
 1. `docs/compliance/recept-eisen.md` (nieuw): wettelijke basis, checklist A
-   (elk recept) en B (Opiumwetrecept), K1–K6, zachte normen met U8, bewuste
+   (elk recept) en B (Opiumwetrecept), K1–K7, zachte normen met U8, bewuste
    afwijkingen, plek voor F5, bronnen met BWB-id en toestand.
 2. [MDR-toets](../compliance/mdr.md): voorschrijfmodule, naslag, berekende
    hoeveelheid, afgedrukte handtekening, de kenmerken van K2 en K4 als
@@ -72,7 +74,7 @@ Gmw art. 6.11).
 ## Acceptatiecriteria
 - Elke eis in `recept-eisen.md` heeft een bron, een gegeven in Dahis en een
   taak of test in F4.
-- K1–K6 en U8 zijn vastgelegd; behalve F5 staat er niets meer open.
+- K1–K7 en U8 zijn vastgelegd; behalve F5 staat er niets meer open.
 - MDR-toets, toets voorschrijver, projectplan, plan fase 3, *vóór echte
   dossiers* en overdracht zijn bijgewerkt.
 - `python3 tools/privacy_check.py` en `node --test tests/i18n.test.mjs`

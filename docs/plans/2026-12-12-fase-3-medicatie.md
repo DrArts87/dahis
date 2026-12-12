@@ -3,7 +3,7 @@
 Status: **concept**; besluiten gebruiker 2026-12-12 verwerkt (M1–M12, grenzen,
 V1–V11), review ronde 1 (R1, R2) verwerkt, en de bron van geneesmiddelen
 uit PR #95 opgenomen in M3; ter review in PR #94. F0 klaar (2026-12-12):
-[toets recepteisen](../compliance/recept-eisen.md) met besluiten K1–K6
+[toets recepteisen](../compliance/recept-eisen.md) met besluiten K1–K7
 Datum: 2026-12-12
 Hoort bij: [vervolgplan](2026-11-26-vervolgplan.md) (fase 3),
 [projectplan](2026-11-25-projectplan.md) §5 en §6 *Fase 3*, issue
@@ -210,8 +210,9 @@ regel; de rest volgt uit F0.**
     een eigen blad (V5, besloten na de mocks).
   - **Reden van voorschrijven op het recept**: standaard niet, per recept
     aan te vinken (de episode afdrukken; V4). Bij de 23 stoffen van Regeling
-    Gmw art. 6.11 staat het vinkje standaard aan, met de uitleg "wettelijk
-    verplicht" (besluit K4, F0).
+    Gmw art. 6.11 en bij een Opiumwetrecept staat het vinkje altijd aan en
+    is het niet uit te zetten, met de uitleg "wettelijk verplicht" (besluit
+    K4, F0, na review R1).
   - **Herdruk** (K5): "Herdruk, vervangt het recept van ‹datum›", naast V8.
 - *Verhouding tot het medicatievoorschrift-bericht:* het afgedrukte recept
   bevat de gegevens van dat bericht (actuele afspraak plus verzoek), zodat
@@ -382,8 +383,8 @@ NHG-Tabel 54 mag in de app.**
   bestaande episodeformulier, daarna terug naar het recept; besluit V3).
 - De reden (ICPC en titel) komt standaard **niet** op het recept (privacy
   richting de apotheek); per recept aan te vinken (besluit V4). Bij de 23
-  stoffen van Regeling Gmw art. 6.11 staat het vinkje standaard aan (besluit
-  K4, F0).
+  stoffen van Regeling Gmw art. 6.11 en bij een Opiumwetrecept staat het
+  vinkje altijd aan en is het niet uit te zetten (besluit K4, F0).
 - *Reden van wijzigen of stoppen*: verplicht bij wijzigen en staken, uit
   **NHG-Tabel 54**, met de codes in de app, zoals NHG-Tabel 4 en 42 in
   fase 2 (besluit 2026-12-12).
@@ -491,11 +492,11 @@ vastgelegd; geen medicatiegebruik, ook later niet zonder nieuw besluit.
 ## Taken
 | Stap | Wat | Versie |
 |---|---|---|
-| F0 | **Toets en besluiten** (alleen documentatie): `docs/compliance/recept-eisen.md` (M2, ook Opiumwet), MDR-toets bijgewerkt (voorschrijfmodule, berekening van de hoeveelheid), #52 V6 afgerond, projectplan §5 (Opiumwet) en §6 bijgewerkt. **Klaar 2026-12-12** ([plan F0](2026-12-12-f0-recepteisen.md), K1–K6) | geen release |
+| F0 | **Toets en besluiten** (alleen documentatie): `docs/compliance/recept-eisen.md` (M2, ook Opiumwet), MDR-toets bijgewerkt (voorschrijfmodule, berekening van de hoeveelheid), #52 V6 afgerond, projectplan §5 (Opiumwet) en §6 bijgewerkt. **Klaar 2026-12-12** ([plan F0](2026-12-12-f0-recepteisen.md), K1–K7) | geen release |
 | F1 | **Naslag geneesmiddelen** (M3): `naslag.js` met kind `medication`, bron en bronversie; omzetscript voor het CBG-bestand (`metadata.csv`) met sterkte en eenheid uit de naam, het kenmerk *Opiumwetrecept (art. 3)* (K2) en de 23 stoffen van Regeling Gmw art. 6.11 (K4); inladen onder *Meer → Gegevens* zoals de ICPC, zoeken op naam en stof, meting van grootte en zoeksnelheid op de OnePlus; omzetscript en bestand buiten de repository | 0.9.0 |
 | F2 | **Gegevensmodel** (M1, M4, M5, M10): `app/js/medication.js` met regels per veld, gestructureerde dosering, gebruiksvoorschrift als tekst en berekening van de hoeveelheid, kinds in formaat §6.3 en `RECORD_SCHEMAS`, effectieve periode als functie, vernietigen van alle records met het `patient_id` ongeacht kind (R1) met de test terugzetten → vernietigen, tests met verzonnen gegevens; geen UI | 0.9.1 |
 | F3 | **Medicatieoverzicht en afspraken** (M5, M6, M8, M9, M12): lint *Recept* wordt *Medicatie*; tabblad met het overzicht, starten, wijzigen, staken, corrigeren; *Eerdere versies* en *Dossier log*; eerst op het canvas | 0.9.2 |
-| F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, checklists A en B van `recept-eisen.md` (Opiumwetrecept met hoeveelheid in letters, maximum per etmaal en "Herhalingen: geen", K3; reden verplicht bij de 23 stoffen, K4; herdruk "vervangt", K5), regel `print`, herdruk met actuele voorschrijver en actuele (gecorrigeerde) afspraak met "gecorrigeerd op" (R2) en de test afdrukken → corrigeren → herdrukken, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.3 |
+| F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, checklists A en B van `recept-eisen.md` (Opiumwetrecept met hoeveelheid in letters, maximum per etmaal en "Herhalingen: geen", K3; reden altijd bij de 23 stoffen en een Opiumwetrecept, K4; herdruk "vervangt" met receptdatum, herdrukdatum en datum van ondertekening, K5 en A12; waarschuwing bij een ontbrekend patiëntgegeven, K7), regel `print`, herdruk met actuele voorschrijver en actuele (gecorrigeerde) afspraak met "gecorrigeerd op" (R2) en de test afdrukken → corrigeren → herdrukken, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.3 |
 | F5 | **Proef met een apotheek** (geen code, akkoord gebruiker): de gebruiker legt een afgedrukt testrecept (verzonnen patiënt, ook een Opiumwetrecept) voor aan een apotheker: is het compleet en leesbaar? Uitkomst in `recept-eisen.md` | geen release |
 | F6 | **Afronden**: testbestand fase 3 (M10), review van de keten voor de nieuwe kinds door de auditor, *Eisen aan een recept* in *vóór echte dossiers* afgevinkt, `Closes #54` | 0.10.0 |
 
@@ -566,7 +567,7 @@ F4.
 | V1 | Structuur van de dosering (M4) | Eigen eenvoudige structuur plus de vier dagdelen; afbouw- of wisselend schema als reeks afspraken. NHG-Tabel 25 later: #92 |
 | V2 | Afronden op hele verpakkingen | Nee, exacte uitkomst. Verpakkingsgrootte later: #93 |
 | V3 | Episode aanmaken vanuit het receptscherm | Ja |
-| V4 | Reden van voorschrijven op het recept | Standaard niet, per recept aan te vinken (episode afdrukken). Aangevuld door K4 (F0): bij de 23 stoffen van Regeling Gmw art. 6.11 standaard aan |
+| V4 | Reden van voorschrijven op het recept | Standaard niet, per recept aan te vinken (episode afdrukken). Aangevuld door K4 (F0): bij de 23 stoffen van Regeling Gmw art. 6.11 en bij een Opiumwetrecept altijd aan, niet uit te zetten |
 | V5 | Indeling van de afdruk | Alleen A4 staand, basistekst 11 pt, donkergroene kop met wit logo en witte gegevens van de voorschrijver, groene onderrand uit de app, geen patiëntnummer; meerdere middelen op één blad; een Opiumwetmiddel op een eigen blad (besluit na de mocks op het canvas) |
 | V6 | Opiumwetrecept met afgedrukte handtekening | Ja, afgedrukte handtekening; de apotheker beoordeelt dat in F5, bij afwijzing de lege regel (K1, F0) |
 | V7 | Middel als vrije tekst | Ja, in fase 3, gemarkeerd als *niet gecodeerd* |
