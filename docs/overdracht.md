@@ -1,8 +1,9 @@
 # Overdracht: stand van zaken
 
 Bijgewerkt: 2026-12-12, na fase 2 (E0–E6, formaat 1 vastgesteld), #25
-(0.8.3) en fix 0.8.4 (#87, #81; uitgebracht als `v0.8.4`, proef in orde).
-Volgende stap: het plan voor **fase 3** (medicatie en recepten, #54). Dit document is het
+(0.8.3) en fix 0.8.4 (#87, #81; uitgebracht als `v0.8.4`, proef in orde),
+en het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) (PR #94).
+Volgende stap: taak **F0** van fase 3 (toets recepteisen, #54). Dit document is het
 startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind van elke
 taak.
 
@@ -88,7 +89,8 @@ patiëntenbestand, E0–E6) zijn klaar; formaat 1 is vastgesteld. Nog steeds
 **alleen testgegevens** (en de eigen gegevens van de voorschrijver) tot de
 laatste punten van [vóór echte dossiers](compliance/voor-echte-dossiers.md)
 rond zijn: de eerste hersteltest (januari 2027 of eerder) en, voor recepten,
-de eisen aan een recept (fase 3). Nu: **fase 3**.
+de eisen aan een recept (fase 3). Nu: **fase 3**, volgens het
+[plan fase 3](plans/2026-12-12-fase-3-medicatie.md).
 
 ## Belangrijkste documenten
 
@@ -99,6 +101,9 @@ de eisen aan een recept (fase 3). Nu: **fase 3**.
 - [Projectplan](plans/2026-11-25-projectplan.md) en
   [plan fase 1](plans/2026-11-25-fase-1-fundament.md): besluiten, taken met
   testeisen, acceptatiecriteria, **voorwaarde voor echte dossiers**.
+- [Plan fase 3](plans/2026-12-12-fase-3-medicatie.md): medicatie en
+  recepten; besluiten M1–M12 en V1–V11, taken F0–F6, onderzoekspunten
+  U1–U10.
 - [`docs/formaat.md`](formaat.md): het versleutelings- en opslagformaat.
   Formaat 1 is **vastgesteld** (E6d, 2026-12-12); wijzigen alleen met een
   nieuw formaatnummer en migratie (§14).
@@ -205,46 +210,36 @@ de eisen aan een recept (fase 3). Nu: **fase 3**.
 
 ## Volgende stap
 
-**Fase 3: medicatie en recepten** (vervolgplan, projectplan §6 *Fase 3*,
-[#54](https://github.com/DrArts87/dahis/issues/54)). Eerst één plan,
-`docs/plans/JJJJ-MM-DD-fase-3-medicatie.md`, naar het voorbeeld van het
-[plan fase 2](plans/2026-11-26-fase-2-patientenbestand.md): doel, omvang,
-taken (F0, F1, … met elk een eigen plan en PR), risico's en
-acceptatiecriteria. Pas bouwen na akkoord. Het plan begint met:
+**Fase 3: medicatie en recepten**
+([plan fase 3](plans/2026-12-12-fase-3-medicatie.md),
+[#54](https://github.com/DrArts87/dahis/issues/54)). Het plan is besloten
+(M1–M12, V1–V11, grenzen) en ligt als PR #94 bij de auditor. Elke taak
+F0–F6 krijgt een eigen plan en PR; pas bouwen na akkoord.
 
-1. **Open issues nagelopen** (`CLAUDE.md` §4): #54 gaat mee. Geraakt of te
-   beoordelen: #18 (biometrie, later), #30 (delen mislukt), #33 (Recente
-   apps, restrisico), #73 (sorteren), #77 (tekengrootte).
-2. **Referentiemodel nagelopen**, met per raakpunt een voorstel ter
-   beslissing (zie #54):
-   - records en namen volgens *Medicatieproces 9*: medicamenteuze
-     behandeling, medicatieafspraak, verstrekkingsverzoek, eventueel
-     medicatiegebruik, in plaats van `prescription`;
-   - het afgedrukte voorschrift: verplichte gegevens volgens de
-     Geneesmiddelenwet en de Regeling Geneesmiddelenwet, en de verhouding tot
-     het elektronische medicatievoorschrift (in Dahis is afdrukken de gewone
-     weg). Dit sluit het punt *Eisen aan een recept* in
-     [vóór echte dossiers](compliance/voor-echte-dossiers.md) af;
-   - de bron van geneesmiddelen: CBG-open data of de G-Standaard (fair use
-     voor eigen gebruik). Een tabel zonder licentie komt nooit in de
-     repository; zoals bij de ICPC (NHG-Tabel 24, `app/js/naslag.js`) laadt de
-     gebruiker hem zelf in;
-   - reden van voorschrijven, wijzigen en staken (koppeling met episode en
-     ICPC);
-   - raakpunten met de voorschrijver en handtekening
-     ([toets #52](compliance/voorschrijver-referentiemodel.md)), met de
-     overgevoeligheden uit fase 2 (R5, alleen tonen) en met het logboek
-     ([toets #53](compliance/logboek-referentiemodel.md));
-   - formaat: nieuwe kinds in formaat 1 (een kind met een eigen `schema`;
-     geen nieuw formaatnummer nodig, formaat §6.3 en §14). Is er toch een
-     formaatwijziging nodig, dan een nieuw nummer, migratie en nieuwe,
-     bevroren testbestanden (`tests/helpers/bevroren.mjs`).
-3. **Grenzen**: geen medicatiebewaking, interactiecontrole of doseeradvies
-   zonder apart besluit (MDR, `CLAUDE.md` §1, [MDR-toets](compliance/mdr.md));
-   achtergrondkennis over geneesmiddelen vraagt Claude aan de gebruiker (KNMP
-   Kennisbank, `CLAUDE.md` §4), niet uit het eigen geheugen.
-4. **UI**: nieuwe schermen (recept, medicatieoverzicht) eerst als voorstel op
-   het [ontwerpcanvas](ui/ontwerpcanvas.md); het lint heeft al *Recept*.
+1. **F0, toets en besluiten** (alleen documentatie, geen release):
+   `docs/compliance/recept-eisen.md` met de eisen aan een recept
+   (Geneesmiddelenwet art. 1 lid 1 pp, Opiumwet), de keuze van de bron, de
+   bijgewerkte MDR-toets (voorschrijfmodule, berekende hoeveelheid), #52 V6
+   afgerond en projectplan §5 (Opiumwetmiddelen gaan mee) en §6 bijgewerkt.
+2. Daarna F1 naslag (0.9.0), F2 gegevensmodel (0.9.1), F3 overzicht en
+   afspraken (0.9.2), F4 recept afdrukken en herhalen (0.9.3), F5 proef met
+   een apotheker en F6 afronden (0.10.0, `Closes #54`).
+
+Uit te zoeken door de gebruiker (plan, *Uit te zoeken*):
+- vóór F0: U6 (extra eisen Opiumwetrecept), U7 (Besluit en Regeling
+  Geneesmiddelenwet, art. 61 lid 1, nieuwere versie van art. 1), U8
+  (situaties tegenover de KNMG-richtlijn);
+- vóór F1: U1–U5 (route, vorm, velden, omvang en voorbeeldregels van een
+  export van de G-Standaard; fair use, bestand buiten de repository);
+- vóór F2: U9 (NHG-Tabel 54);
+- vóór F5: U10 (een apotheker voor de proef).
+
+Grenzen blijven: geen medicatiebewaking, interactiecontrole of doseeradvies
+(MDR, `CLAUDE.md` §1); een hoeveelheid uit dosering × duur mag als voorzet.
+Achtergrondkennis over geneesmiddelen vraagt Claude aan de gebruiker (KNMP
+Kennisbank, `CLAUDE.md` §4). Nieuwe schermen eerst op het
+[ontwerpcanvas](ui/ontwerpcanvas.md); de afdrukvoorbeelden van het recept
+(V5: één middel, meerdere middelen, Opiumwet) staan daar op Voorstellen.
 
 Daarnaast, buiten fase 3 (de gebruiker):
 - eerste hersteltest volgens de [herstelprocedure](compliance/herstelprocedure.md)
@@ -260,15 +255,20 @@ mislukt; uitzoeken met de foutnaam),
 apps; restrisico geaccepteerd),
 [#54](https://github.com/DrArts87/dahis/issues/54) (fase 3 volgens
 Medicatieproces 9),
-[#73](https://github.com/DrArts87/dahis/issues/73) (alle patiënten sorteren)
-en [#77](https://github.com/DrArts87/dahis/issues/77) (tekengrootte).
+[#73](https://github.com/DrArts87/dahis/issues/73) (alle patiënten sorteren),
+[#77](https://github.com/DrArts87/dahis/issues/77) (tekengrootte),
+[#92](https://github.com/DrArts87/dahis/issues/92) (dosering met NHG-Tabel
+25, na fase 3) en
+[#93](https://github.com/DrArts87/dahis/issues/93) (hoeveelheid afronden op
+hele verpakkingen, na fase 3).
 
 Ontwerpcanvas *Dahis – Schermen*: op Productie staan alle schermen van
 0.7.2, met kop en lint uit de app gehaald met een hulpscript (wegwerpprofiel,
 verzonnen gegevens; buiten de repository); alleen de groene schermen
 (opstarten, vergrendeld, al geopend) zijn nagebouwd en ongewijzigd sinds
 0.4.4. De voorstellen van E3, #72 en E4 staan met hun opmerkingsdraden op
-Archief; Voorstellen is leeg ([werkwijze](ui/ontwerpcanvas.md)).
+Archief. Op Voorstellen staan de afdrukvoorbeelden van het recept (fase 3,
+V5; [werkwijze](ui/ontwerpcanvas.md)).
 
 Browsercontrole: `node tests/run_browser.mjs` (Chrome via `CHROME`), of de
 repository serveren met `python3 -m http.server` en `/app/` (de app) of
@@ -277,16 +277,16 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 
 ## Openstaande beslissingen
 
-De raakpunten van fase 3 (zie *Volgende stap*); ze worden voorgelegd in het
-plan van fase 3. Verder geen.
+Geen. De raakpunten van fase 3 zijn besloten in het
+[plan fase 3](plans/2026-12-12-fase-3-medicatie.md); wat F0 nog moet
+vaststellen (onder meer de eisen aan een Opiumwetrecept) staat daar.
 
 ## Een nieuwe chat starten
 
-Voorbeeld van een eerste bericht voor fase 3:
+Voorbeeld van een eerste bericht voor taak F0 (na de merge van #94):
 
-> Lees `CLAUDE.md` en `docs/overdracht.md`. Controleer dat `main` op 0.8.4
-> staat (#90) en zet je branch opnieuw op vanaf `main`. Lees het
-> [vervolgplan](plans/2026-11-26-vervolgplan.md), projectplan §6 *Fase 3*,
-> issue #54 en het plan van fase 2 als voorbeeld. Maak daarna het plan voor
-> fase 3 (medicatie en recepten), met de open issues en per raakpunt met het
-> referentiemodel een voorstel ter beslissing, en wacht op mijn akkoord.
+> Lees `CLAUDE.md` en `docs/overdracht.md`. Controleer dat `main` het plan
+> van fase 3 bevat (#94) en zet je branch opnieuw op vanaf `main`. Lees het
+> [plan fase 3](plans/2026-12-12-fase-3-medicatie.md). Maak daarna het plan
+> voor taak F0 (toets recepteisen), met mijn uitkomsten van U6–U8, en wacht
+> op mijn akkoord.
