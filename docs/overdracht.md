@@ -207,7 +207,8 @@ de eisen aan een recept (fase 3). Nu: **fase 3**.
 
 **Fase 3: medicatie en recepten** (vervolgplan, projectplan §6 *Fase 3*,
 [#54](https://github.com/DrArts87/dahis/issues/54)). Eerst één plan,
-`docs/plans/JJJJ-MM-DD-fase-3-medicatie.md`, naar het voorbeeld van het
+[`docs/plans/2026-12-12-fase-3-medicatie.md`](plans/2026-12-12-fase-3-medicatie.md)
+(begonnen: alleen de bron van geneesmiddelen), naar het voorbeeld van het
 [plan fase 2](plans/2026-11-26-fase-2-patientenbestand.md): doel, omvang,
 taken (F0, F1, … met elk een eigen plan en PR), risico's en
 acceptatiecriteria. Pas bouwen na akkoord. Het plan begint met:
@@ -225,10 +226,12 @@ acceptatiecriteria. Pas bouwen na akkoord. Het plan begint met:
      het elektronische medicatievoorschrift (in Dahis is afdrukken de gewone
      weg). Dit sluit het punt *Eisen aan een recept* in
      [vóór echte dossiers](compliance/voor-echte-dossiers.md) af;
-   - de bron van geneesmiddelen: CBG-open data of de G-Standaard (fair use
-     voor eigen gebruik). Een tabel zonder licentie komt nooit in de
-     repository; zoals bij de ICPC (NHG-Tabel 24, `app/js/naslag.js`) laadt de
-     gebruiker hem zelf in;
+   - de bron van geneesmiddelen: **besloten 2026-12-12**, het open
+     databestand van het CBG nu, de G-Standaard later als optie; buiten de
+     repository, de gebruiker laadt het zelf in, zoals bij de ICPC (NHG-Tabel
+     24, `app/js/naslag.js`). Uitgewerkt in het
+     [plan fase 3](plans/2026-12-12-fase-3-medicatie.md), *Bron van
+     geneesmiddelen*;
    - reden van voorschrijven, wijzigen en staken (koppeling met episode en
      ICPC);
    - raakpunten met de voorschrijver en handtekening
@@ -278,7 +281,9 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 ## Openstaande beslissingen
 
 De raakpunten van fase 3 (zie *Volgende stap*); ze worden voorgelegd in het
-plan van fase 3. Verder geen.
+[plan van fase 3](plans/2026-12-12-fase-3-medicatie.md). De bron van
+geneesmiddelen is besloten (2026-12-12); de licentie van het CBG-bestand is
+onbekend (de gebruiker kan het CBG ernaar vragen). Verder geen.
 
 ## Een nieuwe chat starten
 
