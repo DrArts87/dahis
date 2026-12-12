@@ -43,8 +43,8 @@ Wat de app níét doet: geen controle op wisselwerkingen, allergieën of
 dosering. De app rekent wel de hoeveelheid uit dosering en duur uit, als
 voorzet (besluit 2026-12-12). De app toont de allergieën die je zelf hebt ingevoerd, maar koppelt
 er niets aan (MDR). De lijst met geneesmiddelen komt voorlopig uit het gratis databestand van
-het CBG (PR #95); je laadt die zelf in, net als de ICPC-tabel, en die lijst
-komt nooit in de repository. De G-Standaard blijft een optie voor later.
+het CBG (PR #95). Dat bestand is vrij te gebruiken; voorlopig laad je het
+zelf in, net als de ICPC-tabel, en of het wordt meegeleverd, besluit F1. De G-Standaard blijft een optie voor later.
 
 De gebruiker heeft op 2026-12-12 over de twaalf raakpunten (M1–M12)
 besloten, en over de vervolgvragen V1–V11; de besluiten staan per punt en
@@ -219,7 +219,8 @@ G-Standaard blijft een optie voor later.** Dit vervangt het eerdere voorstel
 - een **naslagbestand** zoals de ICPC (`app/js/naslag.js`,
   `CLAUDE.md` §4 *Inzage alleen onder fair use*): de gebruiker laadt de
   lijst zelf in op het toestel, buiten de kluis en de back-up. Claude maakt
-  het omzetscript en het bestand **buiten de repository**. De app bevat
+  het omzetscript en het bestand **buiten de repository** (voorlopig; zie
+  *Licentie*). De app bevat
   alleen de lezer, met een eigen `kind` (`medication`) en een bron en
   bronversie, zodat later een tweede naslag (G-Standaard) naast of in plaats
   van het CBG-bestand kan. Tests gebruiken verzonnen middelen.
@@ -244,13 +245,16 @@ als databestand"). Gecontroleerd op 2026-12-12:
 - parallelimport heeft een samengesteld nummer (`<eigen>//<oorspronkelijk>`),
   zodat hetzelfde middel vaker voorkomt.
 
-**Licentie: onbekend.** Bij het bestand staat geen licentie of
-gebruiksvoorwaarde. [NORA Online](https://www.noraonline.nl/wiki/Geneesmiddeleninformatiebank)
+**Licentie: vrij te gebruiken** (onderzocht door de gebruiker, 2026-12-12;
+U1 afgehandeld). Bij het besluit in #95 was de licentie nog onbekend: bij
+het bestand staat geen licentie of gebruiksvoorwaarde. [NORA Online](https://www.noraonline.nl/wiki/Geneesmiddeleninformatiebank)
 noemt de Geneesmiddeleninformatiebank open toegankelijk, met "Licentie
 onbekend" (contact: Geneesmiddelgebruik@cbg-meb.nl). De CC0-licentie van de
 [kopie uit 2017 bij Open State](https://data.openstate.eu/dataset/geneesmiddeleninformatiebank)
-geldt voor die kopie, niet voor het actuele bestand. Daarom, net als bij de
-ICPC ([plan E3](2026-11-28-e3-dossier.md), R6 ICPC):
+geldt voor die kopie, niet voor het actuele bestand. Het onderzoek van de
+gebruiker wijst uit dat het actuele bestand vrij te gebruiken is. Tot het
+plan van F1 anders besluit, blijft de werkwijze van de ICPC
+([plan E3](2026-11-28-e3-dossier.md), R6 ICPC):
 
 - het bestand en alles wat ervan is afgeleid, komt **niet** in de repository
   of op de Pages-site;
@@ -258,8 +262,10 @@ ICPC ([plan E3](2026-11-28-e3-dossier.md), R6 ICPC):
   buiten de repository) en laadt het zelf in de app; het staat op het
   toestel, buiten de kluis en de back-up;
 - de app bevat alleen de lezer; tests gebruiken verzonnen voorbeelden;
-- de gebruiker kan het CBG vragen naar de licentie; is die open (bijvoorbeeld
-  CC0), dan besluiten we opnieuw.
+- omdat de licentie vrij is, mag het bestand (of een afgeleide lijst) ook
+  in de repository of in de app worden meegeleverd. Of dat gebeurt, is een
+  voorstel ter beslissing in het plan van F1 (gevolgen voor de grootte van
+  de app, de verversing en de bronvermelding).
 
 ##### Wat we daarmee missen tegenover de G-Standaard
 Kolom CBG: gecontroleerd in het bestand. Kolom G-Standaard: volgens de
@@ -510,7 +516,7 @@ F4.
 | Verkeerd middel door een fout in de naslag (ook sterkte of eenheid afgeleid uit de productnaam) | Bron, bronversie, registratienummer en productnaam in het record; sterkte en eenheid aanpasbaar; naam en sterkte groot op het scherm en op de afdruk; de arts controleert vóór afdrukken |
 | Gelicentieerde inhoud in de repository of in tests | Naslag alleen buiten de repository (`CLAUDE.md` §4); tests met verzonnen middelen; `privacy_check.py` |
 | Sluipend richting beslisondersteuning (MDR) | Grenzen hierboven; MDR-toets bijgewerkt in F0; geen melding die de app aan een middel koppelt |
-| Licentie van het CBG-bestand onbekend | Bestand en alles wat ervan is afgeleid buiten de repository en de Pages-site; de gebruiker laadt het zelf in (M3); de gebruiker kan het CBG naar de licentie vragen (U1) |
+| CBG-bestand verouderd of anders van opbouw | Bron en bronversie in de naslag en in het record (M3); het omzetscript controleert de kopregel en de velden; verversen door opnieuw in te laden |
 | Naslag te groot voor `localStorage` | Meting in F1; anders een apart voorstel (schemawijziging, apart akkoord) |
 | Onversleutelde PDF of afdruk op het toestel | Zoals E4: melding vóór afdrukken en regel `print`; restrisico zoals bij het dossieroverzicht |
 | Herdruk toont andere gegevens dan de eerste afdruk | Bewust (M7, R2); de datum van het recept blijft zichtbaar (V8), een correctie staat erbij met datum |
@@ -562,7 +568,7 @@ F4.
 ## Uit te zoeken (stand 2026-12-12)
 | # | Wat | Wie | Nodig voor |
 |---|---|---|---|
-| U1 | Licentie van het CBG-bestand (optioneel: vragen aan het CBG); is die open, dan besluiten we opnieuw over het bestand in de repository | Gebruiker | geen taak (kan altijd) |
+| U1 | *Afgehandeld 2026-12-12*: de licentie van het CBG-bestand is vrij te gebruiken (onderzocht door de gebruiker). Of het bestand wordt meegeleverd, besluit het plan van F1 | – | – |
 | U2 | Opiumwetkenmerk: akkoord op het voorstel in M3 (koppeling aan de lijsten I en II, met de hand aan te zetten) of een andere bron | Gebruiker | F1 |
 | U3 | Route naar de G-Standaard voor later (abonnement, testbestand of afspraak via de gebruikersraad; fair use) | Gebruiker | na fase 3 |
 | U4, U5 | *Vervallen, afgehandeld in PR #95*: route, vorm, velden, omvang en voorbeeldregels van de bron (eerder U1–U5, voor de G-Standaard); het CBG-bestand is openbaar en beschreven in M3 | – | – |

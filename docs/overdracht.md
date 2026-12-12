@@ -232,9 +232,9 @@ Uit te zoeken door de gebruiker (plan, *Uit te zoeken*):
   (situaties tegenover de KNMG-richtlijn);
 - vóór F1: U2 (Opiumwetkenmerk: het voorstel in M3 of een andere bron). De
   bron is besloten (#95): nu het open databestand van het CBG
-  (`metadata.csv`), de G-Standaard later (U3, na fase 3); bestand buiten de
-  repository, de gebruiker laadt het zelf in;
-- wanneer het uitkomt: U1 (de licentie van het CBG-bestand navragen);
+  (`metadata.csv`), de G-Standaard later (U3, na fase 3). De licentie is
+  vrij te gebruiken (U1, onderzocht door de gebruiker); of het bestand wordt
+  meegeleverd of door de gebruiker wordt ingeladen, besluit het plan van F1;
 - vóór F2: U9 (NHG-Tabel 54);
 - vóór F5: U10 (een apotheker voor de proef).
 
@@ -283,9 +283,9 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 
 Geen. De raakpunten van fase 3 zijn besloten in het
 [plan fase 3](plans/2026-12-12-fase-3-medicatie.md); wat F0 nog moet
-vaststellen (onder meer de eisen aan een Opiumwetrecept) staat daar. De
-licentie van het CBG-bestand is onbekend; tot het CBG daarover iets zegt,
-blijft het bestand buiten de repository (U1).
+vaststellen (onder meer de eisen aan een Opiumwetrecept) staat daar. Het
+CBG-bestand is vrij te gebruiken (U1); meeleveren of zelf inladen is een
+voorstel in het plan van F1.
 
 ## Een nieuwe chat starten
 
