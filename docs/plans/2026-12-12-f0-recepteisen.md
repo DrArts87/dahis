@@ -1,6 +1,6 @@
 # Plan F0: toets recepteisen
 
-Status: akkoord gebruiker 2026-12-12 (K1–K7, U6–U8); review ronde 1 (R1–R3)
+Status: akkoord gebruiker 2026-12-12 (K1–K7, U6–U8); review (R1–R4)
 verwerkt; uitgevoerd in PR #96
 Datum: 2026-12-12
 Hoort bij: [plan fase 3](2026-12-12-fase-3-medicatie.md) taak F0, issue
@@ -37,7 +37,7 @@ Gmw art. 6.11).
 | K1 | Handtekening ook op een Opiumwetrecept volgens V6 (afgedrukt). De apotheker beoordeelt in F5 of dat voldoet; bij afwijzing wordt de lege regel de standaard (plan B) |
 | K2 | Kenmerk *Opiumwetrecept (art. 3)*: lijst I en de tien stoffen van lijst II uit art. 8 lid 1, uit de naslag; bij die middelen altijd duidelijk, niet uit te zetten. Twijfelgevallen (art. 8 lid 2, vrije tekst) in het plan van F1 |
 | K3 | Hoeveelheid in cijfers en letters, alleen een geheel getal; "Herhalingen: geen"; maximum per etmaal verplicht |
-| K4 | De lijst van de 23 stoffen in de app; vinkje *reden op het recept* standaard uit en aan te vinken; bij de 23 stoffen en een Opiumwetrecept altijd aan en niet uit te zetten, met "wettelijk verplicht" (na review R1) |
+| K4 | De lijst van de 23 stoffen in de app; vinkje *reden op het recept* standaard uit en aan te vinken; bij de 23 stoffen altijd aan en niet uit te zetten, met "wettelijk verplicht" (na review R1); een Opiumwetrecept met een middel buiten de lijst volgt de standaard (na review R4) |
 | K5 | Herdruk: "Herdruk, vervangt het recept van ‹datum›"; handtekening volgens K1 |
 | K6 | Alle tien velden van de voorschrijver op het recept |
 | K7 | Ontbreekt een verplicht patiëntgegeven (naam, voorletters bij Opiumwet, adres, woonplaats), dan een waarschuwing vóór het afdrukken; geen harde blokkade (review R2) |

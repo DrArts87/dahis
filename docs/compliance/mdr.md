@@ -71,7 +71,7 @@ per functie:
   hoeveelheid in letters, maximum per etmaal). Een wettelijke vormeis, geen
   oordeel over de patiënt of de behandeling.
 - **Reden van voorschrijven bij 23 stoffen** (K4, Regeling
-  Geneesmiddelenwet art. 6.11): bij zo'n stof en bij een Opiumwetrecept
+  Geneesmiddelenwet art. 6.11): bij zo'n stof, ook op een Opiumwetrecept,
   staat de reden altijd op het recept. Een administratieve wettelijke eis;
   de app koppelt niets aan gegevens van de patiënt en geeft geen melding over
   de keuze van het middel.

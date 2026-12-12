@@ -1,6 +1,6 @@
 # Toets: eisen aan een recept (fase 3, F0)
 
-Status: besloten (2026-12-12): K1–K7, review ronde 1 (R1–R3) verwerkt; de
+Status: besloten (2026-12-12): K1–K7, review (R1–R4) verwerkt; de
 proef met een apotheker (F5) volgt
 Hoort bij: [plan fase 3](../plans/2026-12-12-fase-3-medicatie.md) (M2, V6,
 V11, U6–U8), [plan F0](../plans/2026-12-12-f0-recepteisen.md); issue #54
@@ -16,8 +16,8 @@ de Geneesmiddelenwet; alle gegevens zijn er (voorschrijver, patiënt, middel,
 hoeveelheid, sterkte, wijze van gebruik, handtekening). Daarbovenop gelden:
 
 - voor **23 werkzame stoffen** de reden van voorschrijven op het recept
-  (Regeling Geneesmiddelenwet art. 6.11); Dahis zet die er ook altijd op bij
-  een Opiumwetrecept (K4);
+  (Regeling Geneesmiddelenwet art. 6.11), ook als zo'n stof op een
+  Opiumwetrecept staat (K4);
 - voor een **Opiumwetrecept** de eisen van Opiumwetbesluit art. 3: een eigen
   blad, ondertekend met de datum van ondertekening, de hoeveelheid en het
   aantal herhalingen voluit in letters, en het maximum per etmaal. Art. 3
@@ -66,7 +66,7 @@ het papier, nooit in een logregel (formaat §8).
 | A8 | Ondertekend (of met een code beveiligd) | Gmw art. 1 pp | Afgedrukte handtekening uit `signature` (V6); optioneel een lege regel (M2). Oordeel apotheker in F5 (K1) | Handtekening of lege regel; keuze per afdruk |
 | A9 | Datum | (praktijk; de datum van ondertekening is voor het Opiumwetrecept verplicht, B3) | Datum van het verstrekkingsverzoek | Datum op elk recept; herdruk zie A12 |
 | A10 | Herhalen alleen zo vaak als op het recept staat | Besluit Gmw art. 6 lid 1 | Dahis zet geen herhalingen op een recept; een herhaalrecept is een nieuw recept (M12) | Geen herhaalregel op een gewoon recept. Let op: anticonceptiva en insuline worden ook zonder vermelding herhaald, tenzij "slechts eenmaal" op het recept staat (Besluit art. 6 lid 2, Regeling art. 6.8); Dahis doet daar niets mee |
-| A11 | Reden van voorschrijven bij 23 werkzame stoffen | Gmw art. 68 lid 2; Regeling Gmw art. 6.11 en bijlage | De lijst van de bijlage zit in de app (openbare wettekst). Het vinkje *reden op het recept* staat standaard uit en is aan te vinken (V4). Bij een stof van de lijst, ook in een combinatie, en bij een Opiumwetrecept staat het **altijd aan en is het niet uit te zetten**, met de uitleg "wettelijk verplicht" (K4). De reden is de ICPC en titel van de episode; die is altijd ingevuld, want een afspraak hoort verplicht bij een episode (M5) | Tests met verzonnen middelen: standaard uit en aan te vinken bij een gewoon middel; bij een stof van de lijst, een combinatiepreparaat met zo'n stof en een Opiumwetrecept aan en niet uit te zetten; reden op de afdruk; een afspraak zonder episode is niet op te slaan |
+| A11 | Reden van voorschrijven bij 23 werkzame stoffen | Gmw art. 68 lid 2; Regeling Gmw art. 6.11 en bijlage | De lijst van de bijlage zit in de app (openbare wettekst). Het vinkje *reden op het recept* staat standaard uit en is aan te vinken (V4). Bij een stof van de lijst, ook in een combinatie of op een Opiumwetrecept, staat het **altijd aan en is het niet uit te zetten**, met de uitleg "wettelijk verplicht" (K4). Een Opiumwetrecept met een middel buiten de lijst volgt de standaard: art. 3 Opiumwetbesluit vraagt de wijze van gebruik, niet de reden (review R4). De reden is de ICPC en titel van de episode; die is altijd ingevuld, want een afspraak hoort verplicht bij een episode (M5) | Tests met verzonnen middelen: standaard uit en aan te vinken bij een gewoon middel; bij een stof van de lijst en een combinatiepreparaat met zo'n stof aan en niet uit te zetten; bij een Opiumwetrecept met een middel buiten de lijst standaard uit en aan te vinken, zonder "wettelijk verplicht"; reden op de afdruk; een afspraak zonder episode is niet op te slaan |
 | A12 | Herdruk | (geen wettelijke eis; risico op dubbele aflevering) | Drie datums, elk met een eigen label: de **receptdatum** blijft de oorspronkelijke datum (V8); "Herdruk, vervangt het recept van ‹receptdatum›" met de **herdrukdatum** (K5); de **datum van ondertekening** is de datum van deze afdruk, bij een herdruk dus de herdrukdatum (B3). "Gecorrigeerd op" na een correctie (R2) | Tests: afdrukken → corrigeren → herdrukken; herdruk op een latere dag: receptdatum ongewijzigd, herdrukdatum en datum van ondertekening gelijk aan de dag van de herdruk |
 
 **Bijlage bij Regeling Gmw art. 6.11** (reden van voorschrijven verplicht):
@@ -125,7 +125,7 @@ uit het record `patient` en zijn op het recept niet met de hand te wijzigen.
 | K1 | Handtekening op een Opiumwetrecept | Zoals V6: standaard afgedrukt. De apotheker beoordeelt in F5 of dat voldoet; bij afwijzing wordt de lege regel om met de hand te tekenen en dateren de standaard (plan B) |
 | K2 | Wanneer is iets een Opiumwetrecept | Kenmerk *Opiumwetrecept (art. 3)* volgens art. 3 en 8, uit de naslag; bij die middelen altijd duidelijk en niet uit te zetten. Twijfelgevallen in het plan van F1 |
 | K3 | Hoeveelheid en herhalingen in letters | Hoeveelheid in cijfers en letters, alleen een geheel getal (de arts rondt af); "Herhalingen: geen"; maximum per etmaal verplicht |
-| K4 | Reden van voorschrijven bij de 23 stoffen | De lijst zit in de app. Het vinkje staat standaard uit en is aan te vinken; bij de 23 stoffen en bij een Opiumwetrecept altijd aan en niet uit te zetten, met de uitleg "wettelijk verplicht" (aangescherpt na review R1). Administratieve wettelijke eis, geen klinische beslisondersteuning (MDR-toets) |
+| K4 | Reden van voorschrijven bij de 23 stoffen | De lijst zit in de app. Het vinkje staat standaard uit en is aan te vinken; bij de 23 stoffen altijd aan en niet uit te zetten, met de uitleg "wettelijk verplicht" (aangescherpt na review R1). Een Opiumwetrecept met een middel buiten de lijst volgt de standaard; de wet eist daar geen reden (review R4). Administratieve wettelijke eis, geen klinische beslisondersteuning (MDR-toets) |
 | K5 | Herdruk | "Herdruk, vervangt het recept van ‹datum›", naast V8; de handtekening volgt K1 |
 | K6 | Gegevens van de voorschrijver | Alle tien velden op het recept; meer dan de wet vraagt, zodat de apotheek alles kan vinden |
 | K7 | Ontbrekend verplicht patiëntgegeven (review R2) | Een waarschuwing vóór het afdrukken die het ontbrekende gegeven noemt; geen harde blokkade, afdrukken blijft mogelijk. De arts blijft verantwoordelijk voor een volledig recept |
