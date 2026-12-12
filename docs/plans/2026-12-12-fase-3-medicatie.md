@@ -1,13 +1,15 @@
 # Plan fase 3: medicatie en recepten
 
 Status: **concept**; besluiten gebruiker 2026-12-12 verwerkt (M1–M12, grenzen,
-V1–V11) en review ronde 1 (R1, R2) verwerkt; ter review in PR #94
+V1–V11), review ronde 1 (R1, R2) verwerkt, en de bron van geneesmiddelen
+uit PR #95 opgenomen in M3; ter review in PR #94
 Datum: 2026-12-12
 Hoort bij: [vervolgplan](2026-11-26-vervolgplan.md) (fase 3),
 [projectplan](2026-11-25-projectplan.md) §5 en §6 *Fase 3*, issue
 [#54](https://github.com/DrArts87/dahis/issues/54)
 Soort: per taak een eigen plan en een eigen PR
-Basis: `main` op `ea7fdf0` (app 0.8.4, formaat 1 vastgesteld)
+Basis: `main` op `6effd8d` (app 0.8.4, formaat 1 vastgesteld; met het
+begin van dit plan uit PR #95)
 
 ## Open issues nagelopen
 | Issue | Verwerking |
@@ -19,7 +21,7 @@ Basis: `main` op `ea7fdf0` (app 0.8.4, formaat 1 vastgesteld)
 | [#77](https://github.com/DrArts87/dahis/issues/77) tekengrootte | Niet geraakt door de inhoud; de nieuwe schermen houden rekening met grotere tekst. Voorstel: na fase 3 |
 | [#18](https://github.com/DrArts87/dahis/issues/18) biometrie | Niet geraakt |
 | [#92](https://github.com/DrArts87/dahis/issues/92) dosering met NHG-Tabel 25 | Na fase 3 (besluit V1); fase 3 houdt er rekening mee door de dosering in een eigen `schema` vast te leggen (`Zie #92`) |
-| [#93](https://github.com/DrArts87/dahis/issues/93) afronden op hele verpakkingen | Na fase 3 (besluit V2); de naslag van F1 krijgt een vorm die later een verpakkingsgrootte kan bevatten (`Zie #93`) |
+| [#93](https://github.com/DrArts87/dahis/issues/93) afronden op hele verpakkingen | Na fase 3 (besluit V2); het CBG-bestand heeft geen verpakkingen, dus dit vraagt de G-Standaard (M3). De naslag van F1 krijgt een vorm die later een verpakkingsgrootte kan bevatten (`Zie #93`) |
 
 Uit eerdere toetsen gaan mee: #52 V2 (soort functie), V5 (datum uit
 dienst) en V6 (gegevens op het recept), zie
@@ -40,8 +42,9 @@ meegeven). Het recept is het afgedrukte verzoek.
 Wat de app níét doet: geen controle op wisselwerkingen, allergieën of
 dosering. De app rekent wel de hoeveelheid uit dosering en duur uit, als
 voorzet (besluit 2026-12-12). De app toont de allergieën die je zelf hebt ingevoerd, maar koppelt
-er niets aan (MDR). De lijst met geneesmiddelen laad je zelf in, net als de
-ICPC-tabel; die lijst komt nooit in de repository.
+er niets aan (MDR). De lijst met geneesmiddelen komt voorlopig uit het gratis databestand van
+het CBG (PR #95); je laadt die zelf in, net als de ICPC-tabel, en die lijst
+komt nooit in de repository. De G-Standaard blijft een optie voor later.
 
 De gebruiker heeft op 2026-12-12 over de twaalf raakpunten (M1–M12)
 besloten, en over de vervolgvragen V1–V11; de besluiten staan per punt en
@@ -117,7 +120,7 @@ De pagina over de G-Standaard (node 1954) is niet openbaar.
 |---|---|---|
 | Records en hun namen | Medicamenteuze behandeling, Medicatieafspraak, Verstrekkingsverzoek | M1 |
 | Afgedrukt recept | Verstrekkingsverzoek, Medicatievoorschrift-bericht; Geneesmiddelenwet | M2 |
-| Lijst met geneesmiddelen | G-Standaard (identificatie op voorschrijfniveau) | M3 |
+| Lijst met geneesmiddelen | G-Standaard (identificatie op voorschrijfniveau); Dahis gebruikt nu het CBG-bestand | M3 |
 | Dosering | NHG-Tabel 25 Gebruiksvoorschrift, dagdelen | M4 |
 | Reden van voorschrijven, wijzigen en stoppen | Reden van voorschrijven, NHG-Tabel 54, Episode | M5 |
 | Medicatieoverzicht | Overzicht Medicatie, effectieve periode | M6 |
@@ -134,7 +137,8 @@ De pagina over de G-Standaard (node 1954) is niet openbaar.
 **Besluit 2026-12-12: akkoord.**
 - Twee nieuwe kinds, dossiergegevens met `patient_id` (zoals R1):
   - `med_agreement` (**medicatieafspraak**): `patient_id`, `treatment_id`,
-    geneesmiddel (code, naam en tabelversie uit de naslag, zie M3),
+    geneesmiddel (bron, bronversie, registratienummer, productnaam en de
+    andere productgegevens uit de naslag, zie M3),
     dosering (M4), `agreement_date`, `start_date`, optioneel `end_date`,
     `stopped: true` bij staken, reden van wijzigen of stoppen (M5),
     `episode_id` (verplicht, M5), optioneel
@@ -208,46 +212,134 @@ regel; de rest volgt uit F0.**
   alleen testgegevens in de app (*Grenzen*).
 
 **M3. Bron van de geneesmiddelen.**
-**Besluit 2026-12-12: akkoord, met Opiumwetmiddelen. Gebruik van de
-G-Standaard valt onder fair use (bevestigd door de gebruiker); de route naar
-een export zoekt de gebruiker uit.**
+**Besluit 2026-12-12 (PR #95): nu het open databestand van het CBG; de
+G-Standaard blijft een optie voor later.** Dit vervangt het eerdere voorstel
+"G-Standaard als die beschikbaar is, anders CBG". Opiumwetmiddelen gaan mee
+(*Grenzen*); het kenmerk komt niet uit het CBG-bestand, zie hieronder.
 - een **naslagbestand** zoals de ICPC (`app/js/naslag.js`,
   `CLAUDE.md` §4 *Inzage alleen onder fair use*): de gebruiker laadt de
   lijst zelf in op het toestel, buiten de kluis en de back-up. Claude maakt
   het omzetscript en het bestand **buiten de repository**. De app bevat
-  alleen de lezer; tests gebruiken verzonnen middelen.
-- *Welke bron*, te beslissen:
-  - **A. G-Standaard** (fair use voor eigen gebruik, besluit 2026-11-28),
-    op voorschrijfniveau (voorschrijfproduct). Sluit aan op het model en op
-    Medicatieproces 9, en heeft de kenmerken voor reden van voorschrijven en
-    de Opiumwet. De gebruiker onderzoekt of er een bruikbare export is,
-    en in welke vorm.
-  - **B. CBG open data** (Geneesmiddeleninformatiebank: registratienummer,
-    naam, werkzame stof, sterkte, vorm, ATC; projectplan §5). Openbaar,
-    maar op handelsproduct, niet op voorschrijfniveau, en zonder de
-    kenmerken. Vorm, licentie en verversing nog te controleren.
-  - Voorstel: **A als die beschikbaar is, anders B**; de lezer krijgt een
-    eigen `kind` (`medication`) in het naslagformaat, zodat de bron later
-    te wisselen is.
-- In het record staan code, naam en **tabelversie** van het middel, zodat
-  het overzicht en een herdruk leesbaar blijven zonder (of met een nieuwere)
-  naslag, zoals bij de ICPC.
+  alleen de lezer, met een eigen `kind` (`medication`) en een bron en
+  bronversie, zodat later een tweede naslag (G-Standaard) naast of in plaats
+  van het CBG-bestand kan. Tests gebruiken verzonnen middelen.
+
+##### Wat we nu gebruiken
+Het databestand van de
+[Geneesmiddeleninformatiebank](https://www.geneesmiddeleninformatiebank.nl/)
+van het CBG: `https://www.geneesmiddeleninformatiebank.nl/metadata.csv`
+(op de startpagina: "Je kunt de Geneesmiddeleninformatiebank ook raadplegen
+als databestand"). Gecontroleerd op 2026-12-12:
+
+- tekst in UTF-8, velden gescheiden door `|`, een kopregel en 19.558
+  producten; velden kunnen over meer regels lopen;
+- 27 velden, onder meer `REGISTRATIENUMMER`, `SOORT` (RVG, RVH; leeg bij een
+  EU-registratie), `PRODUCTNAAM`, `FARMACEUTISCHEVORM`, `TOEDIENINGSWEG`,
+  `AFLEVERSTATUS`, `ATC`, `WERKZAMESTOFFEN`, `HULPSTOFFEN` (gescheiden door
+  `#`), `HANDELSVERGUNNINGHOUDER`, links naar SmPC en bijsluiter, en
+  wijzigingsdatums;
+- 14.325 RVG, 1.411 RVH en 3.822 EU-registraties; 1.526 producten zonder
+  ATC-code; hulpstoffen bij 18.192 producten;
+- de sterkte staat alleen in de productnaam, niet in een eigen veld;
+- parallelimport heeft een samengesteld nummer (`<eigen>//<oorspronkelijk>`),
+  zodat hetzelfde middel vaker voorkomt.
+
+**Licentie: onbekend.** Bij het bestand staat geen licentie of
+gebruiksvoorwaarde. [NORA Online](https://www.noraonline.nl/wiki/Geneesmiddeleninformatiebank)
+noemt de Geneesmiddeleninformatiebank open toegankelijk, met "Licentie
+onbekend" (contact: Geneesmiddelgebruik@cbg-meb.nl). De CC0-licentie van de
+[kopie uit 2017 bij Open State](https://data.openstate.eu/dataset/geneesmiddeleninformatiebank)
+geldt voor die kopie, niet voor het actuele bestand. Daarom, net als bij de
+ICPC ([plan E3](2026-11-28-e3-dossier.md), R6 ICPC):
+
+- het bestand en alles wat ervan is afgeleid, komt **niet** in de repository
+  of op de Pages-site;
+- de gebruiker downloadt het bestand (of krijgt het van Claude, gemaakt
+  buiten de repository) en laadt het zelf in de app; het staat op het
+  toestel, buiten de kluis en de back-up;
+- de app bevat alleen de lezer; tests gebruiken verzonnen voorbeelden;
+- de gebruiker kan het CBG vragen naar de licentie; is die open (bijvoorbeeld
+  CC0), dan besluiten we opnieuw.
+
+##### Wat we daarmee missen tegenover de G-Standaard
+Kolom CBG: gecontroleerd in het bestand. Kolom G-Standaard: volgens de
+openbare beschrijving van Z-Index, niet in de bestanden zelf gecontroleerd.
+
+| Wat | CBG `metadata.csv` | G-Standaard | Gevolg voor Dahis |
+|---|---|---|---|
+| Codes (ZI-nummer, HPK, PRK, GPK) | Nee, alleen het registratienummer | Ja | Geen elektronisch voorschrift, geen aansluiting op medicatieoverdracht; het afgedrukte recept is de gewone weg |
+| Voorschrijven op stofnaam (PRK/GPK-niveau) | Nee, één rij per product | Ja | De app groepeert zelf op stof, vorm en sterkte (voorstel in het plan van de taak) |
+| Sterkte en eenheid als eigen velden | Nee, in de productnaam | Ja | Afleiden uit de naam; niet altijd betrouwbaar, dus aanpasbaar bij het voorschrijven |
+| Verpakkingen | Nee | Ja | Hoeveelheid zelf invullen |
+| Leverbaar | Nee; registratie is niet hetzelfde als in de handel | Ja | Een gekozen middel kan niet leverbaar zijn |
+| Vergoeding en prijs | Nee | Ja | Niet in de app |
+| Hulpmiddelen, verbandmiddelen, dieetvoeding, apotheekbereidingen | Nee | Ja | Als vrije tekst voorschrijven (voorstel in het plan van de taak) |
+| Standaard gebruiksvoorschriften, etiketteksten | Nee | Ja | Dosering zelf invullen |
+| Contra-indicaties, interacties, maximale doseringen | Nee | Ja | Geen verschil: medicatiebewaking en doseeradvies bouwen we niet zonder apart besluit (MDR, `CLAUDE.md` §1) |
+
+Wat het CBG-bestand wel geeft: hulpstoffen, links naar SmPC en bijsluiter,
+afleverstatus, EU- en homeopathische registraties, gratis en zonder
+abonnement.
+
+##### Klaar voor de G-Standaard later
+- Een voorschrift bewaart de gegevens van het gekozen product **op dat
+  moment** (bron, bronversie of downloaddatum, registratienummer,
+  productnaam, werkzame stoffen, vorm, weg, ATC), zoals een episode de
+  ICPC-titel bewaart. Oude voorschriften blijven leesbaar als de naslag
+  verandert of ontbreekt.
+- Voorstel ter beslissing in het plan van de taak: een optioneel veld voor
+  een code uit een ander codestelsel (bijvoorbeeld G-Standaard PRK of HPK),
+  nu leeg. Dan vraagt de overstap geen nieuw formaatnummer.
+- De lezer in de app kent een bron en een bronversie, zodat later een
+  tweede naslag (G-Standaard) naast of in plaats van het CBG-bestand kan.
+- Route naar de G-Standaard: een levering van Z-Index (abonnement op
+  *G-Standaard download*, het eenmalige testbestand, of een afspraak via de
+  gebruikersraad), onder fair use voor eigen gebruik (`CLAUDE.md` §4). De
+  bestanden komen nooit in de repository. De KNMP Kennisbank biedt geen
+  export en wordt **niet** automatisch uitgelezen.
+
+##### Gevolgen voor de rest van dit plan
+- *Record* (M1): een afspraak bewaart de gegevens van het gekozen product
+  **op dat moment**: bron, bronversie of downloaddatum, registratienummer,
+  productnaam, werkzame stoffen, vorm, toedieningsweg en ATC (zie *Klaar
+  voor de G-Standaard later*). Zo blijven het overzicht en een herdruk
+  leesbaar zonder (of met een nieuwere) naslag, zoals bij de ICPC. Het
+  optionele veld voor een code uit een ander codestelsel is een voorstel ter
+  beslissing in het plan van F2.
 - *Vrije tekst* (besluit V7): een middel kan ook als vrije tekst, bijvoorbeeld
-  een magistrale bereiding of een middel dat niet in de naslag staat. Het
-  is overal gemarkeerd als *niet gecodeerd*. Eenheid (voor de berekening)
-  en de vraag of het een Opiumwetmiddel is, vult de arts dan zelf in.
-- *Opiumwet*: de naslag moet per middel aangeven of het onder lijst I of II
-  valt, zodat de app het recept volgens de extra eisen afdrukt. Bron A heeft
-  dat kenmerk vermoedelijk; bij bron B moet het omzetscript het uit een
-  andere openbare lijst halen (onderzoekspunt).
-- *Eenheid en verpakking*: voor de berekening (M4) moet de naslag de
-  eenheid van het middel (tablet, ml, …) geven, en voor afronden (V2) de
-  verpakkingsgrootte.
+  een magistrale bereiding, een hulpmiddel of een middel dat niet in de
+  naslag staat. Het is overal gemarkeerd als *niet gecodeerd*.
+- *Sterkte en eenheid*: het CBG-bestand heeft ze niet als eigen veld. Het
+  omzetscript of de app leidt ze af uit de productnaam en de
+  farmaceutische vorm; de arts controleert en past ze aan bij het
+  voorschrijven. De eenheid is nodig voor de berekening (M4).
+- *Opiumwet*: het CBG-bestand geeft niet aan of een middel onder lijst I of
+  II valt. Voorstel ter beslissing in het plan van F1: het omzetscript
+  koppelt de werkzame stoffen aan de lijsten I en II van de Opiumwet
+  (openbare wettekst), en de arts kan het kenmerk bij het voorschrijven
+  altijd zelf aanzetten; bij vrije tekst vult de arts het zelf in (U2).
+- *Verpakking* (#93): het CBG-bestand heeft geen verpakkingen; afronden op
+  hele verpakkingen vraagt dus de G-Standaard of een andere bron.
+- *Groeperen op stof*: één rij per product; de app groepeert zelf op stof,
+  vorm en sterkte bij het zoeken (voorstel in het plan van F1).
+- *Leverbaarheid*: een gekozen middel kan geregistreerd zijn maar niet in de
+  handel; de arts en de apotheek blijven daarvoor verantwoordelijk.
 - *Grootte*: de naslag staat nu in `localStorage` (grens 1 MiB per
-  bestand). Een geneesmiddelenlijst is waarschijnlijk groter. F1 meet dat;
-  past het niet, dan een apart voorstel (een eigen opslag in IndexedDB
-  buiten de kluis is een schemawijziging en vraagt apart akkoord).
+  bestand). Het CBG-bestand heeft 19.558 producten; het omzetscript houdt
+  alleen de velden die de app nodig heeft. F1 meet de grootte; past het
+  niet, dan een apart voorstel (een eigen opslag in IndexedDB buiten de
+  kluis is een schemawijziging en vraagt apart akkoord).
 - **NHG-Prescriptor**: niet in fase 3 (licentie en MDR, projectplan §5).
+
+##### Bronnen
+- [Geneesmiddeleninformatiebank (CBG)](https://www.geneesmiddeleninformatiebank.nl/)
+- [Geneesmiddeleninformatiebank – NORA Online](https://www.noraonline.nl/wiki/Geneesmiddeleninformatiebank)
+- [Geneesmiddeleninformatiebank 2017 – Open State](https://data.openstate.eu/dataset/geneesmiddeleninformatiebank)
+- [G-Standaard download (Z-Index)](https://www.z-index.nl/product/g-standaard-download)
+- [Kostenoverzicht (Z-Index)](https://www.z-index.nl/kostenoverzicht)
+- [Achtergrondinformatie G-Standaard structuur (Z-Index, pdf)](https://www.z-index.nl/sites/z-index-nl/files/2025-04/Achtergrondinformatie%20G-Standaard%20structuur.pdf)
+- [Wat is de G-Standaard (KNMP)](https://www.knmp.nl/over-de-knmp/producten-en-diensten/wat-is-de-g-standaard)
+- [Module Medicatiebewaking, Prijs en Logistiek (KNMP)](https://www.knmp.nl/over-de-knmp/producten-en-diensten/modules-en-bestanden-knmp-kennisbank/module-medicatiebewaking)
 
 **M4. Dosering.**
 **Besluit 2026-12-12: gestructureerd.**
@@ -381,8 +473,8 @@ vastgelegd; geen medicatiegebruik, ook later niet zonder nieuw besluit.
 ## Taken
 | Stap | Wat | Versie |
 |---|---|---|
-| F0 | **Toets en besluiten** (alleen documentatie): `docs/compliance/recept-eisen.md` (M2, ook Opiumwet, met de gebruiker en de KNMP Kennisbank), keuze van de bron (M3), MDR-toets bijgewerkt (voorschrijfmodule, berekening van de hoeveelheid), #52 V6 afgerond, projectplan §5 (Opiumwet) en §6 bijgewerkt | geen release |
-| F1 | **Naslag geneesmiddelen** (M3): `naslag.js` met kind `medication`, inladen onder *Meer → Gegevens* zoals de ICPC, zoeken op naam en stof, meting van grootte en zoeksnelheid op de OnePlus; omzetscript en bestand buiten de repository | 0.9.0 |
+| F0 | **Toets en besluiten** (alleen documentatie): `docs/compliance/recept-eisen.md` (M2, ook Opiumwet, met de gebruiker en de KNMP Kennisbank), MDR-toets bijgewerkt (voorschrijfmodule, berekening van de hoeveelheid), #52 V6 afgerond, projectplan §5 (Opiumwet) en §6 bijgewerkt | geen release |
+| F1 | **Naslag geneesmiddelen** (M3): `naslag.js` met kind `medication`, bron en bronversie; omzetscript voor het CBG-bestand (`metadata.csv`) met sterkte en eenheid uit de naam en het Opiumwetkenmerk (voorstel M3); inladen onder *Meer → Gegevens* zoals de ICPC, zoeken op naam en stof, meting van grootte en zoeksnelheid op de OnePlus; omzetscript en bestand buiten de repository | 0.9.0 |
 | F2 | **Gegevensmodel** (M1, M4, M5, M10): `app/js/medication.js` met regels per veld, gestructureerde dosering, gebruiksvoorschrift als tekst en berekening van de hoeveelheid, kinds in formaat §6.3 en `RECORD_SCHEMAS`, effectieve periode als functie, vernietigen van alle records met het `patient_id` ongeacht kind (R1) met de test terugzetten → vernietigen, tests met verzonnen gegevens; geen UI | 0.9.1 |
 | F3 | **Medicatieoverzicht en afspraken** (M5, M6, M8, M9, M12): lint *Recept* wordt *Medicatie*; tabblad met het overzicht, starten, wijzigen, staken, corrigeren; *Eerdere versies* en *Dossier log*; eerst op het canvas | 0.9.2 |
 | F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, Opiumwetrecept volgens F0, regel `print`, herdruk met actuele voorschrijver en actuele (gecorrigeerde) afspraak met "gecorrigeerd op" (R2) en de test afdrukken → corrigeren → herdrukken, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.3 |
@@ -415,9 +507,10 @@ F4.
 | Tuchtrecht: de KNMG-richtlijn *Elektronisch voorschrijven* (2013) noemt het EVS de norm en voorschrijven buiten een EVS een uitzondering; Dahis is een afgedrukt recept zonder medicatiebewaking | De gebruiker legt in F0 vast wanneer en waarom Dahis wordt gebruikt (V10); vastleggen in `recept-eisen.md` en in de MDR-toets |
 | Apotheek weigert het recept (geen afleverplicht) | Volledig en leesbaar recept volgens de checklist; proef met een apotheker (F5) |
 | Verwarring tussen gecodeerd middel en vrije tekst | Vrije tekst overal gemarkeerd als *niet gecodeerd*; Opiumwet en eenheid verplicht in te vullen |
-| Verkeerd middel door een fout in de naslag | Code, naam en tabelversie in het record; naam en sterkte groot op het scherm en op de afdruk; de arts controleert vóór afdrukken |
+| Verkeerd middel door een fout in de naslag (ook sterkte of eenheid afgeleid uit de productnaam) | Bron, bronversie, registratienummer en productnaam in het record; sterkte en eenheid aanpasbaar; naam en sterkte groot op het scherm en op de afdruk; de arts controleert vóór afdrukken |
 | Gelicentieerde inhoud in de repository of in tests | Naslag alleen buiten de repository (`CLAUDE.md` §4); tests met verzonnen middelen; `privacy_check.py` |
 | Sluipend richting beslisondersteuning (MDR) | Grenzen hierboven; MDR-toets bijgewerkt in F0; geen melding die de app aan een middel koppelt |
+| Licentie van het CBG-bestand onbekend | Bestand en alles wat ervan is afgeleid buiten de repository en de Pages-site; de gebruiker laadt het zelf in (M3); de gebruiker kan het CBG naar de licentie vragen (U1) |
 | Naslag te groot voor `localStorage` | Meting in F1; anders een apart voorstel (schemawijziging, apart akkoord) |
 | Onversleutelde PDF of afdruk op het toestel | Zoals E4: melding vóór afdrukken en regel `print`; restrisico zoals bij het dossieroverzicht |
 | Herdruk toont andere gegevens dan de eerste afdruk | Bewust (M7, R2); de datum van het recept blijft zichtbaar (V8), een correctie staat erbij met datum |
@@ -469,11 +562,10 @@ F4.
 ## Uit te zoeken (stand 2026-12-12)
 | # | Wat | Wie | Nodig voor |
 |---|---|---|---|
-| U1 | Route naar een export van de G-Standaard (fair use bevestigd) | Gebruiker | F1 |
-| U2 | Vorm van de export: bestandsformaat, welke bestanden, bestandsbeschrijving | Gebruiker | F1 |
-| U3 | Velden per voorschrijfproduct: code, omschrijving, stof(fen), sterkte, vorm, toedieningsweg, eenheid, Opiumwetkenmerk (lijst I/II), versie en datum | Gebruiker, daarna Claude | F1, F2 |
-| U4 | Verschijningsfrequentie en aantal regels (opslaggrens) | Gebruiker | F1 |
-| U5 | Een paar voorbeeldregels buiten de repository, voor het omzetscript | Gebruiker | F1 |
+| U1 | Licentie van het CBG-bestand (optioneel: vragen aan het CBG); is die open, dan besluiten we opnieuw over het bestand in de repository | Gebruiker | geen taak (kan altijd) |
+| U2 | Opiumwetkenmerk: akkoord op het voorstel in M3 (koppeling aan de lijsten I en II, met de hand aan te zetten) of een andere bron | Gebruiker | F1 |
+| U3 | Route naar de G-Standaard voor later (abonnement, testbestand of afspraak via de gebruikersraad; fair use) | Gebruiker | na fase 3 |
+| U4, U5 | *Vervallen, afgehandeld in PR #95*: route, vorm, velden, omvang en voorbeeldregels van de bron (eerder U1–U5, voor de G-Standaard); het CBG-bestand is openbaar en beschreven in M3 | – | – |
 | U6 | Extra eisen aan een Opiumwetrecept (Opiumwet, Opiumwetbesluit) | Gebruiker (KNMP Kennisbank, wetten.overheid.nl) | F0, F4 |
 | U7 | Aanvullende receptgegevens in het Besluit en de Regeling Geneesmiddelenwet; tekst van art. 61 lid 1 Gmw; of er een nieuwere versie van art. 1 geldt | Gebruiker | F0 |
 | U8 | Situaties waarin Dahis wordt gebruikt tegenover de KNMG-richtlijn (V10) | Gebruiker | F0 |

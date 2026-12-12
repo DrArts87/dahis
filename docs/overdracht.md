@@ -2,7 +2,8 @@
 
 Bijgewerkt: 2026-12-12, na fase 2 (E0–E6, formaat 1 vastgesteld), #25
 (0.8.3) en fix 0.8.4 (#87, #81; uitgebracht als `v0.8.4`, proef in orde),
-en het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) (PR #94).
+en het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) (bron van
+geneesmiddelen in #95, het hele plan in PR #94).
 Volgende stap: taak **F0** van fase 3 (toets recepteisen, #54). Dit document is het
 startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind van elke
 taak.
@@ -229,8 +230,11 @@ Uit te zoeken door de gebruiker (plan, *Uit te zoeken*):
 - vóór F0: U6 (extra eisen Opiumwetrecept), U7 (Besluit en Regeling
   Geneesmiddelenwet, art. 61 lid 1, nieuwere versie van art. 1), U8
   (situaties tegenover de KNMG-richtlijn);
-- vóór F1: U1–U5 (route, vorm, velden, omvang en voorbeeldregels van een
-  export van de G-Standaard; fair use, bestand buiten de repository);
+- vóór F1: U2 (Opiumwetkenmerk: het voorstel in M3 of een andere bron). De
+  bron is besloten (#95): nu het open databestand van het CBG
+  (`metadata.csv`), de G-Standaard later (U3, na fase 3); bestand buiten de
+  repository, de gebruiker laadt het zelf in;
+- wanneer het uitkomt: U1 (de licentie van het CBG-bestand navragen);
 - vóór F2: U9 (NHG-Tabel 54);
 - vóór F5: U10 (een apotheker voor de proef).
 
@@ -279,7 +283,9 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 
 Geen. De raakpunten van fase 3 zijn besloten in het
 [plan fase 3](plans/2026-12-12-fase-3-medicatie.md); wat F0 nog moet
-vaststellen (onder meer de eisen aan een Opiumwetrecept) staat daar.
+vaststellen (onder meer de eisen aan een Opiumwetrecept) staat daar. De
+licentie van het CBG-bestand is onbekend; tot het CBG daarover iets zegt,
+blijft het bestand buiten de repository (U1).
 
 ## Een nieuwe chat starten
 
