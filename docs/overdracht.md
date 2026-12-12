@@ -1,9 +1,8 @@
 # Overdracht: stand van zaken
 
-Bijgewerkt: 2026-11-26, na taak 10 (fase 1 alpha geaccepteerd), stap A–C
-van het vervolgplan (issues, browsertests in CI, compliance-toets), stap D1
-en D2 (tot en met versie 0.5.2, proef in orde) en de werkwijze met het
-ontwerpcanvas en na de merge (#48). Dit document is het
+Bijgewerkt: 2026-12-12, na fase 2 (E0–E6, formaat 1 vastgesteld), #25
+(0.8.3) en fix 0.8.4 (#87, #81; uitgebracht als `v0.8.4`, proef in orde).
+Volgende stap: het plan voor **fase 3** (medicatie en recepten, #54). Dit document is het
 startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind van elke
 taak.
 
@@ -56,11 +55,15 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #84 | E6c, versie 0.8.2 (review keten #83): `patient_id` in elke logregel over een patiënt of dossiergegeven, ook na vernietigen (R3, formaat §8.2; oude regels zonder het veld blijven geldig); een bekend kind met een hoger `schema` wordt niet gelezen en de app blijft vergrendeld met de melding *eerst bijwerken* (R1, formaat §14, `V.RECORD_SCHEMAS`); de back-upherinnering gaat uit van de laatste `verify_backup` `confirmed` na de laatste `import` (R2, `V.lastConfirmedBackup`); bewaarbeleid van het log in `avg.md` (N10); NEN-tabel bijgewerkt (2024, N13, N14). Review PR #84: alle records en de teller worden vóór de regel `unlock` gelezen, het logboek erna (R4, R5) |
 | #85 | Uitkomst proef 0.8.0 en 0.8.2 (in orde); #24 op ☑ |
 | #86 | E6d ([plan E6](plans/2026-12-09-e6-keten-formaat.md)): formaat 1 **vastgesteld** (2026-12-12, `e006744`, app 0.8.2). Testbestand fase 2 (`tests/maak_testbestand.mjs`: voorschrijver, patiënten, dossiergegevens, correctie, vernietigd dossier, bevestigde back-up) naast het testbestand van fase 1 (hernoemd naar `testbestand-formaat-1-fase-1.json`); beide en `vectoren.json` bevroren met een SHA-256-test; terugzetten van beide in Node en Chrome. NEN-toets N7, N13, N14 en de aanvullende proef (h1–h4) in orde. Eindoordeel auditor: technisch akkoord voor echte dossiers; R1 (P3) is #87 |
+| #88 | Ketenreview afgevinkt na het eindoordeel van de auditor: **E6 en fase 2 afgerond**; #83 gesloten |
+| #89 | Versie 0.8.3 (#25): back-ups en compliance-documenten alleen op eigen apparaten (telefoon, laptopmap zonder synchronisatie, USB-stick); geen OneDrive meer, ook niet voor de registers. App-teksten bij de back-up aangepast; C1–C5 in `avg.md`; DPIA, NEN 7510, herstelprocedure en *vóór echte dossiers* bijgewerkt. Niet apart uitgebracht |
+| #90 | Fix 0.8.4: `maak_testbestand.mjs` en `maak_vectoren.mjs` weigeren een bevroren bestand te overschrijven (`tests/helpers/bevroren.mjs`, #87); *Eerdere versies*, *Dossier log* en *Logboek* zetten scherm en inhoud in één `set()` bij openen, verlaten, herstel na ontgrendelen en `halt()` (#81, review R1, besluit B1); routetests toetsen de vaste regel bij iedere melding (`watchRule`). Uitgebracht als `v0.8.4` (met 0.8.3); proef op de OnePlus (7 stappen) in orde |
 
-**Live**: Pages is ingericht; release `v0.8.2` (codehash
-`25b3da3d9276800df14c932a1688073918702379b2e1218199a80c057ff4961d`) staat op
+**Live**: Pages is ingericht; release `v0.8.4` (codehash
+`1963ad4697cef2aca3fbfebee4252593ba97cfdcdf108345e0ef6226a124adaa`) staat op
 `https://drarts87.github.io/dahis/` (controleer met `sw.js` op de site), met
-0.8.1 erin; proef 0.8.0 en 0.8.2 in orde ([plan E6](plans/2026-12-09-e6-keten-formaat.md)).
+0.8.3 erin; proef 0.8.4 op 2026-12-12 in orde (alle 7 stappen). Daarvoor
+`v0.8.2` met 0.8.1 erin; proef 0.8.0 en 0.8.2 in orde ([plan E6](plans/2026-12-09-e6-keten-formaat.md)).
 Daarvoor `v0.7.2` met 0.6.2, 0.7.0 en 0.7.1 erin. De gebruiker heeft 0.7.2 op de OnePlus nagelopen
 via de *Dahis proeflijst*: in orde (uitkomst in het
 [plan E4 en E5](plans/2026-11-29-e4-overzicht.md)). Meting patiënten op de
@@ -79,10 +82,13 @@ Taakstatus volgens het [plan fase 1](plans/2026-11-25-fase-1-fundament.md) §5:
 taak 1–10 klaar. De acceptatietest
 ([plan taak 10](plans/2026-11-26-taak-10-acceptatie.md)) is op 2026-11-26
 met versie 0.3.1 uitgevoerd: alle stappen in orde. Fase 1 is **alpha
-geaccepteerd**; nog steeds **alleen testgegevens** tot de voorwaarden voor
-echte dossiers rond zijn (zie *Besluiten*). Verder volgens het
-[vervolgplan](plans/2026-11-26-vervolgplan.md); stap D1 en D2 zijn klaar
-(tot en met 0.5.2); nu **stap E** (fase 2, patiëntenbestand).
+geaccepteerd**. Verder volgens het
+[vervolgplan](plans/2026-11-26-vervolgplan.md): stap A–D2 en stap E (fase 2,
+patiëntenbestand, E0–E6) zijn klaar; formaat 1 is vastgesteld. Nog steeds
+**alleen testgegevens** (en de eigen gegevens van de voorschrijver) tot de
+laatste punten van [vóór echte dossiers](compliance/voor-echte-dossiers.md)
+rond zijn: de eerste hersteltest (januari 2027 of eerder) en, voor recepten,
+de eisen aan een recept (fase 3). Nu: **fase 3**.
 
 ## Belangrijkste documenten
 
@@ -94,7 +100,8 @@ echte dossiers rond zijn (zie *Besluiten*). Verder volgens het
   [plan fase 1](plans/2026-11-25-fase-1-fundament.md): besluiten, taken met
   testeisen, acceptatiecriteria, **voorwaarde voor echte dossiers**.
 - [`docs/formaat.md`](formaat.md): het versleutelings- en opslagformaat.
-  Concept tot na taak 3–7, de metingen op de OnePlus en een volgende review.
+  Formaat 1 is **vastgesteld** (E6d, 2026-12-12); wijzigen alleen met een
+  nieuw formaatnummer en migratie (§14).
 - [Reviews](reviews/2026-11-25-reviews.md): bevindingen van de auditor en de
   afspraken daarover; A1–A4 verwerkt.
 - [`docs/compliance/`](compliance/): AVG (verwerkers, bewaarbeleid
@@ -198,44 +205,63 @@ echte dossiers rond zijn (zie *Besluiten*). Verder volgens het
 
 ## Volgende stap
 
-Volgens het [vervolgplan](plans/2026-11-26-vervolgplan.md): stap A, B, C
-en D1 (#23, versie 0.4.0), de tests (#28, 0.4.1), fix 0.4.2 (#31), vaste kop
-en lint (#34, 0.4.3), instellingen met vaste keuzes (#35, 0.4.4) en het
-restrisico van Recente apps (#37), D2 (voorschrijver, #39, 0.5.0), fix 0.5.1
-(#45) en 0.5.2 (handtekening en stapnummers, #47; release en proef in orde)
-zijn klaar. Fase 2 volgens het
-[plan fase 2](plans/2026-11-26-fase-2-patientenbestand.md): E0 (0.5.3, #51),
-E1 (gegevensmodel, #56) en E2 (lijst, zoeken, nieuwe patiënt, openen; #59,
-uitgebracht als 0.6.1) en fix 0.6.2 (#63, nog niet uitgebracht) staan op
-`main`. E2b (UI-browsertest) is gestopt. **E3** (0.7.0, #65) en fix 0.7.1
-(#71) staan op `main`, nog niet uitgebracht. **E4, E5 en #72** (0.7.2) staan
-in één PR volgens het [plan E4 en E5](plans/2026-11-29-e4-overzicht.md)
-(#74), uitgebracht als `v0.7.2`; proef op de OnePlus in orde. **E5b**
-(0.8.0: eerdere versies #75, terug waar je was #76, bevestigde back-up #24)
-staat op `main` (#78), uitgebracht als `v0.8.0`; proef in orde. **E6** volgens het [plan E6](plans/2026-12-09-e6-keten-formaat.md):
-E6a (0.8.1, #80), de [reviewgids](reviews/2026-12-keten.md) (E6b, #82) en de
-eerste ronde van E6c (0.8.2, #84; review op #83) staan op `main`, uitgebracht als
-`v0.8.2`; herreview, NEN-toets en proef afgerond; formaat 1 vastgesteld (E6d, #86); eindoordeel van de auditor: technisch akkoord. #25 is gesloten met 0.8.3 (#89): back-ups alleen op eigen apparaten. Fix 0.8.4: de scripts overschrijven de bevroren testbestanden niet meer (#87), en scherm en inhoud van Eerdere versies, Dossier log en Logboek veranderen in één melding (#81). Nog open vóór echte gegevens: de eerste hersteltest; daarna fase 3
-(#54) en SOEP. Elk plan begint met de
-open issues en het referentiemodel (`CLAUDE.md` §4); #43 en #44 eerst als
-voorstel op het canvas. Open issues:
+**Fase 3: medicatie en recepten** (vervolgplan, projectplan §6 *Fase 3*,
+[#54](https://github.com/DrArts87/dahis/issues/54)). Eerst één plan,
+`docs/plans/JJJJ-MM-DD-fase-3-medicatie.md`, naar het voorbeeld van het
+[plan fase 2](plans/2026-11-26-fase-2-patientenbestand.md): doel, omvang,
+taken (F0, F1, … met elk een eigen plan en PR), risico's en
+acceptatiecriteria. Pas bouwen na akkoord. Het plan begint met:
+
+1. **Open issues nagelopen** (`CLAUDE.md` §4): #54 gaat mee. Geraakt of te
+   beoordelen: #18 (biometrie, later), #30 (delen mislukt), #33 (Recente
+   apps, restrisico), #73 (sorteren), #77 (tekengrootte).
+2. **Referentiemodel nagelopen**, met per raakpunt een voorstel ter
+   beslissing (zie #54):
+   - records en namen volgens *Medicatieproces 9*: medicamenteuze
+     behandeling, medicatieafspraak, verstrekkingsverzoek, eventueel
+     medicatiegebruik, in plaats van `prescription`;
+   - het afgedrukte voorschrift: verplichte gegevens volgens de
+     Geneesmiddelenwet en de Regeling Geneesmiddelenwet, en de verhouding tot
+     het elektronische medicatievoorschrift (in Dahis is afdrukken de gewone
+     weg). Dit sluit het punt *Eisen aan een recept* in
+     [vóór echte dossiers](compliance/voor-echte-dossiers.md) af;
+   - de bron van geneesmiddelen: CBG-open data of de G-Standaard (fair use
+     voor eigen gebruik). Een tabel zonder licentie komt nooit in de
+     repository; zoals bij de ICPC (NHG-Tabel 24, `app/js/naslag.js`) laadt de
+     gebruiker hem zelf in;
+   - reden van voorschrijven, wijzigen en staken (koppeling met episode en
+     ICPC);
+   - raakpunten met de voorschrijver en handtekening
+     ([toets #52](compliance/voorschrijver-referentiemodel.md)), met de
+     overgevoeligheden uit fase 2 (R5, alleen tonen) en met het logboek
+     ([toets #53](compliance/logboek-referentiemodel.md));
+   - formaat: nieuwe kinds in formaat 1 (een kind met een eigen `schema`;
+     geen nieuw formaatnummer nodig, formaat §6.3 en §14). Is er toch een
+     formaatwijziging nodig, dan een nieuw nummer, migratie en nieuwe,
+     bevroren testbestanden (`tests/helpers/bevroren.mjs`).
+3. **Grenzen**: geen medicatiebewaking, interactiecontrole of doseeradvies
+   zonder apart besluit (MDR, `CLAUDE.md` §1, [MDR-toets](compliance/mdr.md));
+   achtergrondkennis over geneesmiddelen vraagt Claude aan de gebruiker (KNMP
+   Kennisbank, `CLAUDE.md` §4), niet uit het eigen geheugen.
+4. **UI**: nieuwe schermen (recept, medicatieoverzicht) eerst als voorstel op
+   het [ontwerpcanvas](ui/ontwerpcanvas.md); het lint heeft al *Recept*.
+
+Daarnaast, buiten fase 3 (de gebruiker):
+- eerste hersteltest volgens de [herstelprocedure](compliance/herstelprocedure.md)
+  §6 (januari 2027 of eerder; in de agenda);
+- de aanvulling op het DPIA-besluit voor #25 (concept buiten de repository)
+  invullen en ondertekenen.
+
+Open issues (2026-12-12):
 [#18](https://github.com/DrArts87/dahis/issues/18) (biometrie, later),
-[#24](https://github.com/DrArts87/dahis/issues/24) (bevestigde externe kopie
-van de back-up; bij het vaststellen van formaat 1, blokkade vóór echte
-dossiers), [#25](https://github.com/DrArts87/dahis/issues/25) (cloudopslag
-en art. 28 AVG; vóór echte dossiers),
 [#30](https://github.com/DrArts87/dahis/issues/30) (delen via het deelmenu
-mislukt; uitzoeken met de foutnaam) en
+mislukt; uitzoeken met de foutnaam),
 [#33](https://github.com/DrArts87/dahis/issues/33) (voorbeeld in Recente
 apps; restrisico geaccepteerd),
-[#46](https://github.com/DrArts87/dahis/issues/46) (galago op lege schermen;
-in E2), [#52](https://github.com/DrArts87/dahis/issues/52) (voorschrijver en
-referentiemodel), [#53](https://github.com/DrArts87/dahis/issues/53)
-(logboek en referentiemodel), [#54](https://github.com/DrArts87/dahis/issues/54)
-(fase 3 volgens Medicatieproces 9),
-[#55](https://github.com/DrArts87/dahis/issues/55) (projectplan §3) en
-[#87](https://github.com/DrArts87/dahis/issues/87) (generator mag een bevroren
-testbestand niet overschrijven; review #86 R1).
+[#54](https://github.com/DrArts87/dahis/issues/54) (fase 3 volgens
+Medicatieproces 9),
+[#73](https://github.com/DrArts87/dahis/issues/73) (alle patiënten sorteren)
+en [#77](https://github.com/DrArts87/dahis/issues/77) (tekengrootte).
 
 Ontwerpcanvas *Dahis – Schermen*: op Productie staan alle schermen van
 0.7.2, met kop en lint uit de app gehaald met een hulpscript (wegwerpprofiel,
@@ -251,14 +277,16 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 
 ## Openstaande beslissingen
 
-Geen. De punten van na taak 10 (browsertests in CI, review van de keten,
-PBKDF2) zijn op 2026-11-26 besloten; zie het vervolgplan.
+De raakpunten van fase 3 (zie *Volgende stap*); ze worden voorgelegd in het
+plan van fase 3. Verder geen.
 
 ## Een nieuwe chat starten
 
-Voorbeeld van een eerste bericht:
+Voorbeeld van een eerste bericht voor fase 3:
 
-> Lees `CLAUDE.md` en `docs/overdracht.md`. Controleer of de laatste PR
-> gemerged is en zet je branch opnieuw op vanaf `main`. Maak daarna het plan
-> voor de volgende stap uit het vervolgplan, met de open issues en de
-> auditpunten die daarbij horen, en wacht op mijn akkoord.
+> Lees `CLAUDE.md` en `docs/overdracht.md`. Controleer dat `main` op 0.8.4
+> staat (#90) en zet je branch opnieuw op vanaf `main`. Lees het
+> [vervolgplan](plans/2026-11-26-vervolgplan.md), projectplan §6 *Fase 3*,
+> issue #54 en het plan van fase 2 als voorbeeld. Maak daarna het plan voor
+> fase 3 (medicatie en recepten), met de open issues en per raakpunt met het
+> referentiemodel een voorstel ter beslissing, en wacht op mijn akkoord.
