@@ -56,21 +56,23 @@ kluis en de back-up op het toestel en bevat geen persoonsgegevens.
 | Dienst | Wat er staat | Persoonsgegevens? | Afspraak |
 |---|---|---|---|
 | Telefoon (Chrome, IndexedDB) | Alle dossiers, versleuteld | Ja, alleen versleuteld | Eigen toestel; geen verwerker |
-| OneDrive (privéaccount Microsoft) | Versleutelde back-ups (`.dahis`); compliance-documenten (besluitenlog, DPIA-besluit, incidentenregister, checklist apparaten) | Back-ups: versleuteld, Microsoft heeft de sleutel niet. Incidentenregister: alleen patiëntnummers (gepseudonimiseerd, blijven persoonsgegevens). Eigen naam van de arts in de besluiten | Geen verwerkersovereenkomst (privéaccount). Restrisico geaccepteerd door de verwerkingsverantwoordelijke, 2026-11-26 ([DPIA](dpia.md) §6) |
+| Laptop en USB-stick (eigen apparaten) | Versleutelde back-ups (`.dahis`); compliance-documenten (besluitenlog, DPIA-besluit, incidentenregister, checklist apparaten) alleen op de laptop | Back-ups: versleuteld. Incidentenregister: alleen patiëntnummers (gepseudonimiseerd, blijven persoonsgegevens). Eigen naam van de arts in de besluiten | Eigen apparaten; geen verwerker. De map op de laptop synchroniseert niet met een clouddienst (#25, 2026-12-12) |
+| OneDrive | Niet meer voor Dahis (#25, 2026-12-12); tot dan versleutelde back-ups met testgegevens en de compliance-documenten | — | Restrisico van 2026-11-26 vervallen |
 | GitHub (repository, Pages) | Code en documentatie, openbaar | Nee (regel in `CLAUDE.md`, `privacy_check.py` in CI) | Geen verwerker |
 | Google Calendar (agenda *App onderhoud*) | Onderhoudsafspraken (hersteltest, updates, herziening) | Nee | Geen verwerker |
 | Claude (ontwikkeling) | Code en documentatie | Nee: nooit echte gegevens in sessies, issues of documenten | Geen verwerker |
 
 ### Incidentenregister en pseudonimisering
-- Het incidentenregister staat op OneDrive en bevat per incident alleen
+- Het incidentenregister staat lokaal op de laptop en bevat per incident alleen
   **patiëntnummers**, geen namen, geboortedata of andere details die naar
   een persoon leiden (dus ook niet "mijn dochter" of een datum met een
   diagnose).
-- De koppeling van nummer naar persoon staat **niet** op OneDrive. Tot
+- De koppeling van nummer naar persoon staat **niet** in het register. Tot
   fase 2 zijn er geen echte patiënten; daarna staat de koppeling
   versleuteld in de app zelf.
 - Gepseudonimiseerde gegevens blijven persoonsgegevens (AVG overweging 26);
-  daarom geldt het restrisico van OneDrive hierboven ook voor het register.
+  daarom staat het register alleen op de laptop, met schijfversleuteling
+  (checklist apparaten), en niet in een clouddienst.
 
 ## Rechten van betrokkenen
 - **Inzage en afschrift** (AVG art. 15, WGBO art. 7:456): *Dossier →
@@ -95,23 +97,22 @@ kluis en de back-up op het toestel en bevat geen persoonsgegevens.
 - Back-ups zijn versleuteld (zie `docs/formaat.md`) en worden minstens
   wekelijks gemaakt; de app herinnert eraan na 7 dagen. De app downloadt
   het bestand (Delen via het deelmenu werkt niet op de OnePlus, issue #30);
-  bewaar het daarna op
-  OneDrive (zie *Verwerkers en diensten*). Vanaf 0.8.0 (#24) vink je daarna
+  kopieer het daarna naar de laptop of de USB-stick (zie *Verwerkers en
+  diensten*). Vanaf 0.8.0 (#24) vink je daarna
   in de app aan dat het bestand daar staat; de herinnering telt vanaf die
   bevestiging.
 - **Hersteltest**: elk kwartaal volgens de
   [herstelprocedure](herstelprocedure.md) §6 (agenda *App onderhoud*).
-- **Bestemming**: back-ups gaan alleen naar Downloads op de telefoon en de
-  afgesproken privé-OneDrive; niet per mail en niet naar andere diensten. De
-  app verwijst bij Downloaden naar de afgesproken cloudmap. Rol van
-  de aanbieder, art. 28 AVG en doorgifte buiten de EER: nog te beoordelen
-  vóór echte dossiers ([#25](https://github.com/DrArts87/dahis/issues/25)).
+- **Bestemming**: back-ups staan alleen op eigen apparaten: Downloads op de
+  telefoon, de laptop (een map die niet synchroniseert) en een USB-stick die
+  apart van de laptop ligt. Geen clouddienst, niet per mail en niet via een
+  berichtenapp. De app noemt bij Downloaden de laptop of USB-stick
+  ([#25](https://github.com/DrArts87/dahis/issues/25), 2026-12-12).
 - **Bewaarbeleid**: bewaar de laatste vier wekelijkse back-ups en verwijder
-  oudere, in Downloads én op OneDrive, **ook uit de prullenbak** (OneDrive
-  bewaart verwijderde bestanden standaard nog ongeveer 30 dagen) en let op
-  versiegeschiedenis. Zonder het legen van de prullenbak staat een
-  vernietigd dossier eerder ongeveer acht dan vier weken in back-ups. Hoe dat
-  wordt gecontroleerd, hoort bij #25. Na downloaden herinnert de
+  oudere, in Downloads, op de laptop en op de USB-stick, **ook uit de
+  prullenbak** van de laptop en *Recent verwijderd* op de telefoon. Zonder
+  dat staat een vernietigd dossier langer dan vier weken in back-ups. De
+  controle staat als vaste afspraak in de agenda (#25). Na downloaden herinnert de
   app eraan, met de datum van de vorige back-up (vanaf 0.4.0,
   [#19](https://github.com/DrArts87/dahis/issues/19)); de app kan niet zien
   welke bestanden er buiten de app staan.
@@ -123,20 +124,19 @@ kluis en de back-up op het toestel en bevat geen persoonsgegevens.
   opnieuw uit.
 
 ### Cloudopslag van back-ups beoordelen (#25)
-Invulkader voor de verwerkingsverantwoordelijke, vóór echte dossiers
-([#25](https://github.com/DrArts87/dahis/issues/25), plan E6). De vragen
-komen uit het issue. Claude vult hier niets in: dit is een eigen
-beoordeling, geen juridisch advies. Na het invullen gaat #25 dicht (in de PR
-met de antwoorden) en gaat het punt op [vóór echte dossiers](voor-echte-dossiers.md)
-op ☑.
+Beoordeling van de verwerkingsverantwoordelijke, vóór echte dossiers
+([#25](https://github.com/DrArts87/dahis/issues/25), plan E6). Eigen
+beoordeling, geen juridisch advies. Besluit: **geen cloudopslag**; back-ups
+en compliance-documenten alleen op eigen apparaten. Vastgelegd als
+aanvulling op het DPIA-besluit (buiten de repository).
 
 | # | Vraag | Antwoord en onderbouwing | Datum |
 |---|---|---|---|
-| C1 | Welke bestemmingen voor back-ups van echte gegevens zijn toegestaan? (nu: Downloads op de telefoon en de privé-OneDrive; niet per mail) | *In te vullen* | |
-| C2 | Welke rol heeft de aanbieder (verwerker of niet), en waarom? | *In te vullen* | |
-| C3 | Als verwerker: welke afspraken vraagt art. 28 AVG, en zijn die met een privé-account te maken? Zo niet: welke andere bestemming (bijvoorbeeld een tweede eigen apparaat of een versleutelde USB-stick)? | *In te vullen* | |
-| C4 | Hoe is doorgifte buiten de EER (AVG hoofdstuk V) beoordeeld? | *In te vullen* | |
-| C5 | Hoe wordt het wekelijks verwijderen gecontroleerd, inclusief prullenbak en versiegeschiedenis? | *In te vullen* | |
+| C1 | Welke bestemmingen voor back-ups van echte gegevens zijn toegestaan? | Alleen eigen apparaten: Downloads op de telefoon, de laptop (map zonder synchronisatie, gecontroleerd) en een USB-stick die apart van de laptop ligt. Geen clouddienst, mail of berichtenapp. Downloads gaat niet mee in een cloudback-up van de telefoon (gecontroleerd) | 2026-12-12 |
+| C2 | Welke rol heeft de aanbieder (verwerker of niet), en waarom? | Vervalt: er is geen aanbieder. OneDrive wordt niet meer gebruikt voor back-ups of compliance-documenten | 2026-12-12 |
+| C3 | Als verwerker: welke afspraken vraagt art. 28 AVG, en zijn die met een privé-account te maken? Zo niet: welke andere bestemming (bijvoorbeeld een tweede eigen apparaat of een versleutelde USB-stick)? | Met een privé-account niet te regelen. Gekozen: een tweede eigen apparaat (laptop) en een USB-stick; art. 28 is dan niet van toepassing | 2026-12-12 |
+| C4 | Hoe is doorgifte buiten de EER (AVG hoofdstuk V) beoordeeld? | Vervalt: geen doorgifte, alle kopieën staan op eigen apparaten | 2026-12-12 |
+| C5 | Hoe wordt het wekelijks verwijderen gecontroleerd, inclusief prullenbak en versiegeschiedenis? | Vaste afspraak in de agenda: de laatste vier bewaren op telefoon, laptop en USB-stick; de prullenbak van de laptop en *Recent verwijderd* op de telefoon legen. Zonder clouddienst geen versiegeschiedenis | 2026-12-12 |
 
 ## Logboek: bewaartermijn
 Besluit verwerkingsverantwoordelijke 2026-12-11 (review van de keten, N10).
@@ -169,7 +169,7 @@ het besluit te ondertekenen vóór echte dossiers.
 - Een verloren telefoon met een sterk wachtwoord op de app is in de regel
   geen meldplichtig risico; uitgelekte sleutels of leesbare gegevens wel.
 - Elk incident, ook als het niet gemeld hoeft te worden, vastleggen in
-  het incidentenregister op OneDrive, met alleen patiëntnummers (zie
+  het incidentenregister op de laptop, met alleen patiëntnummers (zie
   *Incidentenregister en pseudonimisering*). Wat te doen bij verlies of een
   afwijking: [herstelprocedure](herstelprocedure.md).
 
