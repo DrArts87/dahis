@@ -2,9 +2,10 @@
 
 Bijgewerkt: 2026-12-12, na fase 2 (E0–E6, formaat 1 vastgesteld), #25
 (0.8.3) en fix 0.8.4 (#87, #81; uitgebracht als `v0.8.4`, proef in orde),
-en het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) (bron van
-geneesmiddelen in #95, het hele plan in PR #94).
-Volgende stap: taak **F0** van fase 3 (toets recepteisen, #54). Dit document is het
+het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) (bron van
+geneesmiddelen in #95, het hele plan in PR #94) en taak F0
+([toets recepteisen](compliance/recept-eisen.md), K1–K6).
+Volgende stap: taak **F1** van fase 3 (naslag geneesmiddelen, #54). Dit document is het
 startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind van elke
 taak.
 
@@ -59,6 +60,7 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #86 | E6d ([plan E6](plans/2026-12-09-e6-keten-formaat.md)): formaat 1 **vastgesteld** (2026-12-12, `e006744`, app 0.8.2). Testbestand fase 2 (`tests/maak_testbestand.mjs`: voorschrijver, patiënten, dossiergegevens, correctie, vernietigd dossier, bevestigde back-up) naast het testbestand van fase 1 (hernoemd naar `testbestand-formaat-1-fase-1.json`); beide en `vectoren.json` bevroren met een SHA-256-test; terugzetten van beide in Node en Chrome. NEN-toets N7, N13, N14 en de aanvullende proef (h1–h4) in orde. Eindoordeel auditor: technisch akkoord voor echte dossiers; R1 (P3) is #87 |
 | #88 | Ketenreview afgevinkt na het eindoordeel van de auditor: **E6 en fase 2 afgerond**; #83 gesloten |
 | #89 | Versie 0.8.3 (#25): back-ups en compliance-documenten alleen op eigen apparaten (telefoon, laptopmap zonder synchronisatie, USB-stick); geen OneDrive meer, ook niet voor de registers. App-teksten bij de back-up aangepast; C1–C5 in `avg.md`; DPIA, NEN 7510, herstelprocedure en *vóór echte dossiers* bijgewerkt. Niet apart uitgebracht |
+| F0 | Toets recepteisen ([plan F0](plans/2026-12-12-f0-recepteisen.md)): [`recept-eisen.md`](compliance/recept-eisen.md) met de geldende wetteksten (Gmw art. 1 pp en 61, Besluit Gmw art. 6, Regeling Gmw art. 6.11 met 23 stoffen, Opiumwetbesluit art. 3 en 8), checklists A en B en besluiten K1–K6; MDR-toets (voorschrijfmodule), #52 V6, projectplan §5 en §6, plan fase 3 bijgewerkt. Alleen documentatie |
 | #90 | Fix 0.8.4: `maak_testbestand.mjs` en `maak_vectoren.mjs` weigeren een bevroren bestand te overschrijven (`tests/helpers/bevroren.mjs`, #87); *Eerdere versies*, *Dossier log* en *Logboek* zetten scherm en inhoud in één `set()` bij openen, verlaten, herstel na ontgrendelen en `halt()` (#81, review R1, besluit B1); routetests toetsen de vaste regel bij iedere melding (`watchRule`). Uitgebracht als `v0.8.4` (met 0.8.3); proef op de OnePlus (7 stappen) in orde |
 
 **Live**: Pages is ingericht; release `v0.8.4` (codehash
@@ -104,7 +106,8 @@ de eisen aan een recept (fase 3). Nu: **fase 3**, volgens het
   testeisen, acceptatiecriteria, **voorwaarde voor echte dossiers**.
 - [Plan fase 3](plans/2026-12-12-fase-3-medicatie.md): medicatie en
   recepten; besluiten M1–M12 en V1–V11, taken F0–F6, onderzoekspunten
-  U1–U10.
+  U1–U10. [Toets recepteisen](compliance/recept-eisen.md) (F0): wat er op
+  een recept en een Opiumwetrecept moet, met bron en besluiten K1–K6.
 - [`docs/formaat.md`](formaat.md): het versleutelings- en opslagformaat.
   Formaat 1 is **vastgesteld** (E6d, 2026-12-12); wijzigen alleen met een
   nieuw formaatnummer en migratie (§14).
@@ -214,29 +217,38 @@ de eisen aan een recept (fase 3). Nu: **fase 3**, volgens het
 **Fase 3: medicatie en recepten**
 ([plan fase 3](plans/2026-12-12-fase-3-medicatie.md),
 [#54](https://github.com/DrArts87/dahis/issues/54)). Het plan is besloten
-(M1–M12, V1–V11, grenzen) en ligt als PR #94 bij de auditor. Elke taak
+(M1–M12, V1–V11, grenzen; PR #94). Elke taak
 F0–F6 krijgt een eigen plan en PR; pas bouwen na akkoord.
 
-1. **F0, toets en besluiten** (alleen documentatie, geen release):
-   `docs/compliance/recept-eisen.md` met de eisen aan een recept
-   (Geneesmiddelenwet art. 1 lid 1 pp, Opiumwet), de keuze van de bron, de
-   bijgewerkte MDR-toets (voorschrijfmodule, berekende hoeveelheid), #52 V6
-   afgerond en projectplan §5 (Opiumwetmiddelen gaan mee) en §6 bijgewerkt.
-2. Daarna F1 naslag (0.9.0), F2 gegevensmodel (0.9.1), F3 overzicht en
-   afspraken (0.9.2), F4 recept afdrukken en herhalen (0.9.3), F5 proef met
-   een apotheker en F6 afronden (0.10.0, `Closes #54`).
+1. **F0, toets en besluiten**: klaar (2026-12-12,
+   [toets recepteisen](compliance/recept-eisen.md)). Besluiten K1–K6: een
+   apotheker beoordeelt in F5 of de afgedrukte handtekening volstaat (anders
+   de lege regel); kenmerk *Opiumwetrecept (art. 3)* bij lijst I en tien
+   stoffen van lijst II, niet uit te zetten; hoeveelheid in letters, maximum
+   per etmaal en "Herhalingen: geen"; reden van voorschrijven standaard aan
+   bij 23 stoffen; herdruk "vervangt het recept van"; alle velden van de
+   voorschrijver op het recept.
+2. **F1, naslag geneesmiddelen** (0.9.0): eigen plan met de twijfelgevallen
+   van het Opiumwetkenmerk (U2, art. 8 lid 2, vrije tekst), de koppeling aan
+   de 23 stoffen en de keuze tussen meeleveren of zelf inladen van het
+   CBG-bestand.
+3. Daarna F2 gegevensmodel (0.9.1), F3 overzicht en afspraken (0.9.2), F4
+   recept afdrukken en herhalen (0.9.3), F5 proef met een apotheker en F6
+   afronden (0.10.0, `Closes #54`).
 
 Uit te zoeken door de gebruiker (plan, *Uit te zoeken*):
-- vóór F0: U6 (extra eisen Opiumwetrecept), U7 (Besluit en Regeling
-  Geneesmiddelenwet, art. 61 lid 1, nieuwere versie van art. 1), U8
-  (situaties tegenover de KNMG-richtlijn);
-- vóór F1: U2 (Opiumwetkenmerk: het voorstel in M3 of een andere bron). De
+- vóór F1: U2 (twijfelgevallen van het Opiumwetkenmerk). De
   bron is besloten (#95): nu het open databestand van het CBG
   (`metadata.csv`), de G-Standaard later (U3, na fase 3). De licentie is
   vrij te gebruiken (U1, onderzocht door de gebruiker); of het bestand wordt
   meegeleverd of door de gebruiker wordt ingeladen, besluit het plan van F1;
 - vóór F2: U9 (NHG-Tabel 54);
 - vóór F5: U10 (een apotheker voor de proef).
+
+Netwerk van de cloudomgeving: naast het referentiemodel en het CBG ook de
+open data van de Wettenbank (`zoekservice.overheid.nl`,
+`repository.officiele-overheidspublicaties.nl`); wetten.overheid.nl zelf
+weigert automatische bezoekers.
 
 Grenzen blijven: geen medicatiebewaking, interactiecontrole of doseeradvies
 (MDR, `CLAUDE.md` §1); een hoeveelheid uit dosering × duur mag als voorzet.
@@ -282,17 +294,16 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 ## Openstaande beslissingen
 
 Geen. De raakpunten van fase 3 zijn besloten in het
-[plan fase 3](plans/2026-12-12-fase-3-medicatie.md); wat F0 nog moet
-vaststellen (onder meer de eisen aan een Opiumwetrecept) staat daar. Het
+[plan fase 3](plans/2026-12-12-fase-3-medicatie.md) en de
+[toets recepteisen](compliance/recept-eisen.md) (K1–K6). Het
 CBG-bestand is vrij te gebruiken (U1); meeleveren of zelf inladen is een
 voorstel in het plan van F1.
 
 ## Een nieuwe chat starten
 
-Voorbeeld van een eerste bericht voor taak F0 (na de merge van #94):
+Voorbeeld van een eerste bericht voor taak F1 (na de merge van F0):
 
-> Lees `CLAUDE.md` en `docs/overdracht.md`. Controleer dat `main` het plan
-> van fase 3 bevat (#94) en zet je branch opnieuw op vanaf `main`. Lees het
-> [plan fase 3](plans/2026-12-12-fase-3-medicatie.md). Maak daarna het plan
-> voor taak F0 (toets recepteisen), met mijn uitkomsten van U6–U8, en wacht
-> op mijn akkoord.
+> Lees `CLAUDE.md` en `docs/overdracht.md`. Zet je branch opnieuw op vanaf
+> `main`. Lees het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) en de
+> [toets recepteisen](compliance/recept-eisen.md). Maak daarna het plan voor
+> taak F1 (naslag geneesmiddelen) en wacht op mijn akkoord.

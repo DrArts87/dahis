@@ -156,9 +156,14 @@ De gegevens staan op één apparaat en moeten 20 jaar bewaard blijven (WGBO).
   Commercieel aanbieden of gebruik door anderen vraagt licenties bij NHG en
   Z-Index.
 - **Recept**: afdrukbaar met de wettelijk vereiste gegevens
-  (Geneesmiddelenwet art. 67 en onderliggende regeling). *De precieze eisen
-  nog nalopen* voordat de module in gebruik gaat. Met de hand ondertekenen.
-- **Opiumwetmiddelen** (lijst I en II): niet in v1.
+  (Geneesmiddelenwet art. 1 lid 1 pp en onderliggende regelingen), volgens de
+  [toets recepteisen](../compliance/recept-eisen.md) (fase 3, F0,
+  2026-12-12). Standaard de afgedrukte handtekening van de voorschrijver,
+  optioneel een lege regel om met de hand te tekenen; een apotheker
+  beoordeelt het testrecept (F5).
+- **Opiumwetmiddelen** (lijst I en II): gaan mee (besluit 2026-12-12), met
+  de eisen van Opiumwetbesluit art. 3 waar die gelden (eigen blad,
+  hoeveelheid in letters, maximum per etmaal).
 - Elk recept wordt een record bij de patiënt en een regel in het
   medicatieoverzicht.
 
@@ -193,9 +198,14 @@ Afgerond 2026-11-26: fase 1 alpha geaccepteerd (taak 10); vervolg in het
 - [ ] Bewaartermijn per dossier zichtbaar
 
 ### Fase 3: medicatie en recepten
-- [ ] Importscript CBG-data
-- [ ] Medicatieoverzicht per patiënt (start, stop, reden)
-- [ ] Recept maken en afdrukken; herhaalrecept
+Volgens het [plan fase 3](2026-12-12-fase-3-medicatie.md):
+- [x] F0 toets recepteisen ([plan](2026-12-12-f0-recepteisen.md), 2026-12-12)
+- [ ] F1 naslag geneesmiddelen (CBG-bestand; was: importscript CBG-data)
+- [ ] F2 gegevensmodel
+- [ ] F3 medicatieoverzicht per patiënt (start, wijzigen, stop, reden)
+- [ ] F4 recept afdrukken; herhaalrecept
+- [ ] F5 proef met een apotheker
+- [ ] F6 afronden
 
 ## 7. Toekomst (niet in v1)
 

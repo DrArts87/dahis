@@ -1,6 +1,6 @@
 # Toets: voorschrijver tegenover Medewerker en Medicatieproces 9 (#52)
 
-Status: besloten (2026-11-29): V1 = A, gebouwd in 0.7.2
+Status: besloten (2026-11-29): V1 = A, gebouwd in 0.7.2; V6 afgerond in fase 3, F0 (2026-12-12)
 Hoort bij: [plan E4 en E5](../plans/2026-11-29-e4-overzicht.md), R13; issue #52
 Bronnen: NHG HIS-Referentiemodel, publieksversie: *Medewerkeradministratie*
 (node 1165), *Medewerker* (node 1913), thema *Medicatie* (node 8),
@@ -39,7 +39,7 @@ een presentatierol kiest.
 | V3 | Primaire autorisatierol (NHG-Tabel 71) | Ontbreekt; één gebruiker met alle rechten | Niet van toepassing | Vastleggen als bewuste afwijking (één gebruiker) |
 | V4 | Identificatie (BIG, AGB, UZI) | BIG (11 cijfers) en AGB (8 cijfers), allebei verplicht; geen UZI | Past | Geen wijziging; UZI pas bij elektronisch voorschrijven (fase 3 of later) |
 | V5 | Niet verwijderen, datum uit dienst | Eén record dat met nieuwe versies wordt bijgewerkt; oude versies blijven bewaard (formaat §6.2). Geen datum uit dienst | Past deels | Geen wijziging zolang er één voorschrijver is; bij meer voorschrijvers een eigen plan |
-| V6 | Gegevens op het recept (naam, BIG, AGB, praktijk, adres, contact) | Alle tien velden verplicht | Past, voorlopig | Bij fase 3 toetsen aan Medicatieproces 9 en de wettelijke eisen aan een recept; die toets hoort bij het plan van fase 3 (#54). De gebruiker heeft daarvoor toegang tot de KNMP Kennisbank (`CLAUDE.md` §4) |
+| V6 | Gegevens op het recept (naam, BIG, AGB, praktijk, adres, contact) | Alle tien velden verplicht | Past, voorlopig | **Afgerond 2026-12-12** ([toets recepteisen](recept-eisen.md), K6): alle tien velden komen op het recept. Dat is meer dan de wet vraagt (Gmw art. 1 pp: naam en werkadres; Opiumwetbesluit art. 3: ook voorletters, woonplaats en telefoonnummer), zodat de apotheek alles kan vinden. Geen schemawijziging |
 | V7 | Handtekening bij de medewerker of bij het voorschrift | Eén record `signature` bij de voorschrijver; komt in fase 3 op het afgedrukte recept | Past | Geen wijziging: de handtekening hoort bij de medewerker en wordt op elk voorschrift afgedrukt |
 | V8 | Logging van wijzigingen | `create` of `update` van `prescriber` en `signature`, zonder inhoud; elke versie blijft bewaard | Past | Geen wijziging. De voorschrijver is geen dossier-item van een patiënt; de Wijzigingslog (correcties, vernietigen) geldt hier niet |
 
@@ -50,4 +50,4 @@ een presentatierol kiest.
   zegt letterlijk: "Bij een medewerker **kan** een presentatierol worden
   vastgelegd. [...] De presentatierol is in vrije tekst"; het is dus geen
   harde eis.
-- V2, V5 en V6 gaan mee naar het plan van fase 3 (`Zie #54`).
+- V2, V5 en V6 gaan mee naar het plan van fase 3 (`Zie #54`). V6 is afgerond in F0 (K6); V2 en V5 blijven *niet* (plan fase 3, M7).
