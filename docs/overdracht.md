@@ -215,7 +215,7 @@ in één PR volgens het [plan E4 en E5](plans/2026-11-29-e4-overzicht.md)
 staat op `main` (#78), uitgebracht als `v0.8.0`; proef in orde. **E6** volgens het [plan E6](plans/2026-12-09-e6-keten-formaat.md):
 E6a (0.8.1, #80), de [reviewgids](reviews/2026-12-keten.md) (E6b, #82) en de
 eerste ronde van E6c (0.8.2, #84; review op #83) staan op `main`, uitgebracht als
-`v0.8.2`; herreview, NEN-toets en proef afgerond; formaat 1 vastgesteld (E6d, #86); eindoordeel van de auditor: technisch akkoord. Nog open vóór echte gegevens: #25; daarna fase 3
+`v0.8.2`; herreview, NEN-toets en proef afgerond; formaat 1 vastgesteld (E6d, #86); eindoordeel van de auditor: technisch akkoord. #25 is gesloten met 0.8.3 (#89): back-ups alleen op eigen apparaten. Fix 0.8.4: de scripts overschrijven de bevroren testbestanden niet meer (#87), en scherm en inhoud van Eerdere versies, Dossier log en Logboek veranderen in één melding (#81). Nog open vóór echte gegevens: de eerste hersteltest; daarna fase 3
 (#54) en SOEP. Elk plan begint met de
 open issues en het referentiemodel (`CLAUDE.md` §4); #43 en #44 eerst als
 voorstel op het canvas. Open issues:

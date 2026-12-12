@@ -11,6 +11,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import * as C from '../app/js/crypto.js';
 import * as V from '../app/js/vault.js';
 import { readPatient } from '../app/js/patient.js';
@@ -62,6 +64,17 @@ test('testbestanden van formaat 1 zijn bevroren, net als de testvectoren', () =>
     assert.equal(createHash('sha256').update(raw(name)).digest('hex'), hash, name);
   }
 });
+
+// #87: de scripts overschrijven een bevroren bestand niet, maar weigeren
+// vooraf met een melding; het bestand blijft byte voor byte gelijk.
+for (const [script, name] of [['maak_testbestand.mjs', 'fixtures/testbestand-formaat-1.json'], ['maak_vectoren.mjs', 'fixtures/vectoren.json']]) {
+  test(script + ' weigert het bevroren ' + name + ' te overschrijven', () => {
+    const res = spawnSync(process.execPath, [fileURLToPath(new URL('./' + script, import.meta.url))], { encoding: 'utf8' });
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /Geweigerd: .* bestaat al en is bevroren/);
+    assert.equal(createHash('sha256').update(raw(name)).digest('hex'), FROZEN[name]);
+  });
+}
 
 for (const { name, fixture } of FILES) {
   test('testbestand formaat 1 (' + name + '): samenvatting klopt', async () => {

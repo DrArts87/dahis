@@ -900,6 +900,9 @@ van toen.
   `tests/fixtures/vectoren.json` bevroren: een test controleert hun SHA-256.
   Ze worden nooit opnieuw gemaakt; een formaatwijziging krijgt een nieuw
   formaatnummer met eigen testbestanden en vectoren, naast deze.
+  `tests/maak_testbestand.mjs` en `tests/maak_vectoren.mjs` weigeren een
+  bestaand uitvoerbestand te overschrijven (#87); een nieuw formaat krijgt
+  zijn bestanden onder een nieuwe naam.
 - Back-ups lezen gaat via een lezer per formaatnummer in de header
   (`vault.js`); een nummer zonder lezer (nieuwer dan de app) geeft de melding
   dat de app eerst moet worden bijgewerkt.

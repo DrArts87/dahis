@@ -15,10 +15,15 @@
 // Het bestand staat als tekst in JSON, want .dahis-bestanden weigert
 // tools/privacy_check.py terecht.
 //
+// Het script weigert een bestaand uitvoerbestand te overschrijven (#87).
+//
 // Gebruik:  node tests/maak_testbestand.mjs
-import { writeFileSync } from 'node:fs';
+import { refuseIfExists, writeNew } from './helpers/bevroren.mjs';
 import * as V from '../app/js/vault.js';
 import { TEST_ITERATIONS, TEST_PRESCRIBER, TEST_SIGNATURE, TEST_BSN_FAILING } from './helpers/kluis.mjs';
+
+const OUT = new URL('./fixtures/testbestand-formaat-1.json', import.meta.url);
+refuseIfExists(OUT);
 
 const PASSWORD = 'testbestand formaat een fase twee';
 const NOW = new Date('2026-12-12T12:00:00.000Z');
@@ -102,5 +107,5 @@ const fixture = {
   logregels: store.audit.length,
   bestand: text,
 };
-writeFileSync(new URL('./fixtures/testbestand-formaat-1.json', import.meta.url), JSON.stringify(fixture, null, 2) + '\n');
+writeNew(OUT, JSON.stringify(fixture, null, 2) + '\n');
 console.log('testbestand-formaat-1.json:', text.length, 'bytes,', store.audit.length, 'logregels,', records.length, 'records');

@@ -2773,6 +2773,24 @@ test('review PR #78, R3: terug vanuit het zoekscherm leest Eerdere versies opnie
   assert.deepEqual([app.state.work.tab, app.state.work.sub], ['more', 'about']);
 });
 
+// #81: de vaste regel geldt bij iedere melding (subscribe), niet alleen na
+// elke stap. Afwijkingen worden verzameld en aan het eind van de test getoond.
+function watchRule(app, rule) {
+  const broken = [];
+  app.subscribe(() => {
+    try { rule(app, 'melding'); } catch (err) { if (broken.length < 5) broken.push(err.message); }
+  });
+  return () => assert.deepEqual(broken, [], 'vaste regel bij iedere melding');
+}
+
+// Bij een melding mag de inhoud nog leeg zijn (laden); elders is hij leeg.
+function logRuleLoading(app, label) {
+  const sub = app.state.work.sub;
+  if (sub !== 'dossier-log') assert.equal(app.state.dossierLog, null, label + ': dossier log op scherm ' + sub);
+  if (sub !== 'audit') assert.equal(app.state.audit, null, label + ': logboek op scherm ' + sub);
+  assert.equal(sub === 'audit', app.auditOpen, label + ': auditOpen op scherm ' + sub);
+}
+
 // Vaste regel van Eerdere versies (review PR #78, R4): op het scherm zijn de
 // versies gezet (list null tijdens het laden), elders zijn ze null.
 function versionsRule(app, label) {
@@ -2795,6 +2813,7 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   app.showItemForm(MED_KIND, 'new');
   assert.equal(await app.saveItem(HYP_INPUT), true);
   const itemId = app.state.openItemId;
+  const checkEach = watchRule(app, versionsRule);
   const step = async (label, fn) => { await fn(); versionsRule(app, label); };
   const versionsOpen = (target) => app.state.work.sub === 'versions' && app.state.versions.target === target && app.state.versions.list !== null;
 
@@ -2884,6 +2903,7 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   versionsRule(again, 'ontgrendeld');
   assert.equal(again.state.work.sub, 'patient-data', 'versies worden na ontgrendelen Persoonsgegevens');
   await again.lock();
+  checkEach();
 });
 
 test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kiest, blijft daar', async () => {
@@ -2938,6 +2958,7 @@ function logRule(app, label) {
 
 test('#79: één route voor Dossier log; de vaste regel geldt na elke route', async () => {
   const { dev, app, patientId } = await dossierApp();
+  const checkEach = watchRule(app, logRuleLoading);
   const step = async (label, fn) => { await fn(); logRule(app, label); };
   const before = canon(dev.backend.disk);
 
@@ -3022,10 +3043,12 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   logRule(next, 'ontgrendeld');
   assert.equal(next.state.work.sub, 'dossier-log', 'terug waar je was (#76), opnieuw ingelezen');
   await next.lock();
+  checkEach();
 });
 
 test('#79: één route voor het Logboek; de vaste regel geldt na elke route', async () => {
   const { dev, app } = await dossierApp();
+  const checkEach = watchRule(app, logRuleLoading);
   const step = async (label, fn) => { await fn(); logRule(app, label); };
   const toData = () => app.showScreen('more', 'data');
 
@@ -3097,6 +3120,7 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   logRule(next, 'ontgrendeld');
   assert.deepEqual([next.state.work.tab, next.state.work.sub], ['more', 'audit']);
   await next.lock();
+  checkEach();
 });
 
 // --- Review van de keten (#83) ------------------------------------------------------------
