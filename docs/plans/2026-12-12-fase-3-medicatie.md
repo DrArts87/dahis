@@ -1,7 +1,7 @@
 # Plan fase 3: medicatie en recepten
 
 Status: **concept**; besluiten gebruiker 2026-12-12 verwerkt (M1–M12, grenzen,
-V1–V11); wacht op akkoord op het hele plan
+V1–V11) en review ronde 1 (R1, R2) verwerkt; ter review in PR #94
 Datum: 2026-12-12
 Hoort bij: [vervolgplan](2026-11-26-vervolgplan.md) (fase 3),
 [projectplan](2026-11-25-projectplan.md) §5 en §6 *Fase 3*, issue
@@ -299,6 +299,16 @@ afdruk). De records bewaren daarom geen versie van `prescriber` of
 `signature`.
 - Een herdruk toont de oorspronkelijke datum van het recept, met "herdruk"
   en de datum van de herdruk erbij (besluit V8).
+- **Besluit 2026-12-12 (review R2, optie a): een herdruk toont de actuele,
+  gecorrigeerde versie van de medicatieafspraak.** Een correctie (`update`
+  met detail `correction`) herstelt een fout; die fout opnieuw afdrukken is
+  niet de bedoeling. Is de afspraak na de eerste afdruk gecorrigeerd, dan
+  staat op de herdruk naast "herdruk" ook "gecorrigeerd op" met de datum
+  van de correctie, zodat inhoud en aanduiding kloppen. Een andere dosering
+  voorschrijven is geen correctie maar een wijziging: een nieuwe afspraak
+  met een nieuw verstrekkingsverzoek (M1, M12). Het verzoek bewaart daarom
+  geen versie van de afspraak. Getest: afdrukken → dosering corrigeren →
+  herdrukken.
 - V2 soort functie (NHG-Tabel 2): nog steeds niet; zonder berichten naar de
   apotheek heeft de code geen functie. V5 datum uit dienst: niet (één
   voorschrijver). V6: afgerond door F0 (welke velden op het recept).
@@ -336,6 +346,21 @@ afdruk). De records bewaren daarom geen versie van `prescriber` of
   verzonnen afspraken en verzoeken, ook bevroren na F6.
 - Een patiënt vernietigen wist ook de nieuwe kinds (zelfde regel:
   alles met `patient_id`); getest.
+- **Besluit 2026-12-12 (review R1).** Een app tot en met 0.9.0 laadt en
+  vernietigt alleen de dossiersoorten die ze kent (`DOSSIER_KINDS` in
+  `patientstore.js`); na terugzetten van een back-up met medicatie in zo'n
+  versie blijven afspraken en verzoeken achter bij *Dossier vernietigen*.
+  Daarom:
+  - vanaf F2 verzamelt *Dossier vernietigen* **alle** records met het
+    `patient_id`, ook van een kind dat de app niet kent, zodat een
+    volgende fase dit gat niet opnieuw heeft;
+  - een back-up met medicatie is niet bedoeld voor een app vóór 0.9.1. Er
+    zijn nog geen echte databases in omloop, dus er is geen oudere echte
+    back-up die dit raakt; een technische blokkade (formaatwijziging) is
+    niet nodig;
+  - getest: terugzetten → dossier vernietigen laat niets met dat
+    `patient_id` achter, naast behoud van onbekende kinds bij opnieuw
+    exporteren.
 - Dit raakt het databaseschema in de zin van `CLAUDE.md` §1 (nieuwe kinds):
   akkoord op M1 en M10 geldt als dat aparte akkoord.
 
@@ -358,9 +383,9 @@ vastgelegd; geen medicatiegebruik, ook later niet zonder nieuw besluit.
 |---|---|---|
 | F0 | **Toets en besluiten** (alleen documentatie): `docs/compliance/recept-eisen.md` (M2, ook Opiumwet, met de gebruiker en de KNMP Kennisbank), keuze van de bron (M3), MDR-toets bijgewerkt (voorschrijfmodule, berekening van de hoeveelheid), #52 V6 afgerond, projectplan §5 (Opiumwet) en §6 bijgewerkt | geen release |
 | F1 | **Naslag geneesmiddelen** (M3): `naslag.js` met kind `medication`, inladen onder *Meer → Gegevens* zoals de ICPC, zoeken op naam en stof, meting van grootte en zoeksnelheid op de OnePlus; omzetscript en bestand buiten de repository | 0.9.0 |
-| F2 | **Gegevensmodel** (M1, M4, M5, M10): `app/js/medication.js` met regels per veld, gestructureerde dosering, gebruiksvoorschrift als tekst en berekening van de hoeveelheid, kinds in formaat §6.3 en `RECORD_SCHEMAS`, effectieve periode als functie, vernietigen, tests met verzonnen gegevens; geen UI | 0.9.1 |
+| F2 | **Gegevensmodel** (M1, M4, M5, M10): `app/js/medication.js` met regels per veld, gestructureerde dosering, gebruiksvoorschrift als tekst en berekening van de hoeveelheid, kinds in formaat §6.3 en `RECORD_SCHEMAS`, effectieve periode als functie, vernietigen van alle records met het `patient_id` ongeacht kind (R1) met de test terugzetten → vernietigen, tests met verzonnen gegevens; geen UI | 0.9.1 |
 | F3 | **Medicatieoverzicht en afspraken** (M5, M6, M8, M9, M12): lint *Recept* wordt *Medicatie*; tabblad met het overzicht, starten, wijzigen, staken, corrigeren; *Eerdere versies* en *Dossier log*; eerst op het canvas | 0.9.2 |
-| F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, Opiumwetrecept volgens F0, regel `print`, herdruk met actuele voorschrijver, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.3 |
+| F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, Opiumwetrecept volgens F0, regel `print`, herdruk met actuele voorschrijver en actuele (gecorrigeerde) afspraak met "gecorrigeerd op" (R2) en de test afdrukken → corrigeren → herdrukken, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.3 |
 | F5 | **Proef met een apotheek** (geen code, akkoord gebruiker): de gebruiker legt een afgedrukt testrecept (verzonnen patiënt, ook een Opiumwetrecept) voor aan een apotheker: is het compleet en leesbaar? Uitkomst in `recept-eisen.md` | geen release |
 | F6 | **Afronden**: testbestand fase 3 (M10), review van de keten voor de nieuwe kinds door de auditor, *Eisen aan een recept* in *vóór echte dossiers* afgevinkt, `Closes #54` | 0.10.0 |
 
@@ -395,11 +420,11 @@ F4.
 | Sluipend richting beslisondersteuning (MDR) | Grenzen hierboven; MDR-toets bijgewerkt in F0; geen melding die de app aan een middel koppelt |
 | Naslag te groot voor `localStorage` | Meting in F1; anders een apart voorstel (schemawijziging, apart akkoord) |
 | Onversleutelde PDF of afdruk op het toestel | Zoals E4: melding vóór afdrukken en regel `print`; restrisico zoals bij het dossieroverzicht |
-| Herdruk toont andere gegevens dan de eerste afdruk | Bewust (M7); de datum van het recept blijft zichtbaar (V8) |
+| Herdruk toont andere gegevens dan de eerste afdruk | Bewust (M7, R2); de datum van het recept blijft zichtbaar (V8), een correctie staat erbij met datum |
 | Opiumwetrecept voldoet niet aan de extra eisen | Eisen in F0, kenmerk uit de naslag, eigen tests en een Opiumwetrecept in de proef met de apotheker (F5) |
 | Berekende hoeveelheid klopt niet (eenheid, zo nodig, afronden) | Voorzet altijd zichtbaar en aan te passen; tests per soort dosering |
 | Effectieve periode verkeerd berekend | Functie met tests over wijzigen, staken en een ingangsdatum in de toekomst |
-| Oude back-ups of een oudere app | Alleen nieuwe kinds (M10); test dat een back-up met de nieuwe kinds in de oudere lezer intact blijft; bevroren testbestanden ongewijzigd |
+| Oude back-ups of een oudere app | Alleen nieuwe kinds (M10); test dat een back-up met de nieuwe kinds in de oudere lezer intact blijft; bevroren testbestanden ongewijzigd. Een app vóór 0.9.1 vernietigt de medicatie niet mee (R1): zo'n back-up is niet voor die versies bedoeld, en vanaf F2 wist vernietigen elk kind met het `patient_id` |
 | Echte gegevens te vroeg | Alleen testgegevens tot F6; herhaald in elke releasetekst en proef |
 
 ## Acceptatiecriteria (fase 3)
@@ -414,7 +439,10 @@ F4.
 - Elke afdruk of PDF geeft één regel `print` vóór het afdrukvenster (tests).
 - Na vergrendelen staat er geen medicatiegegeven meer in de toestand van de
   app (tests).
-- Vernietigen van een dossier wist ook alle afspraken en verzoeken (tests).
+- Vernietigen van een dossier wist ook alle afspraken en verzoeken, ook na
+  terugzetten van een back-up (tests).
+- Een herdruk na een correctie toont de gecorrigeerde afspraak met
+  "gecorrigeerd op" (tests).
 - Beide bevroren testbestanden en het nieuwe testbestand fase 3 zijn terug
   te zetten; de controles uit `CLAUDE.md` §2 slagen per taak.
 - Geen gelicentieerde tabel in de repository of op de Pages-site.
