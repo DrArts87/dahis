@@ -1099,7 +1099,7 @@ test('#76: standaard werkstand versleuteld in meta; terug waar je was binnen 8 u
 });
 
 test('D1: geen KDF-upgrade bij de herstelsleutel; het nieuwe wachtwoord krijgt 2.000.000', async () => {
-  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1.json', import.meta.url), 'utf8'));
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const dev = device(REAL_ITERATIONS);
   const app = dev.controller();
   await app.start();
@@ -1136,7 +1136,7 @@ test('D1 en #19: na downloaden of delen de herinnering met de vorige back-up', a
 // --- Review PR #23 ------------------------------------------------------------------------
 
 test('review PR #23 P1-3: mislukte commit van unlock met KDF-upgrade: niets gelogd, opnieuw proberen lukt', async () => {
-  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1.json', import.meta.url), 'utf8'));
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const dev = device(REAL_ITERATIONS);
   const app = dev.controller();
   await app.start();
@@ -1182,7 +1182,7 @@ test('review PR #23 P1-3: mislukte commit van unlock met KDF-upgrade: niets gelo
 });
 
 test('review PR #23 P1-3: verbergen tijdens unlock met KDF-upgrade: geen sessie; daarna werkt het wachtwoord', async () => {
-  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1.json', import.meta.url), 'utf8'));
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const dev = timedDevice(REAL_ITERATIONS);
   const app = dev.controller();
   await app.start();
@@ -1438,7 +1438,7 @@ test('D2: de voorschrijver gaat mee in de back-up en komt terug bij terugzetten'
 });
 
 test('D2: na herstel met de herstelsleutel eerst de vaste stap als de gegevens ontbreken', async () => {
-  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1.json', import.meta.url), 'utf8'));
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const dev = device();
   const app = dev.controller();
   await app.start();

@@ -457,8 +457,10 @@ test('#76 en #24: werkstand en bevestigde back-up duurzaam in IndexedDB; werksta
   await IdbBackend.deleteDatabase(name);
 });
 
-test('testbestand formaat 1 terugzetten op IndexedDB, met wachtwoord en met herstelsleutel', async () => {
-  const fixture = await (await fetch('fixtures/testbestand-formaat-1.json')).json();
+// Beide testbestanden van formaat 1: fase 1 en fase 2 (formaat §14, plan E6d).
+for (const fixtureName of ['testbestand-formaat-1-fase-1.json', 'testbestand-formaat-1.json']) {
+test('testbestand formaat 1 terugzetten op IndexedDB, met wachtwoord en met herstelsleutel (' + fixtureName + ')', async () => {
+  const fixture = await (await fetch('fixtures/' + fixtureName)).json();
   const file = C.utf8(fixture.bestand);
   const clock = clockAt(T0);
   const routes = [
@@ -475,12 +477,14 @@ test('testbestand formaat 1 terugzetten op IndexedDB, met wachtwoord en met hers
     await V.fullCheck(backend.store, session);
     for (const r of fixture.records) {
       const rec = await V.readRecord(backend.store, session, r.id);
-      assert(r.deleted ? rec.content.deleted === true : rec.content.data.omschrijving === r.data.omschrijving, 'record ' + r.id);
+      assert(r.deleted ? rec.content.deleted === true : JSON.stringify(rec.content.data) === JSON.stringify(r.data), 'record ' + r.id);
     }
+    for (const id of fixture.vernietigd || []) assert(await V.readRecord(backend.store, session, id) === null, 'vernietigd ' + id);
     backend.close();
     await IdbBackend.deleteDatabase(name);
   }
 });
+}
 
 // --- Handtekening (0.5.2): tekenen, afbeelding, tonen op echte canvas -------------------
 // Alleen een getekende krabbel uit de test zelf, nooit een echte handtekening.
