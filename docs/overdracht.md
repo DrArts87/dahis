@@ -54,6 +54,8 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #80 | E6a, versie 0.8.1 ([plan E6](plans/2026-12-09-e6-keten-formaat.md)): *Dossier log* en *Logboek* volgen dezelfde vaste regel als *Eerdere versies* (één toestand, één ingang via de open-functie, één uitgang; `showScreen` weigert deze schermen en laat hun inhoud los bij verlaten). Lost op: na loepje → *Terug* bleven beide op "Bezig" staan; bij een leesfout terug naar het dossier of Gegevens met de melding. Routetest over alle routes (#79) |
 | #82 | E6b: [reviewgids](reviews/2026-12-keten.md) voor de review van de keten en invulkader C1–C5 voor #25 in `avg.md`. Review op #83: *eerst oplossen* (R1–R3, NEN-tabel) |
 | #84 | E6c, versie 0.8.2 (review keten #83): `patient_id` in elke logregel over een patiënt of dossiergegeven, ook na vernietigen (R3, formaat §8.2; oude regels zonder het veld blijven geldig); een bekend kind met een hoger `schema` wordt niet gelezen en de app blijft vergrendeld met de melding *eerst bijwerken* (R1, formaat §14, `V.RECORD_SCHEMAS`); de back-upherinnering gaat uit van de laatste `verify_backup` `confirmed` na de laatste `import` (R2, `V.lastConfirmedBackup`); bewaarbeleid van het log in `avg.md` (N10); NEN-tabel bijgewerkt (2024, N13, N14). Review PR #84: alle records en de teller worden vóór de regel `unlock` gelezen, het logboek erna (R4, R5) |
+| #85 | Uitkomst proef 0.8.0 en 0.8.2 (in orde); #24 op ☑ |
+| (PR) | E6d ([plan E6](plans/2026-12-09-e6-keten-formaat.md)): formaat 1 **vastgesteld** (2026-12-12, `e006744`, app 0.8.2). Testbestand fase 2 (`tests/maak_testbestand.mjs`: voorschrijver, patiënten, dossiergegevens, correctie, vernietigd dossier, bevestigde back-up) naast het testbestand van fase 1 (hernoemd naar `testbestand-formaat-1-fase-1.json`); beide en `vectoren.json` bevroren met een SHA-256-test; terugzetten van beide in Node en Chrome. NEN-toets N7, N13, N14 en de aanvullende proef (h1–h4) in orde |
 
 **Live**: Pages is ingericht; release `v0.8.2` (codehash
 `25b3da3d9276800df14c932a1688073918702379b2e1218199a80c057ff4961d`) staat op
@@ -190,7 +192,7 @@ echte dossiers rond zijn (zie *Besluiten*). Verder volgens het
 | `app/js/vault.js` | Bewerkingen op een opslag in het geheugen; schrijfacties als voorbereide transacties. Bewaakt zelf de termijn van de volledige controle, de reservering en een nieuwe schrijfsleutel na een ongeldige reservering (`nextPrelude`). Logboek lezen met `readAuditPage`. Back-up: `exportTx`, `buildBackupFile`, `verifyExportedBackup`, `verifyBackupTx`, `checkBackupFile`, `restoreTx`; lezer per formaatnummer |
 | `app/js/store.js` | IndexedDB (`IdbBackend`, schema v1, `durability: 'strict'`), `WriteQueue` (alle schrijfacties één voor één, met eerst wat de kluis nodig heeft; meldt een verschuldigde controle via `onCheck`), Web Lock (`openStorage`), opslagstatus |
 | `tools/` | `release.py`, `iconen.py`, `privacy_check.py` |
-| `tests/` | Node: `*.test.mjs` (o.a. `controller`, `settings`, `i18n`, `benchmark`, `sw` met nagebootste Cache-API); Python: `test_*.py`; vectoren in `tests/fixtures/vectoren.json` (`maak_vectoren.mjs` alleen bij een bewuste formaatwijziging); testbestand formaat 1 in `tests/fixtures/testbestand-formaat-1.json` (`maak_testbestand.mjs`, idem); `dom` (invoer bewaren en geheime velden wissen); browser: `browser.html` en `browser.mjs` (echte IndexedDB, 16 tests), in CI en lokaal via `run_browser.mjs` (Chrome zonder scherm, wegwerpprofiel, alleen Node-standaardmodules) |
+| `tests/` | Node: `*.test.mjs` (o.a. `controller`, `settings`, `i18n`, `benchmark`, `sw` met nagebootste Cache-API); Python: `test_*.py`; vectoren in `tests/fixtures/vectoren.json` (`maak_vectoren.mjs` alleen bij een bewuste formaatwijziging); testbestanden formaat 1 in `tests/fixtures/testbestand-formaat-1-fase-1.json` en `testbestand-formaat-1.json` (fase 2, `maak_testbestand.mjs`); beide en `vectoren.json` bevroren met een SHA-256-test (E6d); `dom` (invoer bewaren en geheime velden wissen); browser: `browser.html` en `browser.mjs` (echte IndexedDB, 16 tests), in CI en lokaal via `run_browser.mjs` (Chrome zonder scherm, wegwerpprofiel, alleen Node-standaardmodules) |
 | `.github/workflows/controle.yml` | Verplichte controles: Python 3.9 en 3.12, JavaScript, Browsertests (Chrome), privacy |
 | `.github/workflows/pages.yml` | Publiceren van `app/` op Pages bij een versietag, na dezelfde controles en een controle van tag en versie |
 
@@ -213,7 +215,7 @@ in één PR volgens het [plan E4 en E5](plans/2026-11-29-e4-overzicht.md)
 staat op `main` (#78), uitgebracht als `v0.8.0`; proef in orde. **E6** volgens het [plan E6](plans/2026-12-09-e6-keten-formaat.md):
 E6a (0.8.1, #80), de [reviewgids](reviews/2026-12-keten.md) (E6b, #82) en de
 eerste ronde van E6c (0.8.2, #84; review op #83) staan op `main`, uitgebracht als
-`v0.8.2`; daarna de herreview van de keten op #83, formaat 1 vaststellen (E6d) en #25, en pas dan echte gegevens; daarna fase 3
+`v0.8.2`; herreview, NEN-toets en proef afgerond; formaat 1 vastgesteld (E6d, PR). Nog open vóór echte gegevens: het eindoordeel van de auditor op E6d en #25; daarna fase 3
 (#54) en SOEP. Elk plan begint met de
 open issues en het referentiemodel (`CLAUDE.md` §4); #43 en #44 eerst als
 voorstel op het canvas. Open issues:

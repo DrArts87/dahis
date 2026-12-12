@@ -1,8 +1,7 @@
 # Plan E6: review van de keten en formaat 1 vaststellen
 
-Status: akkoord gebruiker 2026-12-09 (punten 1–5); E6a (#80), E6b (#82) en de eerste ronde
-van E6c (#84, 0.8.2) op `main`; v0.8.2 uitgebracht en nagelopen; volgende stap: herreview
-van de keten op #83, daarna E6d
+Status: E6a–E6c op `main` (#80, #82, #84, #85); NEN-toets en proef afgerond
+(2026-12-12); E6d (formaat 1 vastgesteld) in een PR
 Datum: 2026-12-09
 Hoort bij: [plan fase 2](2026-11-26-fase-2-patientenbestand.md), stap E6
 Soort: `docs`, `test` en `fix`; geen nieuwe functies, geen release (behalve
@@ -105,3 +104,10 @@ Vier kleine PR's achter elkaar, elk met een eigen review:
   r1, r2 en t1–t6, t8 en t9 in orde, zonder opmerkingen. Stap t7
   (vergrendelen op *Dossier log*) is niet gedaan; het gedrag is gedekt door
   de routetest uit #79 en kan bij een volgende proef mee.
+- **0.8.2, aanvulling na de herreview** (2026-12-12): h1 (downloaden zonder
+  bevestigen), h2 (direct sluiten), h3 (mislukte upload) en h4 (vergrendelen
+  op *Dossier log*, alsnog t7) in orde. De herinnering blijft staan tot de
+  gebruiker bevestigt.
+- **NEN 7513:2024**: N7, N13 en N14 door de gebruiker getoetst aan de
+  normtekst (2026-12-12): geen nieuwe bevindingen.
+

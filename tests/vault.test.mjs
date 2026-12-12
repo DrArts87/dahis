@@ -518,7 +518,7 @@ test('iterations in tests: minimum toegestaan, buiten de grenzen van het formaat
 });
 
 test('KDF-upgrade in de unlock-transactie: 600.000 wordt 2.000.000, zelfde wachtwoord, één transactie', async () => {
-  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1.json', import.meta.url), 'utf8'));
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const store = V.emptyStore();
   V.applyTx(store, (await V.restoreTx(C.utf8(fixture.bestand), { password: fixture.wachtwoord }, { now: NOW })).tx);
   assert.equal(store.meta.kdf.iterations, 600000);
@@ -539,7 +539,7 @@ test('KDF-upgrade in de unlock-transactie: 600.000 wordt 2.000.000, zelfde wacht
 });
 
 test('geen KDF-upgrade bij de herstelsleutel', async () => {
-  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1.json', import.meta.url), 'utf8'));
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const store = V.emptyStore();
   V.applyTx(store, (await V.restoreTx(C.utf8(fixture.bestand), { password: fixture.wachtwoord }, { now: NOW })).tx);
   const { session } = await V.unlock(store, { recoveryKey: fixture.herstelsleutel });

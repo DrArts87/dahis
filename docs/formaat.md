@@ -1,17 +1,19 @@
 # Formaat: versleuteling, opslag en back-up
 
 Formaat: **1**
-Status: concept voor de alpha, herzien na vier reviewrondes (2026-11-25);
-tekst van §3.8, §9.1, §9.2 en §9.4 verduidelijkt na de code-audit en de
-review van taak 4; metingen in §2.4 en §9.4 (taak 6); aangevuld na de review
-van de keten (issue #83, 2026-12-11): §5.1, §8.2 (`patient_id`), §11.3, §14.
-Wordt *vastgesteld* na taak 3 (implementatie en testvectoren), de metingen op
-het referentietoestel en een volgende review. Tot dan kan formaat 1 nog zonder
-migratie wijzigen, omdat er geen echte gegevens in bestaan.
-Hoort bij: [plan fase 1](plans/2026-11-25-fase-1-fundament.md)
+Status: **vastgesteld** op 2026-12-12 (plan E6, stap E6d), op `main`
+`e006744`, met de app 0.8.2 (codehash
+`25b3da3d9276800df14c932a1688073918702379b2e1218199a80c057ff4961d`).
+Voorgeschiedenis: concept voor de alpha, herzien na vier reviewrondes
+(2026-11-25); tekst van §3.8, §9.1, §9.2 en §9.4 verduidelijkt na de
+code-audit en de review van taak 4; metingen in §2.4 en §9.4 (taak 6);
+aangevuld na de review van de keten (issue #83, 2026-12-11): §5.1, §8.2
+(`patient_id`), §11.3, §14.
+Hoort bij: [plan fase 1](plans/2026-11-25-fase-1-fundament.md),
+[plan E6](plans/2026-12-09-e6-keten-formaat.md)
 
-Na vaststelling is dit document een **contract** met alle gegevens en
-back-ups die met Dahis zijn gemaakt. Een implementatie houdt zich er byte voor
+Dit document is een **contract** met alle gegevens en back-ups die met
+Dahis zijn gemaakt. Een implementatie houdt zich er byte voor
 byte aan. Wijzigen kan dan alleen met een nieuw formaatnummer en een migratie
 (§14).
 
@@ -887,9 +889,17 @@ van toen.
   verplichte back-up.
 - Per formaat een testbestand in `tests/fixtures/` (verzonnen inhoud, bekend
   testwachtwoord); elke versie moet ze allemaal kunnen terugzetten. Formaat
-  1: `tests/fixtures/testbestand-formaat-1.json` (het bestand als tekst in
-  JSON, met wachtwoord en herstelsleutel; `.dahis`-bestanden weigert de
-  privacycontrole), getest in `tests/testbestand.test.mjs` en in de browser.
+  1 heeft er twee (het bestand als tekst in JSON, met wachtwoord en
+  herstelsleutel; `.dahis`-bestanden weigert de privacycontrole):
+  `testbestand-formaat-1-fase-1.json` (fase 1: alleen `test_*`-records,
+  logregels zonder `patient_id`) en `testbestand-formaat-1.json` (fase 2:
+  voorschrijver, patiënten, dossiergegevens, een correctie, een vernietigd
+  dossier en een bevestigde back-up; `tests/maak_testbestand.mjs`). Beide
+  worden getest in `tests/testbestand.test.mjs` en in de browser.
+- **Bevroren.** Bij het vaststellen zijn beide testbestanden en
+  `tests/fixtures/vectoren.json` bevroren: een test controleert hun SHA-256.
+  Ze worden nooit opnieuw gemaakt; een formaatwijziging krijgt een nieuw
+  formaatnummer met eigen testbestanden en vectoren, naast deze.
 - Back-ups lezen gaat via een lezer per formaatnummer in de header
   (`vault.js`); een nummer zonder lezer (nieuwer dan de app) geeft de melding
   dat de app eerst moet worden bijgewerkt.
