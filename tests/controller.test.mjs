@@ -2899,11 +2899,13 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   await app.openVersions('patient');
   const again = await relock(dev, app);
   versionsRule(app, 'vergrendeld');
+  const checkAgain = watchRule(again, versionsRule);   // review PR #90, R1
   await again.unlock({ password: PASSWORD });
   versionsRule(again, 'ontgrendeld');
   assert.equal(again.state.work.sub, 'patient-data', 'versies worden na ontgrendelen Persoonsgegevens');
   await again.lock();
   checkEach();
+  checkAgain();
 });
 
 test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kiest, blijft daar', async () => {
@@ -3039,11 +3041,13 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   await app.openDossierLog();
   const next = await relock(dev, app);
   logRule(app, 'vergrendeld');
+  const checkNext = watchRule(next, logRuleLoading);   // review PR #90, R1
   await next.unlock({ password: PASSWORD });
   logRule(next, 'ontgrendeld');
   assert.equal(next.state.work.sub, 'dossier-log', 'terug waar je was (#76), opnieuw ingelezen');
   await next.lock();
   checkEach();
+  checkNext();
 });
 
 test('#79: één route voor het Logboek; de vaste regel geldt na elke route', async () => {
@@ -3116,11 +3120,31 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   await app.openAuditLog();
   const next = await relock(dev, app);
   logRule(app, 'vergrendeld');
+  const checkNext = watchRule(next, logRuleLoading);   // review PR #90, R1
   await next.unlock({ password: PASSWORD });
   logRule(next, 'ontgrendeld');
   assert.deepEqual([next.state.work.tab, next.state.work.sub], ['more', 'audit']);
   await next.lock();
   checkEach();
+  checkNext();
+});
+
+// Review PR #90, R1: stopt de app (halt) terwijl een scherm open staat dat
+// zijn inhoud zelf inleest, dan gaan werkstand en inhoud in één melding.
+test('review PR #90, R1: halt vanaf Eerdere versies, Dossier log en Logboek houdt de vaste regel', async () => {
+  for (const open of ['versions', 'dossier-log', 'audit']) {
+    const { app } = await dossierApp();
+    if (open === 'versions') assert.equal(await app.openVersions('patient'), true);
+    else if (open === 'dossier-log') assert.equal(await app.openDossierLog(), true);
+    else assert.equal(await app.openAuditLog(), true);
+    assert.equal(app.state.work.sub, open);
+    const checkLog = watchRule(app, logRuleLoading);
+    const checkVersions = watchRule(app, versionsRule);
+    app.halt(new V.ConflictError());
+    assert.equal(app.state.view, 'halted', open);
+    checkLog();
+    checkVersions();
+  }
 });
 
 // --- Review van de keten (#83) ------------------------------------------------------------

@@ -710,15 +710,20 @@ export class AppController {
     this.pending = null;
     this.recoverySecret = null;
     this.backupFile = null;
+    // Zoals lock(): leesacties stoppen vóór de melding, en een neutrale
+    // werkstand in dezelfde set() als het wissen van de inhoud (review PR
+    // #90, R1).
+    this.auditToken += 1;
+    this.auditOpen = false;
+    this.dossierLogToken += 1;
+    this.versionsToken += 1;
     this.set({
       view: 'halted', backup: null, haltCode: code, haltCheck: this.checkKind, checking: false,
       step: null, recoveryKey: null, audit: null, prescriber: {}, prescriberErrors: {}, signature: null,
       patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
-      ...EMPTY_DOSSIER,
+      work: defaultWork(), ...EMPTY_DOSSIER,
     });
     this.checkKind = null;
-    this.auditToken += 1;
-    this.auditOpen = false;
   }
 
   // Bericht van de wachtrij over een verschuldigde volledige controle.
@@ -920,6 +925,10 @@ export class AppController {
       this.applyPrescriber(prescriber);
       this.applySignature(signature);
       this.applyPatients(patients);
+      // Terug op het Logboek: auditOpen al bij deze melding, zodat de vaste
+      // regel geldt; afterRestore() leest het daarna in via openAuditLog()
+      // (review PR #90, R1; B1).
+      if (plan.work.sub === 'audit') this.auditOpen = true;
       this.set({ dossier, recentPatients, work: plan.work, openPatientId: plan.patientId, openItemId: plan.itemId });
       this.session = session;
       this.activity();
