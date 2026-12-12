@@ -3,9 +3,15 @@
 // vectoren zijn het contract en worden daarna door Node (crypto.js), de
 // browser en Python (tests/test_vectoren.py) gecontroleerd.
 //
+// Bevroren bij het vaststellen van formaat 1 (formaat §14): het script
+// weigert een bestaand uitvoerbestand te overschrijven (#87).
+//
 // Gebruik:  node tests/maak_vectoren.mjs
-import { writeFileSync } from 'node:fs';
 import * as C from '../app/js/crypto.js';
+import { refuseIfExists, writeNew } from './helpers/bevroren.mjs';
+
+const OUT = new URL('./fixtures/vectoren.json', import.meta.url);
+refuseIfExists(OUT);
 
 const h = C.hex;
 const seq = (start, n) => Uint8Array.from({ length: n }, (_, i) => (start + i) & 0xff);
@@ -140,5 +146,5 @@ v.ongeldig = {
   ],
 };
 
-writeFileSync(new URL('./fixtures/vectoren.json', import.meta.url), JSON.stringify(v, null, 2) + '\n');
+writeNew(OUT, JSON.stringify(v, null, 2) + '\n');
 console.log('tests/fixtures/vectoren.json geschreven');

@@ -589,28 +589,37 @@ export class AppController {
   // Ander scherm: het formulier van het vorige scherm vervalt. Schermen die
   // hun inhoud zelf inlezen (Eerdere versies, Dossier log, Logboek) alleen via
   // hun open-functie; wie zo'n scherm verlaat, laat de inhoud los (review PR
-  // #78, R2 en R4; #79).
-  showScreen(tab, sub = null) {
+  // #78, R2 en R4; #79). Het nieuwe scherm, het loslaten van de inhoud en
+  // `patch` (wat de aanroeper erbij wijzigt) gaan in één set(), zodat de vaste
+  // regel bij iedere melding geldt (#81). Blijft het scherm gelijk, dan wordt
+  // alleen `patch` gezet.
+  showScreen(tab, sub = null, patch = null) {
     const next = normalizeWork({ tab, sub });
     const cur = this.state.work;
-    if (next.tab === cur.tab && next.sub === cur.sub) return;
-    if (LOADED_SUBS.has(next.sub)) return;
-    this.leaveLoaded(cur.sub);
-    this.set({ work: next });
+    if ((next.tab === cur.tab && next.sub === cur.sub) || LOADED_SUBS.has(next.sub)) {
+      if (patch) this.set(patch);
+      return;
+    }
+    this.set(Object.assign({}, patch, this.leaveLoaded(cur.sub), { work: next }));
   }
 
   // Naar een scherm dat zijn inhoud zelf inleest: alleen vanuit een
-  // open-functie, nadat die vooraf heeft gecontroleerd dat het kan.
-  enterLoaded(tab, sub) {
+  // open-functie, nadat die vooraf heeft gecontroleerd dat het kan. Het
+  // scherm en zijn laadstatus (`loading`) gaan in één set(), zodat de vaste
+  // regel bij iedere melding geldt (#81).
+  enterLoaded(tab, sub, loading) {
     const cur = this.state.work.sub;
-    if (cur !== sub) this.leaveLoaded(cur);
-    this.set({ work: { tab, sub, form: null } });
+    const leave = cur !== sub ? this.leaveLoaded(cur) : null;
+    this.set(Object.assign({}, leave, { work: { tab, sub, form: null } }, loading));
   }
 
+  // Wat er leeg moet bij het verlaten van een scherm dat zijn inhoud zelf
+  // inleest; de aanroeper zet het samen met het nieuwe scherm (#81).
   leaveLoaded(sub) {
-    if (sub === 'versions') this.closeVersions();
-    else if (sub === 'dossier-log') this.closeDossierLog();
-    else if (sub === 'audit') this.closeAuditLog();
+    if (sub === 'versions') return this.closeVersions();
+    if (sub === 'dossier-log') return this.closeDossierLog();
+    if (sub === 'audit') return this.closeAuditLog();
+    return null;
   }
 
   showSub(sub) {
@@ -701,15 +710,20 @@ export class AppController {
     this.pending = null;
     this.recoverySecret = null;
     this.backupFile = null;
+    // Zoals lock(): leesacties stoppen vóór de melding, en een neutrale
+    // werkstand in dezelfde set() als het wissen van de inhoud (review PR
+    // #90, R1).
+    this.auditToken += 1;
+    this.auditOpen = false;
+    this.dossierLogToken += 1;
+    this.versionsToken += 1;
     this.set({
       view: 'halted', backup: null, haltCode: code, haltCheck: this.checkKind, checking: false,
       step: null, recoveryKey: null, audit: null, prescriber: {}, prescriberErrors: {}, signature: null,
       patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
-      ...EMPTY_DOSSIER,
+      work: defaultWork(), ...EMPTY_DOSSIER,
     });
     this.checkKind = null;
-    this.auditToken += 1;
-    this.auditOpen = false;
   }
 
   // Bericht van de wachtrij over een verschuldigde volledige controle.
@@ -911,6 +925,10 @@ export class AppController {
       this.applyPrescriber(prescriber);
       this.applySignature(signature);
       this.applyPatients(patients);
+      // Terug op het Logboek: auditOpen al bij deze melding, zodat de vaste
+      // regel geldt; afterRestore() leest het daarna in via openAuditLog()
+      // (review PR #90, R1; B1).
+      if (plan.work.sub === 'audit') this.auditOpen = true;
       this.set({ dossier, recentPatients, work: plan.work, openPatientId: plan.patientId, openItemId: plan.itemId });
       this.session = session;
       this.activity();
@@ -1210,23 +1228,19 @@ export class AppController {
         { action: 'view', kind: PATIENT_KIND, record_id: id, version: p.version, patient_id: id },
       ], { now }));
       this.alive(gen);
-      this.set({
+      this.showScreen('dossier', null, Object.assign({
         openPatientId: id, patientErrors: {}, patientWarnings: {}, patientTwins: [], lastFullCheckAt: this.session.lastFullCheckAt,
-        openItemId: null, itemForm: null, itemErrors: {}, dossierLog: null,
+        openItemId: null, itemForm: null, itemErrors: {},
         recentPatients: [{ id, ts: this.deps.clock().toISOString() }].concat(this.state.recentPatients.filter((x) => x.id !== id)).slice(0, RECENT_PATIENTS),
-      });
-      this.closeDossierLog();
-      this.closeVersions();
-      this.showScreen('dossier', null);
+      }, this.closeDossierLog(), this.closeVersions()));
     });
   }
 
   closePatient() {
     this.pendingCheck = null;
-    this.closeDossierLog();
-    this.closeVersions();
-    this.set({ openPatientId: null, patientErrors: {}, patientWarnings: {}, patientTwins: [], openItemId: null, itemForm: null, itemErrors: {} });
-    this.showScreen('dossier', 'search');
+    this.showScreen('dossier', 'search', Object.assign({
+      openPatientId: null, patientErrors: {}, patientWarnings: {}, patientTwins: [], openItemId: null, itemForm: null, itemErrors: {},
+    }, this.closeDossierLog(), this.closeVersions()));
   }
 
   // Formulier van een nieuwe patiënt, of wijzigen van de geopende patiënt.
@@ -1247,10 +1261,8 @@ export class AppController {
   // Terug naar het dossier van de geopende patiënt.
   showDossier() {
     if (!this.state.openPatientId) return;
-    this.closeDossierLog();
-    this.closeVersions();
-    this.set({ openItemId: null, itemForm: null, itemErrors: {} });
-    this.showScreen('dossier', null);
+    this.showScreen('dossier', null, Object.assign({ openItemId: null, itemForm: null, itemErrors: {} },
+      this.closeDossierLog(), this.closeVersions()));
   }
 
   clearPatientMessages() {
@@ -1441,16 +1453,13 @@ export class AppController {
       this.alive(gen);
       const gone = new Set(itemIds);
       this.pendingCheck = null;
-      this.set({
+      this.showScreen('dossier', 'destroyed', Object.assign({
         patients: this.state.patients.filter((x) => x.id !== id),
         dossier: this.state.dossier.filter((it) => !gone.has(it.id)),
         openPatientId: null, openItemId: null, itemForm: null, itemErrors: {},
         destroyedNumber: number, lastFullCheckAt: this.session.lastFullCheckAt,
         recentPatients: this.state.recentPatients.filter((x) => x.id !== id),
-      });
-      this.closeDossierLog();
-      this.closeVersions();
-      this.showScreen('dossier', 'destroyed');
+      }, this.closeDossierLog(), this.closeVersions()));
     });
   }
 
@@ -1504,9 +1513,8 @@ export class AppController {
   // hier; bij een leesfout terug naar het dossier, met de melding.
   async openDossierLog() {
     if (this.state.view !== 'ready' || this.state.busy || !this.state.openPatientId) return false;
-    this.enterLoaded('dossier', 'dossier-log');
     const token = ++this.dossierLogToken;
-    this.set({ dossierLog: null });
+    this.enterLoaded('dossier', 'dossier-log', { dossierLog: null });
     const ok = await this.loadDossierLog(token, null);
     const current = token === this.dossierLogToken;
     if (!ok && current && this.state.view === 'ready' && this.state.work.sub === 'dossier-log') {
@@ -1545,9 +1553,11 @@ export class AppController {
     });
   }
 
+  // Stopt een lopende leesactie en geeft terug wat er leeg moet; de
+  // aanroeper zet dat samen met het nieuwe scherm (#81).
   closeDossierLog() {
     this.dossierLogToken += 1;
-    if (this.state.dossierLog !== null) this.set({ dossierLog: null });
+    return { dossierLog: null };
   }
 
   // --- Eerdere versies (#75) -----------------------------------------------------------
@@ -1579,9 +1589,8 @@ export class AppController {
     const item = target === 'item' ? this.openItem() : null;
     if (target === 'item' && (!item || item.data.patient_id !== this.state.openPatientId)) return false;
     const id = item ? item.id : this.state.openPatientId;
-    this.enterLoaded('dossier', 'versions');
     const token = ++this.versionsToken;
-    this.set({ versions: { id, target, kind: null, list: null } });
+    this.enterLoaded('dossier', 'versions', { versions: { id, target, kind: null, list: null } });
     const ok = await this.guard(async (gen) => {
       const store = this.backend.store;
       const rows = await V.readRecordVersions(store, this.session, id);
@@ -1630,9 +1639,10 @@ export class AppController {
     return target === 'item' && this.openItem() ? 'item' : 'patient-data';
   }
 
+  // Zoals closeDossierLog: geeft terug wat er leeg moet (#81).
   closeVersions() {
     this.versionsToken += 1;
-    if (this.state.versions !== null) this.set({ versions: null });
+    return { versions: null };
   }
 
   // Het scherm van nu, om er later naar terug te gaan (het loepje), met bij
@@ -2038,10 +2048,9 @@ export class AppController {
   // bij een leesfout terug naar Gegevens, met de melding.
   async openAuditLog() {
     if (this.state.view !== 'ready' || this.state.busy) return false;
-    this.enterLoaded('more', 'audit');
     const token = ++this.auditToken;
     this.auditOpen = true;
-    this.set({ audit: null });
+    this.enterLoaded('more', 'audit', { audit: null });
     const ok = await this.loadAuditPage(token, null);
     const current = token === this.auditToken && this.auditOpen;
     if (!ok && current && this.state.view === 'ready' && this.state.work.sub === 'audit') {
@@ -2069,10 +2078,11 @@ export class AppController {
     return ok && !stale;
   }
 
+  // Zoals closeDossierLog: geeft terug wat er leeg moet (#81).
   closeAuditLog() {
     this.auditToken += 1;
     this.auditOpen = false;
-    if (this.state.audit !== null) this.set({ audit: null });
+    return { audit: null };
   }
 
   async refreshStorage() {
