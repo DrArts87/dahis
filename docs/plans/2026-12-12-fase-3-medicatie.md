@@ -2,7 +2,8 @@
 
 Status: **concept**; besluiten gebruiker 2026-12-12 verwerkt (M1–M12, grenzen,
 V1–V11), review ronde 1 (R1, R2) verwerkt, en de bron van geneesmiddelen
-uit PR #95 opgenomen in M3; ter review in PR #94
+uit PR #95 opgenomen in M3; ter review in PR #94. F0 klaar (2026-12-12):
+[toets recepteisen](../compliance/recept-eisen.md) met besluiten K1–K7
 Datum: 2026-12-12
 Hoort bij: [vervolgplan](2026-11-26-vervolgplan.md) (fase 3),
 [projectplan](2026-11-25-projectplan.md) §5 en §6 *Fase 3*, issue
@@ -63,7 +64,7 @@ in de tabel *Vervolgvragen*. Wat nog moet worden uitgezocht, staat onder
   nierfunctie) blijft buiten de grens.
 - **Opiumwetmiddelen (lijst I en II) gaan mee** (besluit gebruiker
   2026-12-12; wijzigt projectplan §5). De extra eisen aan een
-  Opiumwetrecept komen uit de toets in F0.
+  Opiumwetrecept staan in de toets van F0 (Opiumwetbesluit art. 3 en 8).
 - **Geen elektronisch voorschrijven** (medicatievoorschrift-bericht naar de
   apotheek): Dahis heeft geen netwerkverbinding met andere partijen
   (`CLAUDE.md` §1). Afdrukken is de gewone weg; in het model is het de
@@ -174,10 +175,15 @@ regel; de rest volgt uit F0.**
   | 5 | Patiënt te identificeren | Naam, geboortedatum en adres; geen patiëntnummer (V5) |
   | 6 | Ondertekend (of met een code beveiligd) | Afgedrukte handtekening (V6); in de praktijk meestal geaccepteerd (gebruiker 2026-12-12). Wat *ondertekend* juridisch betekent, valt buiten de toets |
 
-  Nog **open** voor F0: aanvullende eisen voor Opiumwetmiddelen (Opiumwet
-  en Opiumwetbesluit), aanvullende receptgegevens in het Besluit of de
-  Regeling Geneesmiddelenwet, de precieze tekst van art. 61 lid 1 Gmw, en
-  of er na 31-01-2022 een nieuwere versie van art. 1 geldt. Herhalen: art. 6
+  **Afgerond in F0 (2026-12-12):** zie de
+  [toets recepteisen](../compliance/recept-eisen.md). Art. 1 is niet nieuwer
+  dan de versie van 31-01-2022; art. 61 lid 1 noemt apothekers,
+  apotheekhoudende huisartsen en bij regeling aangewezen terhandstellers (V9
+  past). Nieuw: voor 23 werkzame stoffen moet de reden van voorschrijven op
+  het recept (Regeling Gmw art. 6.11, K4), en voor een Opiumwetrecept gelden
+  de eisen van Opiumwetbesluit art. 3 waar art. 8 geen uitzondering maakt
+  (K1–K3). Alle tien velden van de voorschrijver komen op het recept (K6).
+  Herhalen: art. 6
   Besluit Gmw (alleen zo vaak herhalen als op het recept staat); Dahis zet
   geen herhalingen op een recept, een herhaalrecept is een nieuw recept
   (M12).
@@ -192,8 +198,10 @@ regel; de rest volgt uit F0.**
   - **Handtekening** (besluit 2026-12-12): standaard de bekende
     handtekening uit `signature` (D2, V7); bij het afdrukken optioneel een
     lege regel om met de hand te tekenen. Ook een Opiumwetrecept krijgt
-    standaard de afgedrukte handtekening (V6). F0 legt vast wat de wet
-    hierover zegt; wijkt dat af, dan eerst terug naar de gebruiker.
+    standaard de afgedrukte handtekening (V6). F0: de wet zegt "ondertekend"
+    (Opiumwetrecept: met de datum van ondertekening) zonder te zeggen of een
+    afgedrukte handtekening telt. **Besluit K1:** de apotheker beoordeelt dat
+    in F5; bij afwijzing wordt de lege regel de standaard.
   - **Papierformaat en opmaak**: alleen A4 staand, basistekst 11 pt,
     donkergroene kop met het witte Dahis-logo en de gegevens van de
     voorschrijver in wit, de groene onderrand uit de app, geen patiëntnummer
@@ -201,9 +209,11 @@ regel; de rest volgt uit F0.**
   - **Meerdere middelen op één blad**: ja; een **Opiumwetmiddel** altijd op
     een eigen blad (V5, besloten na de mocks).
   - **Reden van voorschrijven op het recept**: standaard niet, per recept
-    aan te vinken (de episode afdrukken). Dahis ondersteunt de wettelijke
-    plicht voor bepaalde middelen verder niet; het vinkje volstaat
-    (besluit gebruiker 2026-12-12, V4).
+    aan te vinken (de episode afdrukken; V4). Bij de 23 stoffen van Regeling
+    Gmw art. 6.11 en bij een Opiumwetrecept staat het vinkje altijd aan en
+    is het niet uit te zetten, met de uitleg "wettelijk verplicht" (besluit
+    K4, F0, na review R1).
+  - **Herdruk** (K5): "Herdruk, vervangt het recept van ‹datum›", naast V8.
 - *Verhouding tot het medicatievoorschrift-bericht:* het afgedrukte recept
   bevat de gegevens van dat bericht (actuele afspraak plus verzoek), zodat
   de apotheek het kan overnemen; het is geen bericht en er gaat niets over
@@ -320,10 +330,12 @@ abonnement.
   farmaceutische vorm; de arts controleert en past ze aan bij het
   voorschrijven. De eenheid is nodig voor de berekening (M4).
 - *Opiumwet*: het CBG-bestand geeft niet aan of een middel onder lijst I of
-  II valt. Voorstel ter beslissing in het plan van F1: het omzetscript
-  koppelt de werkzame stoffen aan de lijsten I en II van de Opiumwet
-  (openbare wettekst), en de arts kan het kenmerk bij het voorschrijven
-  altijd zelf aanzetten; bij vrije tekst vult de arts het zelf in (U2).
+  II valt. **Besluit K2 (F0):** het kenmerk heet *Opiumwetrecept (art. 3)*
+  en geldt voor lijst I en de tien stoffen van lijst II uit Opiumwetbesluit
+  art. 8 lid 1; het omzetscript koppelt de werkzame stoffen daaraan
+  (openbare wettekst). Bij die middelen is het altijd duidelijk en niet uit
+  te zetten. Twijfelgevallen (de uitzonderingen van art. 8 lid 2, vrije
+  tekst) werkt het plan van F1 uit (U2).
 - *Verpakking* (#93): het CBG-bestand heeft geen verpakkingen; afronden op
   hele verpakkingen vraagt dus de G-Standaard of een andere bron.
 - *Groeperen op stof*: één rij per product; de app groepeert zelf op stof,
@@ -370,8 +382,9 @@ NHG-Tabel 54 mag in de app.**
   passende episode, dan maakt de arts die aan vanuit het receptscherm (het
   bestaande episodeformulier, daarna terug naar het recept; besluit V3).
 - De reden (ICPC en titel) komt standaard **niet** op het recept (privacy
-  richting de apotheek); per recept aan te vinken, en altijd waar F0 zegt
-  dat het verplicht is (besluit V4).
+  richting de apotheek); per recept aan te vinken (besluit V4). Bij de 23
+  stoffen van Regeling Gmw art. 6.11 en bij een Opiumwetrecept staat het
+  vinkje altijd aan en is het niet uit te zetten (besluit K4, F0).
 - *Reden van wijzigen of stoppen*: verplicht bij wijzigen en staken, uit
   **NHG-Tabel 54**, met de codes in de app, zoals NHG-Tabel 4 en 42 in
   fase 2 (besluit 2026-12-12).
@@ -409,7 +422,7 @@ afdruk). De records bewaren daarom geen versie van `prescriber` of
   herdrukken.
 - V2 soort functie (NHG-Tabel 2): nog steeds niet; zonder berichten naar de
   apotheek heeft de code geen functie. V5 datum uit dienst: niet (één
-  voorschrijver). V6: afgerond door F0 (welke velden op het recept).
+  voorschrijver). V6: afgerond door F0: alle tien velden op het recept (K6).
 - UZI: niet (geen elektronisch voorschrijven).
 
 **M8. Overgevoeligheden bij voorschrijven (fase 2, R5).**
@@ -479,11 +492,11 @@ vastgelegd; geen medicatiegebruik, ook later niet zonder nieuw besluit.
 ## Taken
 | Stap | Wat | Versie |
 |---|---|---|
-| F0 | **Toets en besluiten** (alleen documentatie): `docs/compliance/recept-eisen.md` (M2, ook Opiumwet, met de gebruiker en de KNMP Kennisbank), MDR-toets bijgewerkt (voorschrijfmodule, berekening van de hoeveelheid), #52 V6 afgerond, projectplan §5 (Opiumwet) en §6 bijgewerkt | geen release |
-| F1 | **Naslag geneesmiddelen** (M3): `naslag.js` met kind `medication`, bron en bronversie; omzetscript voor het CBG-bestand (`metadata.csv`) met sterkte en eenheid uit de naam en het Opiumwetkenmerk (voorstel M3); inladen onder *Meer → Gegevens* zoals de ICPC, zoeken op naam en stof, meting van grootte en zoeksnelheid op de OnePlus; omzetscript en bestand buiten de repository | 0.9.0 |
+| F0 | **Toets en besluiten** (alleen documentatie): `docs/compliance/recept-eisen.md` (M2, ook Opiumwet), MDR-toets bijgewerkt (voorschrijfmodule, berekening van de hoeveelheid), #52 V6 afgerond, projectplan §5 (Opiumwet) en §6 bijgewerkt. **Klaar 2026-12-12** ([plan F0](2026-12-12-f0-recepteisen.md), K1–K7) | geen release |
+| F1 | **Naslag geneesmiddelen** (M3): `naslag.js` met kind `medication`, bron en bronversie; omzetscript voor het CBG-bestand (`metadata.csv`) met sterkte en eenheid uit de naam, het kenmerk *Opiumwetrecept (art. 3)* (K2) en de 23 stoffen van Regeling Gmw art. 6.11 (K4); inladen onder *Meer → Gegevens* zoals de ICPC, zoeken op naam en stof, meting van grootte en zoeksnelheid op de OnePlus; omzetscript en bestand buiten de repository | 0.9.0 |
 | F2 | **Gegevensmodel** (M1, M4, M5, M10): `app/js/medication.js` met regels per veld, gestructureerde dosering, gebruiksvoorschrift als tekst en berekening van de hoeveelheid, kinds in formaat §6.3 en `RECORD_SCHEMAS`, effectieve periode als functie, vernietigen van alle records met het `patient_id` ongeacht kind (R1) met de test terugzetten → vernietigen, tests met verzonnen gegevens; geen UI | 0.9.1 |
 | F3 | **Medicatieoverzicht en afspraken** (M5, M6, M8, M9, M12): lint *Recept* wordt *Medicatie*; tabblad met het overzicht, starten, wijzigen, staken, corrigeren; *Eerdere versies* en *Dossier log*; eerst op het canvas | 0.9.2 |
-| F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, Opiumwetrecept volgens F0, regel `print`, herdruk met actuele voorschrijver en actuele (gecorrigeerde) afspraak met "gecorrigeerd op" (R2) en de test afdrukken → corrigeren → herdrukken, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.3 |
+| F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, checklists A en B van `recept-eisen.md` (Opiumwetrecept met hoeveelheid in letters, maximum per etmaal en "Herhalingen: geen", K3; reden altijd bij de 23 stoffen, ook op een Opiumwetrecept, en standaard uit bij een ander Opiumwetrecept, K4; herdruk "vervangt" met receptdatum, herdrukdatum en datum van ondertekening, K5 en A12; waarschuwing bij een ontbrekend patiëntgegeven, K7), regel `print`, herdruk met actuele voorschrijver en actuele (gecorrigeerde) afspraak met "gecorrigeerd op" (R2) en de test afdrukken → corrigeren → herdrukken, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.3 |
 | F5 | **Proef met een apotheek** (geen code, akkoord gebruiker): de gebruiker legt een afgedrukt testrecept (verzonnen patiënt, ook een Opiumwetrecept) voor aan een apotheker: is het compleet en leesbaar? Uitkomst in `recept-eisen.md` | geen release |
 | F6 | **Afronden**: testbestand fase 3 (M10), review van de keten voor de nieuwe kinds door de auditor, *Eisen aan een recept* in *vóór echte dossiers* afgevinkt, `Closes #54` | 0.10.0 |
 
@@ -554,14 +567,14 @@ F4.
 | V1 | Structuur van de dosering (M4) | Eigen eenvoudige structuur plus de vier dagdelen; afbouw- of wisselend schema als reeks afspraken. NHG-Tabel 25 later: #92 |
 | V2 | Afronden op hele verpakkingen | Nee, exacte uitkomst. Verpakkingsgrootte later: #93 |
 | V3 | Episode aanmaken vanuit het receptscherm | Ja |
-| V4 | Reden van voorschrijven op het recept | Standaard niet, per recept aan te vinken (episode afdrukken); verder geen ondersteuning van de wettelijke plicht |
+| V4 | Reden van voorschrijven op het recept | Standaard niet, per recept aan te vinken (episode afdrukken). Aangevuld door K4 (F0): bij de 23 stoffen van Regeling Gmw art. 6.11 altijd aan, niet uit te zetten (ook op een Opiumwetrecept; een ander Opiumwetrecept volgt de standaard) |
 | V5 | Indeling van de afdruk | Alleen A4 staand, basistekst 11 pt, donkergroene kop met wit logo en witte gegevens van de voorschrijver, groene onderrand uit de app, geen patiëntnummer; meerdere middelen op één blad; een Opiumwetmiddel op een eigen blad (besluit na de mocks op het canvas) |
-| V6 | Opiumwetrecept met afgedrukte handtekening | Ja, afgedrukte handtekening |
+| V6 | Opiumwetrecept met afgedrukte handtekening | Ja, afgedrukte handtekening; de apotheker beoordeelt dat in F5, bij afwijzing de lege regel (K1, F0) |
 | V7 | Middel als vrije tekst | Ja, in fase 3, gemarkeerd als *niet gecodeerd* |
 | V8 | Datum op een herdruk | Oorspronkelijke datum, met "herdruk" en de datum van de herdruk |
 | V9 | Terhandsteller op het recept (eis 2) | De bekende apotheek van de patiënt; anders niets |
-| V10 | KNMG-richtlijn *Elektronisch voorschrijven* | De gebruiker legt in F0 vast in welke situaties Dahis wordt gebruikt en waarom dat verantwoord is (`recept-eisen.md`) |
-| V11 | Extra eisen Opiumwetrecept | Nog uit te zoeken in F0; geen eisen uit het geheugen in het plan. Tot dan is het Opiumwetblad een voorlopig ontwerp |
+| V10 | KNMG-richtlijn *Elektronisch voorschrijven* | Vastgelegd in F0 (`recept-eisen.md`, *Zachte normen*): alleen recepten voor naasten, buiten de huisartsenpraktijk; geen HIS of EVS beschikbaar; zelfstandig bevoegd |
+| V11 | Extra eisen Opiumwetrecept | Uitgezocht in F0: Opiumwetbesluit art. 3, met de uitzonderingen van art. 8 (`recept-eisen.md`, checklist B; K1–K3) |
 | – | Proefmarkering op de afdruk | Niet |
 | – | Proef met een apotheker (F5) | Ja |
 
@@ -569,11 +582,9 @@ F4.
 | # | Wat | Wie | Nodig voor |
 |---|---|---|---|
 | U1 | *Afgehandeld 2026-12-12*: de licentie van het CBG-bestand is vrij te gebruiken (onderzocht door de gebruiker). Of het bestand wordt meegeleverd, besluit het plan van F1 | – | – |
-| U2 | Opiumwetkenmerk: akkoord op het voorstel in M3 (koppeling aan de lijsten I en II, met de hand aan te zetten) of een andere bron | Gebruiker | F1 |
+| U2 | Opiumwetkenmerk: de grens staat vast (K2, F0); de twijfelgevallen (art. 8 lid 2, vrije tekst) uitwerken | Gebruiker, Claude | F1 |
 | U3 | Route naar de G-Standaard voor later (abonnement, testbestand of afspraak via de gebruikersraad; fair use) | Gebruiker | na fase 3 |
 | U4, U5 | *Vervallen, afgehandeld in PR #95*: route, vorm, velden, omvang en voorbeeldregels van de bron (eerder U1–U5, voor de G-Standaard); het CBG-bestand is openbaar en beschreven in M3 | – | – |
-| U6 | Extra eisen aan een Opiumwetrecept (Opiumwet, Opiumwetbesluit) | Gebruiker (KNMP Kennisbank, wetten.overheid.nl) | F0, F4 |
-| U7 | Aanvullende receptgegevens in het Besluit en de Regeling Geneesmiddelenwet; tekst van art. 61 lid 1 Gmw; of er een nieuwere versie van art. 1 geldt | Gebruiker | F0 |
-| U8 | Situaties waarin Dahis wordt gebruikt tegenover de KNMG-richtlijn (V10) | Gebruiker | F0 |
+| U6–U8 | *Afgehandeld in F0 (2026-12-12)*: wetteksten gelezen door Claude op verzoek van de gebruiker, situaties van de gebruiker vastgelegd; zie `recept-eisen.md` | – | – |
 | U9 | NHG-Tabel 54: codes en tabelversie (aanleveren, of nhg.org toestaan in de cloudsessie) | Gebruiker | F2 |
 | U10 | Een apotheker voor de proef | Gebruiker | F5 |
