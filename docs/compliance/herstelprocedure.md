@@ -4,7 +4,7 @@ Wat te doen als de app of het toestel niet meer bruikbaar is, en hoe de
 hersteltest gaat. Hoort bij [`nen7510.md`](nen7510.md) (Continuïteit, Back-up)
 en [`avg.md`](avg.md) (Datalekken). Geen persoonsgegevens in dit document.
 
-Nodig in alle gevallen: de laatste back-up (`.dahis`, op OneDrive) en het
+Nodig in alle gevallen: de laatste back-up (`.dahis`, op de laptop of de USB-stick) en het
 wachtwoord van toen die back-up werd gemaakt, **of** de herstelsleutel (op
 papier). De app staat op `https://drarts87.github.io/dahis/`.
 
@@ -65,7 +65,7 @@ Dezelfde stappen als §2. De app vraagt bij het inrichten om duurzame opslag
 4. Controleer: ontgrendelen lukt, geen afwijking, het logboek loopt door
    met "Back-up teruggezet".
 5. Verwijder het wegwerpprofiel en noteer datum en uitkomst in het
-   besluitenlog op OneDrive.
+   besluitenlog (lokaal op de laptop).
 
 Lukt een stap niet: beoordeel het als incident en maak een issue (zonder
 gegevens).

@@ -69,7 +69,7 @@ _Geschreven door Codex (OpenAI). Niet door een mens gecontroleerd vóór plaatsi
   Geen volledige nieuwe review, tenzij de gebruiker erom vraagt.
 - **Links** zijn permalinks op de gereviewde commit, met regelbereik.
 - **Grenzen eerlijk noemen.** Zeg wat je niet hebt kunnen controleren:
-  de OnePlus, het ontwerpcanvas (privé), OneDrive en documenten buiten de
+  de OnePlus, het ontwerpcanvas (privé) en documenten buiten de
   repository.
 - **Geen ontwerpwijzigingen buiten de scope.** Een wens die niet uit deze PR
   volgt, wordt een voorstel voor een issue en geen bevinding.

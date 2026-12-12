@@ -32,12 +32,12 @@ versie 0.5.0: vanaf die release mogen de eigen gegevens in de app.
 | ☑ | Branchbescherming met vier verplichte controles | Gebruiker | 2026-11-26 |
 | ☑ | Onderhoud in de agenda (hersteltest, updates, jaarlijkse herziening) | Claude | Agenda *App onderhoud*: updates elke maand vanaf 5 december 2026, hersteltest elk kwartaal vanaf 9 januari 2027, herziening elk jaar vanaf 27 november 2027 |
 | ☑ | Tweestapsverificatie op het GitHub-account (een release is code die de telefoon na akkoord draait) | Gebruiker | Bevestigd 2026-11-26; [DPIA](dpia.md) §6 |
-| ☑ | DPIA aangevuld (punten **Open**) en het besluit ondertekend | Gebruiker | 2026-11-26; open punten ingevuld in het besluit op OneDrive, [`dpia.md`](dpia.md) |
-| ☑ | Incidentenregister aangelegd op OneDrive (alleen patiëntnummers) | Gebruiker | 2026-11-26, op OneDrive |
-| ☑ | Checklist apparaten ingevuld (telefoon en laptop: biometrische vergrendeling, versleuteling, updates, wissen op afstand) | Gebruiker | 2026-11-26, op OneDrive |
-| ☑ | Herstelsleutel op papier op een veilige plek, niet bij de telefoon | Gebruiker | 2026-11-26, besluitenlog op OneDrive (alleen "gedaan", niet de plek) |
+| ☑ | DPIA aangevuld (punten **Open**) en het besluit ondertekend | Gebruiker | 2026-11-26; open punten ingevuld in het besluit (lokaal op de laptop; aanvulling over de back-ups 2026-12-12), [`dpia.md`](dpia.md) |
+| ☑ | Incidentenregister aangelegd (alleen patiëntnummers) | Gebruiker | 2026-11-26; sinds 2026-12-12 lokaal op de laptop |
+| ☑ | Checklist apparaten ingevuld (telefoon en laptop: biometrische vergrendeling, versleuteling, updates, wissen op afstand) | Gebruiker | 2026-11-26; lokaal op de laptop |
+| ☑ | Herstelsleutel op papier op een veilige plek, niet bij de telefoon | Gebruiker | 2026-11-26, besluitenlog (alleen "gedaan", niet de plek) |
 | ☐ | Eerste hersteltest volgens de [herstelprocedure](herstelprocedure.md) §6 | Gebruiker | Januari 2027, of eerder |
-| ☐ | Cloudopslag van back-ups beoordeeld: toegestane bestemmingen, rol van de aanbieder, art. 28 AVG, doorgifte buiten de EER, verwijderen inclusief prullenbak en versiegeschiedenis | Gebruiker | [#25](https://github.com/DrArts87/dahis/issues/25); review PR #23 |
+| ☑ | Cloudopslag van back-ups beoordeeld: toegestane bestemmingen, rol van de aanbieder, art. 28 AVG, doorgifte buiten de EER, verwijderen inclusief prullenbak en versiegeschiedenis | Gebruiker | [#25](https://github.com/DrArts87/dahis/issues/25), 2026-12-12: geen cloudopslag; back-ups alleen op telefoon, laptop en USB-stick ([`avg.md`](avg.md) C1–C5); app-teksten in 0.8.3 |
 | ☑ | Praktijkproef sessies op de OnePlus (stap D1) | Gebruiker | 2026-11-26, versie 0.4.0, [plan D1](../plans/2026-11-26-d1-vergrendelen.md); delen mislukt (knop verwijderd in 0.4.2, [#30](https://github.com/DrArts87/dahis/issues/30)) |
 | ☑ | Voorbeeld in Recente apps zonder gegevens, of restrisico vastgelegd | Gebruiker | Proef 0.4.2: voorbeeld toont gegevens; restrisico geaccepteerd 2026-11-26 (`nen7510.md`, [DPIA](dpia.md) §6); [#33](https://github.com/DrArts87/dahis/issues/33) |
 | ☐ | Betrokkenen informeren dat er een dossier wordt bijgehouden (`avg.md`) | Gebruiker | Bij elk nieuw dossier, vastgelegd in het dossier |

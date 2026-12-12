@@ -737,7 +737,7 @@ mee.
    **geen deelmenu**: onder 0.3.0 vergrendelde het deelmenu de app, en in
    0.4.0 (met wachttijd) mislukte het delen op de OnePlus (proef D1; uitzoeken
    in issue #30). Het bestand gaat buiten het toestel via Bestanden →
-   Downloads, naar de afgesproken cloudmap. Wie niet downloadt, heeft wel een
+   Downloads, naar de laptop of een USB-stick (#25). Wie niet downloadt, heeft wel een
    bijgewerkte `last_backup_at` maar geen bestand; daarom stap 6.
 6. **Bevestigen** (issue #24, app 0.8.0): na downloaden of delen vinkt de
    gebruiker aan dat het bestand op de afgesproken plek staat. Atomair een
