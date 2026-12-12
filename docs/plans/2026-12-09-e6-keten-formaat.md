@@ -1,7 +1,7 @@
 # Plan E6: review van de keten en formaat 1 vaststellen
 
-Status: E6a–E6c op `main` (#80, #82, #84, #85); NEN-toets en proef afgerond
-(2026-12-12); E6d (formaat 1 vastgesteld) in een PR
+Status: afgerond (2026-12-12). E6a–E6d op `main` (#80, #82, #84, #85, #86);
+eindoordeel van de auditor: technisch akkoord voor echte dossiers
 Datum: 2026-12-09
 Hoort bij: [plan fase 2](2026-11-26-fase-2-patientenbestand.md), stap E6
 Soort: `docs`, `test` en `fix`; geen nieuwe functies, geen release (behalve
