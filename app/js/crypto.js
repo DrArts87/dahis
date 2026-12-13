@@ -232,6 +232,18 @@ export function parseJsonStrict(bytes, block = 0, maxBlocks = 0) {
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const KIND_RE = /^[a-z][a-z_]{0,31}$/;
+
+// Eén regel voor een verwijzing naar een record (zoals patient_id) in de
+// inhoud van een record: tekst, witruimte eromheen telt niet, daarna precies
+// een UUIDv4 in kleine letters. Geeft de UUID of null. Gebruikt door de kluis
+// (patient_id in het log en bij vernietigen) en door de lezers van het
+// dossier en de medicatie, zodat wat de app aan een patiënt koppelt, ook bij
+// vernietigen wordt gevonden (review PR #100, R3).
+export function uuidOf(v) {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return UUID_RE.test(t) ? t : null;
+}
 const TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export function isUint(n, min, max) {

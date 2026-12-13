@@ -11,6 +11,9 @@ import {
   effectivePeriods, treatmentState, currentAgreement,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
+import { readItem, EPISODE_KIND } from '../app/js/dossier.js';
+import { patientIdOf } from '../app/js/vault.js';
+import { uuidOf } from '../app/js/crypto.js';
 
 const PATIENT = '0b3c5a3e-1f2d-4c6b-8a9e-7d1f2e3c4b5a';
 const OTHER_PATIENT = '1c4d6b4f-2e3a-4d7c-9b0f-8e2a3f4d5c6b';
@@ -231,6 +234,11 @@ test('verzoek: velden, eenheid uit Tabel 25 en de afspraak', () => {
   assert.ok(validateRequest(input, { agreement: a }).data);
   assert.equal(validateRequest(input, { agreement: { id: id(2), data: a.data } }).errors.agreement_id, 'med.error.agreement');
   assert.equal(validateRequest(input, { agreement: { id: id(1), data: Object.assign({}, a.data, { stopped: true }) } }).errors.agreement_id, 'med.error.agreementStopped');
+  // Review PR #100, R4: geen verzoek bij een onleesbare afspraak of zonder geldige dosering.
+  assert.equal(validateRequest(input, { agreement: { id: id(1), valid: false, data: { patient_id: PATIENT, treatment_id: TREATMENT } } }).errors.agreement_id, 'med.error.agreementUnreadable');
+  assert.equal(validateRequest(input, { agreement: { id: id(1), data: { patient_id: PATIENT, treatment_id: TREATMENT } } }).errors.agreement_id, 'med.error.agreementUnreadable');
+  assert.equal(validateRequest(input, { agreement: { id: id(1), data: Object.assign({}, a.data, { dose: Object.assign({}, a.data.dose, { unit: 'XX' }) }) } }).errors.agreement_id, 'med.error.agreementUnreadable');
+  assert.ok(validateRequest(input, { agreement: Object.assign({ valid: true }, a) }).data);
   // Review PR #100, rekenpunt 2: dezelfde eenheid als de dosering.
   assert.deepEqual(validateRequest(Object.assign({}, input, { unit: 'T' }), { agreement: a }).errors, { unit: 'med.error.unitMismatch' });
   assert.ok(validateRequest(Object.assign({}, input, { unit: 'T' })).data, 'zonder afspraak geen vergelijking (inlezen)');
@@ -448,4 +456,34 @@ test('elke voorzet past in een verzoek bij de eigen afspraak, in de eenheid van 
       }
     }
   }
+});
+
+// --- Review PR #100, R3 en R5 ----------------------------------------------------------------
+
+test('R3: één regel voor het patient_id: wat een lezer aan een patiënt koppelt, vindt de kluis ook', () => {
+  const variants = [PATIENT, ' ' + PATIENT, PATIENT + '\n', '\t' + PATIENT + ' ', PATIENT.toUpperCase(), PATIENT + 'x', '', '   ', 42, null, undefined, [PATIENT]];
+  const episode = { name: 'Proef', icpc_code: 'R96', icpc_title: 'Proeftitel', icpc_version: 99, start_date: '2026-01-01' };
+  const request = { treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY, quantity: 1, unit: 'T' };
+  for (const v of variants) {
+    const label = JSON.stringify(v);
+    const expected = patientIdOf(AGREEMENT_KIND, id(9), { patient_id: v });
+    assert.equal(uuidOf(v), expected, label);
+    const read = [
+      readMedication(AGREEMENT_KIND, Object.assign(agreement(), { patient_id: v })),
+      readMedication(REQUEST_KIND, Object.assign({ patient_id: v }, request)),
+    ];
+    for (const r of read) assert.equal(r ? r.data.patient_id : null, expected, 'medicatie ' + label);
+    const item = readItem(EPISODE_KIND, Object.assign({ patient_id: v }, episode));
+    assert.equal(item ? item.patient_id : null, expected, 'dossier ' + label);
+  }
+});
+
+test('R5: een getal dat na afronden 0 of te groot wordt, wordt geweigerd', () => {
+  const request = (quantity) => validateRequest({ patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY, quantity, unit: 'T' });
+  assert.equal(request(1e-10).errors.quantity, 'med.error.number');
+  assert.equal(request(0.0004).errors.quantity, 'med.error.number');
+  assert.equal(request(0.001).data.quantity, 0.001);
+  assert.equal(request(MAX_QUANTITY).data.quantity, MAX_QUANTITY);
+  assert.equal(request(MAX_QUANTITY + 1e-9).errors.quantity, 'med.error.number');
+  assert.equal(validateAgreement(agreement({ dose: { type: 'frequency', amount: 1e-10, times: 1, per: 'day', unit: 'T' } })).errors['dose.amount'], 'med.error.number', 'ook bij de dosering');
 });

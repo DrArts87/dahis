@@ -20,6 +20,7 @@
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1).
 import { t } from './i18n.js';
 import { isCalendarDate } from './dossier.js';
+import { uuidOf } from './crypto.js';
 
 export const AGREEMENT_KIND = 'med_agreement';
 export const REQUEST_KIND = 'dispense_request';
@@ -155,7 +156,6 @@ export function unitCountable(code, version) {
 
 // --- Velden ---------------------------------------------------------------------------
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const EARLIEST = '1900-01-01';
 const ATC_RE = /^[A-Z](?:\d{2}(?:[A-Z](?:[A-Z](?:\d{2})?)?)?)?$/;
@@ -198,6 +198,7 @@ const ERR = Object.freeze({
   beforePrevious: k('med.error.beforePrevious'),
   agreement: k('med.error.agreement'),
   agreementStopped: k('med.error.agreementStopped'),
+  agreementUnreadable: k('med.error.agreementUnreadable'),
 });
 
 function own(src, key) {
@@ -228,11 +229,12 @@ function readDate(raw) {
   return { value: v };
 }
 
+// Een verwijzing naar een record: dezelfde regel als de kluis (uuidOf, review
+// PR #100, R3). {value} ('' = leeg) of {error}.
 function readUuid(raw) {
-  const r = readText(raw, 36);
-  if (r.error) return { error: ERR.unknown };
-  if (r.value !== '' && !UUID_RE.test(r.value)) return { error: ERR.unknown };
-  return r;
+  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) return { value: '' };
+  const id = uuidOf(raw);
+  return id ? { value: id } : { error: ERR.unknown };
 }
 
 // Getal > 0 met hooguit drie decimalen, tot `max`. {value: number} (null =
@@ -251,8 +253,12 @@ function readAmount(raw, max) {
     v = Number(t.replace(',', '.'));
   }
   if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > max) return { error: ERR.number };
-  if (Math.abs(Math.round(v * 1000) - v * 1000) > 1e-6) return { error: ERR.number };
-  return { value: Math.round(v * 1000) / 1000 };
+  const milli = Math.round(v * 1000);
+  if (Math.abs(milli - v * 1000) > 1e-6) return { error: ERR.number };
+  // De afgeronde waarde opnieuw tegen de grenzen: 1e-10 wordt anders 0
+  // (review PR #100, R5).
+  if (milli < 1 || milli > max * 1000) return { error: ERR.number };
+  return { value: milli / 1000 };
 }
 
 // Geheel getal min..max. {value: number} (null = leeg) of {error}.
@@ -502,9 +508,9 @@ export function validateAgreement(input, ctx = {}) {
 
 // --- Verstrekkingsverzoek -----------------------------------------------------------------
 
-// ctx.today begrenst de datum; ctx.agreement ({id, data}) is de afspraak:
-// zelfde patiënt en behandeling, niet gestaakt, en dezelfde eenheid (met
-// tabelversie) als de dosering.
+// ctx.today begrenst de datum; ctx.agreement ({id, data, valid?}) is de
+// afspraak: zelfde patiënt en behandeling, niet gestaakt, leesbaar met een
+// geldige dosering, en dezelfde eenheid (met tabelversie) als de dosering.
 export function validateRequest(input, ctx = {}) {
   const src = isObject(input) ? input : {};
   const c = new Collector();
@@ -525,7 +531,12 @@ export function validateRequest(input, ctx = {}) {
       c.fail('agreement_id', ERR.agreement);
     } else if (a.data.stopped === true) {
       c.fail('agreement_id', ERR.agreementStopped);
-    } else if (out.unit && isObject(a.data.dose)
+    } else if (a.valid === false || !isObject(a.data.dose) || !unitOf(a.data.dose.unit, a.data.dose.unit_version)) {
+      // Onleesbare afspraak of zonder geldige dosering: geen verzoek, en dus
+      // ook geen vergelijking van de eenheid die overgeslagen wordt (review
+      // PR #100, R4).
+      c.fail('agreement_id', ERR.agreementUnreadable);
+    } else if (out.unit
       && (a.data.dose.unit !== out.unit || a.data.dose.unit_version !== out.unit_version)) {
       // Zelfde eenheid als de dosering, zodat de hoeveelheid en de
       // berekening over hetzelfde gaan (review PR #100, rekenpunt 2).

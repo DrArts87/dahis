@@ -13,6 +13,7 @@
 //
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1);
 // geen inhoud van NHG-Tabel 24 (CLAUDE.md §4, inzage alleen onder fair use).
+import { uuidOf } from './crypto.js';
 
 export const MED_KIND = 'med_hypersensitivity';
 export const OTHER_KIND = 'other_hypersensitivity';
@@ -25,7 +26,6 @@ export const DOSSIER_SCHEMA = 1;
 export const SEVERITIES = Object.freeze(['1', '2', '3']);
 
 export const ICPC_CODE_RE = /^[ABDFHKLNPRSTUWXYZ]\d{2}(?:\.\d{2})?$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const EARLIEST = '1900-01-01';
 
@@ -56,7 +56,8 @@ function date() {
   };
 }
 
-const PATIENT_ID = Object.freeze({ field: 'patient_id', max: 36, required: true, check: (v) => UUID_RE.test(v), error: 'dossier.error.unknown' });
+// Via uuidOf, dezelfde regel als de kluis bij vernietigen (review PR #100, R3).
+const PATIENT_ID = Object.freeze({ field: 'patient_id', max: 36, required: true, uuid: true, error: 'dossier.error.unknown' });
 const SEVERITY = Object.freeze({ field: 'severity', max: 1, check: (v) => SEVERITIES.includes(v), error: 'dossier.error.choice' });
 const REACTION = Object.freeze(Object.assign({ field: 'reaction', error: 'dossier.error.text' }, text(200)));
 const START = Object.freeze(Object.assign({ field: 'start_date', required: true }, date()));
@@ -116,6 +117,11 @@ function own(src, key) {
 // Eén veld: getrimd en genormaliseerd ({value}, leeg = ''), of een fout.
 function checkValue(f, raw, ctx) {
   if (raw === undefined || raw === null) raw = '';
+  if (f.uuid) {
+    if (typeof raw === 'string' && raw.trim() === '') return { value: '' };
+    const id = uuidOf(raw);
+    return id ? { value: id } : { error: f.error };
+  }
   if (f.number && typeof raw === 'number') raw = Number.isSafeInteger(raw) ? String(raw) : '';
   if (typeof raw !== 'string') return { error: f.error };
   let v = raw.normalize('NFC').trim().replace(/ {2,}/g, ' ');

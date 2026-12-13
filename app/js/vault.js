@@ -14,7 +14,7 @@
 import {
   FORMAT, DEFAULT_ITERATIONS, MIN_ITERATIONS, MAX_ITERATIONS, BUDGET_LIMIT, RESERVATION_BLOCK, MAX_KID, MAX_EPOCH, ZERO_HASH,
   FormatError, WrongSecretError, IntegrityError,
-  b64, fromB64, equalBytes, randomBytes, wipe, isBytes, isUint, isTimestamp, UUID_RE,
+  b64, fromB64, equalBytes, randomBytes, wipe, isBytes, isUint, isTimestamp, UUID_RE, uuidOf,
   validateKdf, validateWrap, validateRecoveryMeta, validateWriteKeys, validateKeyring,
   validateCheckpointWrapper, validateRecordRow, validateAuditRow, hasExactKeys,
   checkNewPassword, passwordKek, recoveryKek, importDataKey, deriveSubkeys,
@@ -775,8 +775,7 @@ async function openKnown(session, row) {
 // logregel (formaat §8.2; review keten R3).
 export function patientIdOf(kind, id, data) {
   if (kind === 'patient') return id;
-  const p = data && typeof data === 'object' ? data.patient_id : null;
-  return typeof p === 'string' && UUID_RE.test(p) ? p : null;
+  return data && typeof data === 'object' ? uuidOf(data.patient_id) : null;
 }
 
 // Het patient_id van één versie, zonder het schema te controleren: ook van

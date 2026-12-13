@@ -3494,3 +3494,30 @@ test('F2 (A1): een recept telt mee voor de bewaartermijn en staat in het dossier
   const created = again.state.dossierLog.entries.filter((e) => e.action === 'create').map((e) => e.record_id);
   assert.ok(created.includes(agreementId) && created.includes(requestId));
 });
+
+test('review PR #100, R3: een patient_id met witruimte: getoond en dus ook vernietigd', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  const spaced = ' ' + patientId + '\n';
+  const episodeId = 'a03f5e3c-1b2d-4a6f-8e9c-6a0c1b2f3e4d';
+  const agreementId = 'b14a6f4d-2c3e-4b7a-9f0d-7b1d2c3a4f5e';
+  const unknownId = 'c25b7a5e-3d4f-4c8b-8a1e-8c2e3d4b5a6f';
+  const agreement = validateAgreement({
+    patient_id: patientId, treatment_id: '2d5e7c5a-3f4b-4e8d-8c1a-9f3b4a5e6d7c', episode_id: episodeId,
+    product: { source: 'free', name: 'Verzonnen middel' }, dose: { type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'T' },
+    agreement_date: '2026-11-25', start_date: '2026-11-25',
+  }).data;
+  await app.queue.run(app.session, (store, s, now) => V.putRecordsTx(store, s, { items: [
+    { id: episodeId, kind: EPISODE_KIND, data: { patient_id: spaced, name: 'Proef', icpc_code: 'R96', icpc_title: 'Proeftitel', icpc_version: 99, start_date: '2026-11-25' } },
+    { id: agreementId, kind: AGREEMENT_KIND, data: Object.assign({}, agreement, { patient_id: spaced }) },
+    { id: unknownId, kind: 'test_toekomst', data: { patient_id: spaced } },
+  ], now }));
+  const again = await relock(dev, app);
+  assert.equal(await again.unlock({ password: PASSWORD }), true);
+  assert.deepEqual(again.state.dossier.map((it) => [it.id, it.data.patient_id]), [[episodeId, patientId]], 'getoond bij de patiënt');
+  assert.deepEqual(again.state.medication.map((it) => [it.id, it.data.patient_id]), [[agreementId, patientId]]);
+  assert.equal(await again.openPatient(patientId), true);
+  assert.equal(await again.destroyDossier(again.state.patients[0].data.number), true);
+  for (const gone of [patientId, episodeId, agreementId, unknownId]) {
+    assert.ok(dev.backend.disk.records.every((r) => r.id !== gone), gone);
+  }
+});

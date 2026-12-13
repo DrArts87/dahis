@@ -703,6 +703,7 @@ export default Object.freeze({
   'med.error.previousTaken': 'De vorige afspraak is al gewijzigd of gestopt.',
   'med.error.beforePrevious': 'De ingangsdatum ligt vóór die van de vorige afspraak.',
   'med.error.agreement': 'Het recept hoort niet bij deze afspraak.',
+  'med.error.agreementUnreadable': 'Deze afspraak is niet te lezen; maak eerst een nieuwe afspraak.',
   'med.error.agreementStopped': 'Bij een gestopte afspraak hoort geen recept.',
   'med.reason.5.1': 'overgevoeligheid',
   'med.reason.5.1.note': 'bijwerking / allergie / intolerantie',
