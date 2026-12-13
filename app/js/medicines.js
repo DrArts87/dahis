@@ -13,6 +13,8 @@
 //   wissen wist ook deze database.
 //
 // Homeopathische middelen (RVH) worden niet opgenomen (besluit N3).
+import { hex } from './crypto.js';
+import { request, deleteDatabase } from './io.js';
 import {
   LISTS_VERSION, fold, opiumMatch, reasonMatch, isArt82a, ART8_2A_MAX_MG, ART8_2A_MAX_PERCENT,
 } from './wetlijsten.js';
@@ -35,7 +37,11 @@ export const CBG_COLUMNS = Object.freeze([
   'SMPC_VORIGE_VERSIE', 'SMPC_VORIGE_VORIGE_VERSIE',
 ]);
 const COL = Object.freeze(Object.fromEntries(CBG_COLUMNS.map((c, i) => [c, i])));
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/;
+// Bewust anders dan CONTROL in fields.js (plan invoerregels, I3): het
+// CBG-bestand wordt per regel gecontroleerd en bevat tabs, die clean() tot
+// een spatie maakt. Alleen tab en regeleinde mogen hier extra; een test
+// legt dat verschil vast.
+export const FILE_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/;
 
 export class MedicineError extends Error {
   // code: 'empty', 'size', 'header', 'row', 'none', 'storage'
@@ -238,7 +244,7 @@ export function parseCbgCsv(text) {
     }
     const f = line.split('|');
     if (f.length !== CBG_COLUMNS.length) throw new MedicineError('row', String(start + 1));
-    if (CONTROL.test(line)) throw new MedicineError('row', String(start + 1));
+    if (FILE_CONTROL.test(line)) throw new MedicineError('row', String(start + 1));
     const reg = clean(f[COL.REGISTRATIENUMMER]);
     const name = clean(f[COL.PRODUCTNAAM]);
     if (!reg || !name) throw new MedicineError('row', String(start + 1));
@@ -347,13 +353,6 @@ export class MedicineTable {
 
 // --- Opslag (IndexedDB 'dahis-naslag') --------------------------------------------
 
-function request(req) {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
 export class MedicineStore {
   constructor({ indexedDB = globalThis.indexedDB, name = MEDICINE_DB } = {}) {
     this.indexedDB = indexedDB || null;
@@ -404,11 +403,8 @@ export class MedicineStore {
   // staan en slaagt zodra die verbinding sluit (review PR #98, R4).
   async clear({ onBlocked = null } = {}) {
     if (!this.indexedDB) return;
-    await new Promise((resolve, reject) => {
-      const req = this.indexedDB.deleteDatabase(this.name);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(new MedicineError('storage', req.error ? req.error.name : ''));
-      req.onblocked = () => { if (onBlocked) onBlocked(); };
+    await deleteDatabase(this.indexedDB, this.name, {
+      onBlocked, error: (cause) => new MedicineError('storage', cause ? cause.name : ''),
     });
   }
 }
@@ -417,5 +413,5 @@ export class MedicineStore {
 export async function sha256Hex(text, subtle = globalThis.crypto && globalThis.crypto.subtle) {
   if (!subtle) return null;
   const digest = await subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  return hex(new Uint8Array(digest));
 }

@@ -399,6 +399,25 @@ async function newRecoveryWrap(raw, epoch) {
 
 // --- Onboarding (§12.1) ---------------------------------------------------------------
 
+// De meta van een nieuwe opslag, bij installeren en na terugzetten (plan
+// invoerregels, C1): sleutels en wraps van de aanroeper, de rest begint
+// leeg. Een nieuw veld in meta komt hier, zodat beide wegen gelijk blijven.
+function newMeta({ now, deviceId, epoch, kdf, wrapped_password, recovery, keyring }) {
+  return {
+    format: FORMAT,
+    created_at: iso(now),
+    device_id: deviceId,
+    epoch,
+    kdf,
+    wrapped_password,
+    recovery,
+    keyring,
+    last_backup_at: null,
+    backup_confirmed_at: null,
+    failed_unlocks: { count: 0, last_at: null },
+  };
+}
+
 export async function createInstallation({ password, now, deviceId = uuid(), iterations }) {
   checkNewPassword(password);
   const raw = randomBytes(32);
@@ -416,19 +435,7 @@ export async function createInstallation({ password, now, deviceId = uuid(), ite
         now,
         fullCheckAction: true,
       }));
-    Object.assign(tx.putMeta, {
-      format: FORMAT,
-      created_at: iso(now),
-      device_id: deviceId,
-      epoch: 1,
-      kdf,
-      wrapped_password,
-      recovery,
-      keyring: [],
-      last_backup_at: null,
-      backup_confirmed_at: null,
-      failed_unlocks: { count: 0, last_at: null },
-    });
+    Object.assign(tx.putMeta, newMeta({ now, deviceId, epoch: 1, kdf, wrapped_password, recovery, keyring: [] }));
     tx.requireEmpty = true;
     return { tx, session, recoveryKey: recoveryKeyText };
   } finally {
@@ -662,13 +669,21 @@ async function asIntegrity(code, fn) {
   }
 }
 
+// Auditregel i (vanaf 0) uit de gesorteerde regels: geldige vorm en
+// volgnummer i + 1, anders een afwijking `chain` (§10; plan invoerregels,
+// C2). Gedeeld door de volledige controle en het lezen van het logboek.
+function auditRowAt(rows, i) {
+  const row = rows[i];
+  try { validateAuditRow(row); } catch (err) { throw new IntegrityError('chain', err.message); }
+  if (row.seq !== i + 1) throw new IntegrityError('chain', 'Gat in de volgnummers');
+  return row;
+}
+
 async function fullCheckInner(store, session, backup) {
   const rows = sortedAudit(store.audit);
   let hPrev = ZERO_HASH;
   for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    try { validateAuditRow(row); } catch (err) { throw new IntegrityError('chain', err.message); }
-    if (row.seq !== i + 1) throw new IntegrityError('chain', 'Gat in de volgnummers');
+    const row = auditRowAt(rows, i);
     if (!equalBytes(await auditHash(hPrev, row.seq, row.kid, row.iv, row.ct), row.h)) {
       throw new IntegrityError('chain', 'Hash van auditregel ' + row.seq + ' klopt niet');
     }
@@ -709,9 +724,7 @@ export async function readAuditPage(store, session, { before = null, limit = AUD
   const start = Math.max(0, end - Math.max(1, limit));
   const entries = [];
   for (let i = end - 1; i >= start; i--) {
-    const row = rows[i];
-    try { validateAuditRow(row); } catch (err) { throw new IntegrityError('chain', err.message); }
-    if (row.seq !== i + 1) throw new IntegrityError('chain', 'Gat in de volgnummers');
+    const row = auditRowAt(rows, i);
     let hPrev = ZERO_HASH;
     if (i > 0) {
       const p = rows[i - 1];
@@ -809,9 +822,21 @@ export async function readRecordVersions(store, session, id) {
   return out;
 }
 
-export async function putRecordTx(store, session, { id = uuid(), kind, data, schema = 1, now }) {
+// Versienummer van de volgende versie van een record (1 voor een nieuw record).
+function nextVersion(store, id) {
   const versions = versionsOf(store, id);
-  const version = versions.length ? versions[versions.length - 1].version + 1 : 1;
+  return versions.length ? versions[versions.length - 1].version + 1 : 1;
+}
+
+// Versies van een bestaand record; anders FormatError.
+function existingVersions(store, id) {
+  const versions = versionsOf(store, id);
+  if (!versions.length) throw new FormatError('Record bestaat niet');
+  return versions;
+}
+
+export async function putRecordTx(store, session, { id = uuid(), kind, data, schema = 1, now }) {
+  const version = nextVersion(store, id);
   return buildTx(store, session, {
     records: [{ id, version, kind, content: { schema, data } }],
     auditItems: [(h) => ({
@@ -829,8 +854,7 @@ export async function putRecordsTx(store, session, { items, now }) {
   if (!Array.isArray(items) || items.length === 0) throw new FormatError('Geen records');
   const records = items.map((it) => {
     const id = it.id || uuid();
-    const versions = versionsOf(store, id);
-    const version = versions.length ? versions[versions.length - 1].version + 1 : 1;
+    const version = nextVersion(store, id);
     if (it.detail !== undefined && version === 1) throw new FormatError('Detail alleen bij een nieuwe versie');
     return {
       id, version, kind: it.kind, content: { schema: it.schema || 1, data: it.data }, detail: it.detail,
@@ -849,8 +873,7 @@ export async function putRecordsTx(store, session, { items, now }) {
 }
 
 export async function deleteRecordTx(store, session, { id, schema = 1, patientId = null, now }) {
-  const versions = versionsOf(store, id);
-  if (!versions.length) throw new FormatError('Record bestaat niet');
+  const versions = existingVersions(store, id);
   const last = versions[versions.length - 1];
   return buildTx(store, session, {
     records: [{ id, version: last.version + 1, kind: last.kind, content: { schema, deleted: true } }],
@@ -863,8 +886,7 @@ export async function deleteRecordTx(store, session, { id, schema = 1, patientId
 }
 
 export async function destroyRecordTx(store, session, { id, patientId = null, now }) {
-  const versions = versionsOf(store, id);
-  if (!versions.length) throw new FormatError('Record bestaat niet');
+  const versions = existingVersions(store, id);
   return buildTx(store, session, {
     auditItems: [{ action: 'destroy', kind: versions[0].kind, record_id: id, patient_id: patientIdOf(versions[0].kind, id, null) || patientId }],
     deleteRecordIds: [id],
@@ -880,9 +902,7 @@ export async function destroyRecordsTx(store, session, { ids, patientId = null, 
   if (!Array.isArray(ids) || ids.length === 0) throw new FormatError('Geen records');
   if (new Set(ids).size !== ids.length) throw new FormatError('Dubbel record-id');
   const kinds = ids.map((id) => {
-    const versions = versionsOf(store, id);
-    if (!versions.length) throw new FormatError('Record bestaat niet');
-    return versions[0].kind;
+    return existingVersions(store, id)[0].kind;
   });
   return buildTx(store, session, {
     auditItems: ids.map((id, i) => ({ action: 'destroy', kind: kinds[i], record_id: id, patient_id: patientIdOf(kinds[i], id, null) || patientId })),
@@ -1270,19 +1290,10 @@ export async function restoreTx(bytes, secret, { newPassword, now, deviceId = uu
       items.push({ action: 'import' });
       return buildTx(base, session, { auditItems: items, putMeta: { write_keys: newList }, now, fullCheckAction: true });
     });
-    Object.assign(tx.putMeta, {
-      format: FORMAT,
-      created_at: iso(now),
-      device_id: deviceId,
-      epoch: header.epoch,
-      kdf: wrap.kdf,
-      wrapped_password: wrap.wrapped_password,
-      recovery: header.recovery,
-      keyring: data.keyring,
-      last_backup_at: null,
-      backup_confirmed_at: null,
-      failed_unlocks: { count: 0, last_at: null },
-    });
+    Object.assign(tx.putMeta, newMeta({
+      now, deviceId, epoch: header.epoch, kdf: wrap.kdf, wrapped_password: wrap.wrapped_password,
+      recovery: header.recovery, keyring: data.keyring,
+    }));
     tx.putRecords = data.records.concat(tx.putRecords);
     tx.putAudit = data.audit.concat(tx.putAudit);
     tx.requireEmpty = true;
