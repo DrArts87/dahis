@@ -19,8 +19,12 @@
 // besluit V2), nooit de dosis: geen doseeradvies of medicatiebewaking (MDR).
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1).
 import { t } from './i18n.js';
-import { isCalendarDate } from './dossier.js';
-import { uuidOf } from './crypto.js';
+import {
+  own, isDataObject as isObject, readText, readDate, readRef, readAmount, readWhole, readVersion, addDays, formatAmount,
+} from './fields.js';
+
+// Gedeeld (fields.js); hier ook te importeren.
+export { formatAmount };
 
 export const AGREEMENT_KIND = 'med_agreement';
 export const REQUEST_KIND = 'dispense_request';
@@ -156,8 +160,6 @@ export function unitCountable(code, version) {
 
 // --- Velden ---------------------------------------------------------------------------
 
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
-const EARLIEST = '1900-01-01';
 const ATC_RE = /^[A-Z](?:\d{2}(?:[A-Z](?:[A-Z](?:\d{2})?)?)?)?$/;
 export const MAX_AMOUNT = 10000;
 export const MAX_QUANTITY = 100000;
@@ -201,123 +203,36 @@ const ERR = Object.freeze({
   agreementUnreadable: k('med.error.agreementUnreadable'),
 });
 
-function own(src, key) {
-  return src && typeof src === 'object' && Object.prototype.hasOwnProperty.call(src, key) ? src[key] : undefined;
-}
-
-function isObject(v) {
-  return !!v && typeof v === 'object' && !Array.isArray(v);
-}
-
-// Tekst: getrimd, NFC, enkele spaties. {value} ('' = leeg) of {error}.
-function readText(raw, max) {
-  if (raw === undefined || raw === null) return { value: '' };
-  if (typeof raw !== 'string') return { error: ERR.text };
-  const v = raw.normalize('NFC').trim().replace(/ {2,}/g, ' ');
-  if (v === '') return { value: '' };
-  if (CONTROL.test(v) || v.length > max) return { error: ERR.text };
-  return { value: v };
-}
-
-// Datum: jjjj-mm-dd, of dd-mm-jjjj uit een formulier.
-function readDate(raw) {
-  const r = readText(raw, 10);
-  if (r.error || r.value === '') return r.error ? { error: ERR.date } : r;
-  const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(r.value);
-  const v = m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : r.value;
-  if (!isCalendarDate(v) || v < EARLIEST) return { error: ERR.date };
-  return { value: v };
-}
-
-// Een verwijzing naar een record: dezelfde regel als de kluis (uuidOf, review
-// PR #100, R3). {value} ('' = leeg) of {error}.
-function readUuid(raw) {
-  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) return { value: '' };
-  const id = uuidOf(raw);
-  return id ? { value: id } : { error: ERR.unknown };
-}
-
-// Getal > 0 met hooguit drie decimalen, tot `max`. {value: number} (null =
-// leeg) of {error}. Tekst uit een formulier heeft alleen de komma als
-// decimaalteken: een punt wordt geweigerd, zodat "1.000" (duizend als
-// scheidingsteken) nooit stil 1 wordt (review PR #100, rekenpunt 1).
-// Opgeslagen waarden zijn getallen (type number).
-function readAmount(raw, max) {
-  if (raw === undefined || raw === null || raw === '') return { value: null };
-  let v = raw;
-  if (typeof v === 'string') {
-    const t = v.trim();
-    if (t === '') return { value: null };
-    if (t.includes('.')) return { error: ERR.decimalComma };
-    if (!/^\d{1,6}(?:,\d{1,3})?$/.test(t)) return { error: ERR.number };
-    v = Number(t.replace(',', '.'));
-  }
-  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > max) return { error: ERR.number };
-  const milli = Math.round(v * 1000);
-  if (Math.abs(milli - v * 1000) > 1e-6) return { error: ERR.number };
-  // De afgeronde waarde opnieuw tegen de grenzen: 1e-10 wordt anders 0
-  // (review PR #100, R5).
-  if (milli < 1 || milli > max * 1000) return { error: ERR.number };
-  return { value: milli / 1000 };
-}
-
-// Geheel getal min..max. {value: number} (null = leeg) of {error}.
-function readWhole(raw, min, max) {
-  if (raw === undefined || raw === null || raw === '') return { value: null };
-  let v = raw;
-  if (typeof v === 'string') {
-    const s = v.trim();
-    if (s === '') return { value: null };
-    if (!/^\d{1,4}$/.test(s)) return { error: ERR.whole };
-    v = Number(s);
-  }
-  if (!Number.isSafeInteger(v) || v < min || v > max) return { error: ERR.whole };
-  return { value: v };
-}
-
-function readVersion(raw) {
-  if (typeof raw === 'string' && /^[1-9]\d{0,2}$/.test(raw.trim())) return Number(raw.trim());
-  return Number.isSafeInteger(raw) && raw > 0 && raw < 1000 ? raw : null;
-}
-
-function addDays(date, days) {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
-}
+// Foutcode uit fields.js -> tekstsleutel.
+const CODE_ERR = Object.freeze({
+  text: ERR.text, date: ERR.date, ref: ERR.unknown, number: ERR.number, decimalComma: ERR.decimalComma, whole: ERR.whole,
+});
 
 // Verzamelt waarden en fouten per veld (pad met punten: 'dose.amount').
 class Collector {
   constructor() { this.errors = {}; }
   fail(path, error) { if (!this.errors[path]) this.errors[path] = error; }
+  // Uitkomst van een lezer uit fields.js: fout, verplicht maar leeg, of de
+  // waarde in `out`. `empty` is de lege waarde van die lezer ('' of null).
+  take(out, field, r, { required, path, empty = '', missing = ERR.required }) {
+    if (r.error) this.fail(path, CODE_ERR[r.error]);
+    else if (r.value === empty && required) this.fail(path, missing);
+    else if (r.value !== empty) out[field] = r.value;
+  }
   text(out, src, field, max, { required = false, path = field } = {}) {
-    const r = readText(own(src, field), max);
-    if (r.error) this.fail(path, r.error);
-    else if (r.value === '' && required) this.fail(path, ERR.required);
-    else if (r.value !== '') out[field] = r.value;
+    this.take(out, field, readText(own(src, field), max), { required, path });
   }
   uuid(out, src, field, { required = false, path = field } = {}) {
-    const r = readUuid(own(src, field));
-    if (r.error) this.fail(path, r.error);
-    else if (r.value === '' && required) this.fail(path, ERR.unknown);
-    else if (r.value !== '') out[field] = r.value;
+    this.take(out, field, readRef(own(src, field)), { required, path, missing: ERR.unknown });
   }
   date(out, src, field, { required = false, path = field } = {}) {
-    const r = readDate(own(src, field));
-    if (r.error) this.fail(path, r.error);
-    else if (r.value === '' && required) this.fail(path, ERR.required);
-    else if (r.value !== '') out[field] = r.value;
+    this.take(out, field, readDate(own(src, field)), { required, path });
   }
   amount(out, src, field, max, { required = false, path = field } = {}) {
-    const r = readAmount(own(src, field), max);
-    if (r.error) this.fail(path, r.error);
-    else if (r.value === null && required) this.fail(path, ERR.required);
-    else if (r.value !== null) out[field] = r.value;
+    this.take(out, field, readAmount(own(src, field), max), { required, path, empty: null });
   }
   whole(out, src, field, min, max, { required = false, path = field } = {}) {
-    const r = readWhole(own(src, field), min, max);
-    if (r.error) this.fail(path, r.error);
-    else if (r.value === null && required) this.fail(path, ERR.required);
-    else if (r.value !== null) out[field] = r.value;
+    this.take(out, field, readWhole(own(src, field), min, max), { required, path, empty: null });
   }
   // Eenheid uit NHG-Tabel 25 met tabelversie (standaard de huidige).
   unit(out, src, { path = 'unit' } = {}) {
@@ -570,7 +485,7 @@ export function readMedication(kind, data) {
   if (r.data) return { data: r.data, valid: true };
   const ids = {};
   for (const f of ID_FIELDS[kind]) {
-    const v = readUuid(own(data, f));
+    const v = readRef(own(data, f));
     if (!v.error && v.value !== '') ids[f] = v.value;
   }
   if (!ids.patient_id) return null;
@@ -578,13 +493,6 @@ export function readMedication(kind, data) {
 }
 
 // --- Gebruiksvoorschrift en hoeveelheid -------------------------------------------------------
-
-// Een aantal zoals de app het toont en terugleest: hooguit drie decimalen,
-// komma als decimaalteken, geen scheidingsteken voor duizendtallen. Wat
-// formatAmount geeft, leest readAmount als hetzelfde getal (getest).
-export function formatAmount(n) {
-  return String(Math.round(n * 1000) / 1000).replace('.', ',');
-}
 
 // De dosering als zin ("2 maal daags 1 tablet"), of '' zonder dosering.
 export function doseText(dose) {

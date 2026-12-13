@@ -14,6 +14,8 @@
 // midden in een andere stofnaam (een voorvoegsel, zoals "esketamine" of
 // "lisdexamfetamine"), dan telt dat niet (besluit O2, 2026-12-13).
 
+import { fold } from './fields.js';
+
 export const LISTS_VERSION = 2;
 export const LISTS_SOURCES = Object.freeze([
   'Opiumwet (BWBR0001941), toestand 2026-11-26, lijst I en II',
@@ -128,10 +130,8 @@ export const REASON_ALIASES = Object.freeze([
   ['rifabutine', 'ribafutine'],               // tikfout in de bijlage (besluit O5)
 ]);
 
-export function fold(value) {
-  return String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/\s+/g, ' ').trim();
-}
+// Gedeeld (fields.js); hier ook te importeren.
+export { fold };
 
 // Alle namen van een regel van lijst I: "heroïne, diamorfine" en
 // "2-MMC (2-methylmethcathinon)" geven elk twee namen.

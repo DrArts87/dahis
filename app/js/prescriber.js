@@ -7,15 +7,15 @@
 // recept worden in fase 3 nagelopen; schema 1 kan dan met een versie groeien.
 //
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1).
+import {
+  hasOwn, isDataObject, checkSpec, readStored, formStart, textRule, postcodeRule, phoneRule, emailRule,
+} from './fields.js';
 
 export const PRESCRIBER_KIND = 'prescriber';
 export const PRESCRIBER_SCHEMA = 1;
 
-// Geen stuurtekens of regeleinden in een veld.
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
-
 function text(max) {
-  return (v) => v.length <= max;
+  return textRule(max).check;
 }
 
 // Velden in de volgorde van het formulier (`field` = sleutel in data). `check` krijgt de getrimde
@@ -28,23 +28,10 @@ export const PRESCRIBER_FIELDS = Object.freeze([
   Object.freeze({ field: 'agb', max: 8, check: (v) => /^\d{8}$/.test(v), error: 'prescriber.error.agb' }),
   Object.freeze({ field: 'practice', max: 100, check: text(100), error: 'prescriber.error.text', default: 'vrij gevestigd' }),
   Object.freeze({ field: 'address', max: 100, check: text(100), error: 'prescriber.error.text' }),
-  Object.freeze({
-    field: 'postcode', max: 7, error: 'prescriber.error.postcode',
-    normalize: (v) => {
-      const m = /^([1-9]\d{3})\s*([a-zA-Z]{2})$/.exec(v);
-      return m ? m[1] + ' ' + m[2].toUpperCase() : v;
-    },
-    check: (v) => /^[1-9]\d{3} [A-Z]{2}$/.test(v) && !/^\d{4} (SA|SD|SS)$/.test(v),
-  }),
+  Object.freeze(Object.assign({ field: 'postcode', error: 'prescriber.error.postcode' }, postcodeRule())),
   Object.freeze({ field: 'city', max: 60, check: text(60), error: 'prescriber.error.text' }),
-  Object.freeze({
-    field: 'phone', max: 20, error: 'prescriber.error.phone',
-    check: (v) => /^\+?[0-9][0-9 -]*$/.test(v) && v.replace(/\D/g, '').length >= 10 && v.length <= 20,
-  }),
-  Object.freeze({
-    field: 'email', max: 100, error: 'prescriber.error.email',
-    check: (v) => v.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
-  }),
+  Object.freeze(Object.assign({ field: 'phone', error: 'prescriber.error.phone' }, phoneRule())),
+  Object.freeze(Object.assign({ field: 'email', error: 'prescriber.error.email' }, emailRule())),
 ]);
 
 // Kenmerken van de invoervelden. Bewust zonder maxlength: de browser zou
@@ -76,12 +63,8 @@ export function checkField(key, raw) {
   const f = fieldOf(key);
   if (!f) return { error: 'prescriber.error.unknown' };
   if (typeof raw !== 'string') return { error: 'prescriber.error.required' };
-  let v = raw.normalize('NFC').trim().replace(/ {2,}/g, ' ');
-  if (v === '') return { error: 'prescriber.error.required' };
-  if (CONTROL.test(v)) return { error: f.error };
-  if (f.normalize) v = f.normalize(v);
-  if (v.length > f.max || !f.check(v)) return { error: f.error };
-  return { value: v };
+  const r = checkSpec(f, raw);
+  return r.value === '' ? { error: 'prescriber.error.required' } : r;
 }
 
 // Invoer van het formulier: {data} als alles klopt, anders {errors} per veld.
@@ -91,7 +74,7 @@ export function validatePrescriber(input) {
   const errors = {};
   const src = input && typeof input === 'object' ? input : {};
   for (const key of PRESCRIBER_KEYS) {
-    const r = checkField(key, Object.prototype.hasOwnProperty.call(src, key) ? src[key] : undefined);
+    const r = checkField(key, hasOwn(src, key) ? src[key] : undefined);
     if (r.error) errors[key] = r.error;
     else data[key] = r.value;
   }
@@ -101,14 +84,8 @@ export function validatePrescriber(input) {
 // Opgeslagen data strikt inlezen: alleen geldige velden blijven. Een veld dat
 // niet (meer) klopt, ontbreekt; dan is de registratie niet compleet.
 export function readPrescriber(data) {
-  const out = {};
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
-  for (const key of PRESCRIBER_KEYS) {
-    if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
-    const r = checkField(key, data[key]);
-    if (!r.error) out[key] = r.value;
-  }
-  return out;
+  if (!isDataObject(data)) return {};
+  return readStored(PRESCRIBER_FIELDS, data, (f, raw) => checkField(f.field, raw));
 }
 
 export function isComplete(data) {
@@ -118,9 +95,5 @@ export function isComplete(data) {
 // Beginwaarden voor het formulier: de bewaarde waarden, anders de standaard
 // (praktijknaam "vrij gevestigd"), anders leeg.
 export function formValues(data) {
-  const out = {};
-  for (const f of PRESCRIBER_FIELDS) {
-    out[f.field] = data && typeof data[f.field] === 'string' ? data[f.field] : (f.default || '');
-  }
-  return out;
+  return formStart(PRESCRIBER_FIELDS, data);
 }
