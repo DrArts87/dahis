@@ -88,17 +88,18 @@ export function statusCodes(status) {
 
 const UNIT = '(microgram|nanogram|mcg|µg|mg|mmol|ml|g|i\\.e\\.|ie|eenheden|e|%)';
 // Een getal begint niet midden in een ander getal. Een punt gevolgd door
-// groepen van precies drie cijfers is een duizendtal ("10.000 eenheden");
+// groepen van precies drie cijfers is een duizendtal ("10.000 eenheden"),
+// behalve na een voorloopnul ("0.125 mg" is een decimaal getal, R5);
 // elke andere punt of komma is een decimaalteken ("0.5 mg", "0,5 mg"). Een
 // getal dat daarna nog met een punt of komma doorloopt ("10.000,5"), wordt
 // niet gelezen (review PR #98, R1).
-const NUMBER = '(\\d{1,3}(?:\\.\\d{3})+|\\d+(?:[.,]\\d+)?)(?!\\d|[.,]\\d)';
+const NUMBER = '([1-9]\\d{0,2}(?:\\.\\d{3})+|\\d+(?:[.,]\\d+)?)(?!\\d|[.,]\\d)';
 const NUM = '(?<![\\d.,])' + NUMBER;
 const PER = '(?:\\s*\\/\\s*(?:' + NUMBER + ')?\\s*(ml|g|dosis|l)(?![a-z]))?';
 const STRENGTH_RE = new RegExp(NUM + '\\s*' + UNIT + '(?![a-zµ])' + PER, 'gi');
 
 export function numberOf(text) {
-  if (/^\d{1,3}(?:\.\d{3})+$/.test(text)) return Number(text.replace(/\./g, ''));
+  if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(text)) return Number(text.replace(/\./g, ''));
   return Number(text.replace(',', '.'));
 }
 

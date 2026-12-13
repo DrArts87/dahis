@@ -52,7 +52,11 @@ test('de hele rest na de naam moet een uitgang zijn, geen extra tekst (review PR
     ['morfinesulfaatglucuronide', 'morfine'], ['morfine glucuronide', 'morfine'], ['morfine-3-glucuronide', 'morfine'],
     ['oxycodonhydrochloride proefstof', 'oxycodon'], ['codeine-n-oxide', 'codeine'], ['fentanyl analoog', 'fentanyl'],
     ['tacrolimus 1-water extra', 'tacrolimus'],
+    // Na een komma alleen een vaste omschrijving (herreview R2).
+    ['teststof, andere stof', 'teststof'], ['opium, andere stof', 'opium'], ['opium, tinctuurproef', 'opium'],
   ]) assert.ok(!sameSubstance(s, n), s);
+  assert.ok(sameSubstance('opium, tinctuur', 'opium'));
+  assert.ok(sameSubstance('opium, tinctuur (ethanol-water 33-67 v,v)(1 = 10-13)', 'opium'));
   assert.equal(opiumMatch('MORFINE GLUCURONIDE'), null);
   assert.equal(reasonMatch('METHOTREXAAT PROEFSTOF'), null);
 });

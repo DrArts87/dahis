@@ -159,15 +159,21 @@ export const SALT_ENDINGS = Object.freeze([
 ]);
 
 const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Omschrijvingen na een komma die een bereiding van dezelfde stof noemen.
+// Een andere omschrijving telt niet; de jaarlijkse controle vult aan.
+export const COMMA_DESCRIPTIONS = Object.freeze(['tinctuur']);
+
 // De rest na de naam van de lijst: alleen zout- of esteruitgangen (eventueel
 // met "x-", los of vast), dan eventueel een watergehalte ("0,5-water",
-// "x-water") en eventueel een omschrijving na een komma ("opium, tinctuur").
-// Al het andere is extra tekst en telt niet (review PR #98, R2).
+// "x-water") en eventueel een vaste omschrijving na een komma ("opium,
+// tinctuur (...)"). Al het andere is extra tekst en telt niet (review PR #98,
+// R2).
 const REST_RE = new RegExp('^(?:[ -]?(?:x-)?(?:' + SALT_ENDINGS.map(escapeRe).join('|') + '))*'
-  + '(?:[ -]?(?:\\d+(?:,\\d+)?|x)-water)?(?:, .+)?$');
+  + '(?:[ -]?(?:\\d+(?:,\\d+)?|x)-water)?'
+  + '(?:, (?:' + COMMA_DESCRIPTIONS.map(escapeRe).join('|') + ')(?: \\(.*\\))?)?$');
 
 // Gelijk, of alleen de uitgang anders: de naam van de lijst staat vooraan en
-// de rest is een zout, een watergehalte of een omschrijving na een komma.
+// de rest is een zout, een watergehalte of een vaste omschrijving na een komma.
 export function sameSubstance(substance, name) {
   if (substance === name) return true;
   if (!substance.startsWith(name)) return false;

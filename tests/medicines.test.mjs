@@ -90,6 +90,10 @@ test('sterkte uit de productnaam', () => {
 test('sterkte: punt als decimaalteken of duizendtal (review PR #98, R1)', () => {
   const v = (name) => parseStrength(name).parts.map((p) => p.value);
   assert.deepEqual(v('Proefmiddel 0.5 mg, capsules'), [0.5], 'niet 5 mg: niet alleen het laatste cijferdeel');
+  // Na een voorloopnul is de punt een decimaalteken (review PR #98, R5).
+  assert.deepEqual(v('Proefmiddel 0.125 mg'), [0.125], 'niet 125 mg');
+  assert.deepEqual(v('Proefpil 0.075 mg/0.020 mg tabletten'), [0.075, 0.02]);
+  assert.deepEqual(v('Proefmiddel 1.200 microgram, tabletten'), [1200], 'duizendtal (B1)');
   assert.deepEqual(v('Proefmiddel 2.5 mg/1000 mg, tabletten'), [2.5, 1000]);
   assert.deepEqual(v('Proefmiddel 75 mg/18.75 mg/200 mg'), [75, 18.75, 200]);
   assert.deepEqual(v('Proefmiddel 7.5%, concentraat'), [7.5]);
