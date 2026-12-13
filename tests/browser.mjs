@@ -11,6 +11,8 @@ import {
   acquireLock, openStorage, storageStatus,
 } from '../app/js/store.js';
 import * as S from '../app/js/signature.js';
+import { MedicineStore, MedicineTable, buildDocument } from '../app/js/medicines.js';
+import { testCsv, TEST_PRODUCTS } from './helpers/geneesmiddelen.mjs';
 
 const PASSWORD = 'correct paard batterij nietje';
 const PASSWORD2 = 'een heel ander wachtwoord 2';
@@ -547,6 +549,23 @@ test('handtekening: tonen op een canvas zonder <img> (CSP blijft img-src self)',
   for (let i = 3; i < px.length; i += 4) if (px[i] > 0) ink++;
   assert(ink > 50, 'inkt zichtbaar');
   assert(!(await S.drawSignature(view, { type: 'image/png' })), 'ongeldige inhoud niet getekend');
+});
+
+test('naslag geneesmiddelen: eigen database, bewaren, vervangen en wissen (F1)', async () => {
+  const name = dbName('naslag');
+  const store = new MedicineStore({ name });
+  assert(await store.load() === null, 'leeg bij het begin');
+  const doc = buildDocument(testCsv(), { loadedAt: T0.getTime(), sha256: 'ab' });
+  await store.save(doc);
+  const back = await store.load();
+  assert(back.products.length === TEST_PRODUCTS.length - 1, 'alle producten terug');
+  const table = new MedicineTable(back);
+  assert(table.search('oxycodon').items[0].opium === true, 'kenmerk bewaard');
+  await store.save(buildDocument(testCsv({ rows: TEST_PRODUCTS.slice(0, 2) }), { loadedAt: 2, sha256: null }));
+  assert((await store.load()).products.length === 2, 'vervangen');
+  await store.clear();
+  assert(await store.load() === null, 'gewist');
+  await store.clear();
 });
 
 test('opslagstatus is op te vragen', async () => {

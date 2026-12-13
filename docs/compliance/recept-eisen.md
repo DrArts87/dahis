@@ -75,8 +75,12 @@ dapson, fenytoïne, fluconazol, flucytosine, ketoconazol, lithiumcarbonaat,
 methotrexaat, metronidazol, minocycline, paromomycine, ribafutine,
 rifampicine, sulfasalazine, tacrolimus, trimethoprim, valaciclovir,
 valproïnezuur (stand 2013, ongewijzigd in de toestand van 2026-01-01).
-Hoe de app een middel uit de naslag aan deze stoffen koppelt (zoutvorm,
-combinaties), werkt het plan van F1 uit.
+Koppeling in de app ([plan F1](../plans/2026-12-13-f1-naslag-geneesmiddelen.md),
+`app/js/wetlijsten.js`): een werkzame stof telt als haar naam gelijk is aan
+een stof van de lijst of alleen in de uitgang verschilt (zout,
+watergehalte), ook in een combinatie en ongeacht de toedieningsweg (O3, O4).
+Natriumvalproaat telt als valproïnezuur (O3). "Ribafutine" in de bijlage is
+vermoedelijk een tikfout; rifabutine telt mee (O5).
 
 ## Checklist B: Opiumwetrecept
 
@@ -98,9 +102,21 @@ verantwoordelijkheid van de arts. De eisen van **art. 3** gelden voor:
 
 Besluit K2: het kenmerk heet *Opiumwetrecept (art. 3)* en volgt uit de
 naslag (lijst I en de tien stoffen van lijst II). Bij die middelen is het
-**altijd** zichtbaar en niet uit te zetten. Twijfelgevallen (de uitzonderingen
-van art. 8 lid 2, vrije tekst, middelen die de naslag niet herkent) werkt het
-plan van F1 uit.
+**altijd** zichtbaar en niet uit te zetten. Uitgewerkt in het
+[plan F1](../plans/2026-12-13-f1-naslag-geneesmiddelen.md) (O1, O2):
+
+- een stof telt als haar naam gelijk is aan een naam van de lijst of alleen
+  in de uitgang verschilt (*oxycodonhydrochloride*); een voorvoegsel telt
+  niet (*esketamine*, *lisdexamfetamine*: dat zijn andere stoffen). Een stof
+  van lijst I telt altijd, ook onder een andere naam (O6): natriumoxybaat
+  (*natriumhydroxybutyraat*) telt als GHB. Sativex (*cannabis sativa*) telt
+  als hennep;
+- art. 8 lid 2 onder a: de app past de uitzondering alleen toe als die zeker
+  uit de naslag volgt (alleen stoffen van onderdeel a, een andere werkzame
+  stof, ten hoogste 100 mg per doseringseenheid of 2,5 % onverdeeld); anders
+  het kenmerk. Als *ander bestanddeel* telt alleen een andere werkzame stof,
+  geen hulpstof (O1b). De overige onderdelen (b–h) past de app niet toe;
+- vrije tekst: geen controle; de arts vinkt het kenmerk zelf aan.
 
 ### Eisen (Opiumwetbesluit art. 3)
 | # | Eis | Bron | In Dahis | F4 bouwt en test |
@@ -123,7 +139,7 @@ uit het record `patient` en zijn op het recept niet met de hand te wijzigen.
 | # | Vraag | Besluit |
 |---|---|---|
 | K1 | Handtekening op een Opiumwetrecept | Zoals V6: standaard afgedrukt. De apotheker beoordeelt in F5 of dat voldoet; bij afwijzing wordt de lege regel om met de hand te tekenen en dateren de standaard (plan B) |
-| K2 | Wanneer is iets een Opiumwetrecept | Kenmerk *Opiumwetrecept (art. 3)* volgens art. 3 en 8, uit de naslag; bij die middelen altijd duidelijk en niet uit te zetten. Twijfelgevallen in het plan van F1 |
+| K2 | Wanneer is iets een Opiumwetrecept | Kenmerk *Opiumwetrecept (art. 3)* volgens art. 3 en 8, uit de naslag; bij die middelen altijd duidelijk en niet uit te zetten. Twijfelgevallen uitgewerkt in het plan van F1 (O1, O2) |
 | K3 | Hoeveelheid en herhalingen in letters | Hoeveelheid in cijfers en letters, alleen een geheel getal (de arts rondt af); "Herhalingen: geen"; maximum per etmaal verplicht |
 | K4 | Reden van voorschrijven bij de 23 stoffen | De lijst zit in de app. Het vinkje staat standaard uit en is aan te vinken; bij de 23 stoffen altijd aan en niet uit te zetten, met de uitleg "wettelijk verplicht" (aangescherpt na review R1). Een Opiumwetrecept met een middel buiten de lijst volgt de standaard; de wet eist daar geen reden (review R4). Administratieve wettelijke eis, geen klinische beslisondersteuning (MDR-toets) |
 | K5 | Herdruk | "Herdruk, vervangt het recept van ‹datum›", naast V8; de handtekening volgt K1 |

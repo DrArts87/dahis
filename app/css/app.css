@@ -316,6 +316,19 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   flex: none; font-size: 0.8rem; color: var(--accent); background: var(--ok-bg);
   border-radius: 999px; padding: 2px 10px;
 }
+/* Naslag geneesmiddelen (F1) */
+.list.medicines .stack { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
+.list.medicines .name { font-weight: 600; overflow-wrap: anywhere; }
+.list.medicines .value { text-align: left; overflow-wrap: anywhere; }
+.list.medicines li { display: block; }
+.list.medicines .row-btn { display: flex; min-height: 64px; align-items: flex-start; }
+.flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.flags:empty { display: none; }
+.pill.warn { color: var(--warn); background: var(--warn-bg); font-weight: 600; }
+.pill.muted-pill { color: var(--muted); background: var(--bg); }
+.medicine-detail { padding: 0 14px 12px; font-size: 0.9rem; }
+.medicine-detail dt { color: var(--muted); margin-top: 6px; }
+.medicine-detail dd { margin: 0; overflow-wrap: anywhere; }
 .card.form-group { margin-top: 14px; }
 .card.form-group h3 { margin-top: 0; }
 .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }

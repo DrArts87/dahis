@@ -477,7 +477,10 @@ versleutelde inhoud (raakpunt R1). Datums zijn `jjjj-mm-dd`, niet in de
 toekomst en niet vóór 1900. Vernietigen van een dossier (§13) wist in één
 transactie het `patient`-record en alle records met die `patient_id`; de
 `patient_counter` blijft. De ICPC-tabel zelf staat niet in de kluis of de
-back-up: dat is naslag op het toestel (plan E3, `CLAUDE.md` §4).
+back-up: dat is naslag op het toestel (plan E3, `CLAUDE.md` §4). Hetzelfde
+geldt voor de naslag geneesmiddelen (CBG-bestand, plan F1): die staat in een
+eigen IndexedDB-database `dahis-naslag`, los van de database `dahis` van §5,
+zonder patiëntgegevens, en hoort niet bij formaat 1.
 
 Tests gebruiken `test_*`.
 

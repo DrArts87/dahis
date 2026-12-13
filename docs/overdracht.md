@@ -1,11 +1,14 @@
 # Overdracht: stand van zaken
 
-Bijgewerkt: 2026-12-12, na fase 2 (E0–E6, formaat 1 vastgesteld), #25
+Bijgewerkt: 2026-12-13, na fase 2 (E0–E6, formaat 1 vastgesteld), #25
 (0.8.3) en fix 0.8.4 (#87, #81; uitgebracht als `v0.8.4`, proef in orde),
 het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) (bron van
-geneesmiddelen in #95, het hele plan in PR #94) en taak F0
-([toets recepteisen](compliance/recept-eisen.md), K1–K7).
-Volgende stap: taak **F1** van fase 3 (naslag geneesmiddelen, #54). Dit document is het
+geneesmiddelen in #95, het hele plan in PR #94), taak F0
+([toets recepteisen](compliance/recept-eisen.md), K1–K7) en taak F1
+([naslag geneesmiddelen](plans/2026-12-13-f1-naslag-geneesmiddelen.md),
+0.9.0, in review).
+Volgende stap: na de merge van F1 de proef op de OnePlus, daarna taak **F2**
+van fase 3 (gegevensmodel, #54). Dit document is het
 startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind van elke
 taak.
 
@@ -61,6 +64,7 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #88 | Ketenreview afgevinkt na het eindoordeel van de auditor: **E6 en fase 2 afgerond**; #83 gesloten |
 | #89 | Versie 0.8.3 (#25): back-ups en compliance-documenten alleen op eigen apparaten (telefoon, laptopmap zonder synchronisatie, USB-stick); geen OneDrive meer, ook niet voor de registers. App-teksten bij de back-up aangepast; C1–C5 in `avg.md`; DPIA, NEN 7510, herstelprocedure en *vóór echte dossiers* bijgewerkt. Niet apart uitgebracht |
 | #96 | Toets recepteisen ([plan F0](plans/2026-12-12-f0-recepteisen.md)): [`recept-eisen.md`](compliance/recept-eisen.md) met de geldende wetteksten (Gmw art. 1 pp en 61, Besluit Gmw art. 6, Regeling Gmw art. 6.11 met 23 stoffen, Opiumwetbesluit art. 3 en 8), checklists A en B en besluiten K1–K7; MDR-toets (voorschrijfmodule), #52 V6, projectplan §5 en §6, plan fase 3 bijgewerkt. Alleen documentatie |
+| F1 | Naslag geneesmiddelen, versie 0.9.0 ([plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md)): de app leest het CBG-bestand (`metadata.csv`) zelf en bewaart het in een eigen IndexedDB-database `dahis-naslag` (buiten de kluis en de back-up, besluit N1b); RVH weggelaten; sterkte uit de naam; kenmerken *Opiumwetrecept (art. 3)* en *Reden verplicht (art. 6.11)* uit `app/js/wetlijsten.js` (wettekst; O1–O6); kaart onder *Naslag*, zoeken op het tabblad *Medicatie* (voorheen *Recept*), meting onder *Snelheid meten*. In review |
 | #90 | Fix 0.8.4: `maak_testbestand.mjs` en `maak_vectoren.mjs` weigeren een bevroren bestand te overschrijven (`tests/helpers/bevroren.mjs`, #87); *Eerdere versies*, *Dossier log* en *Logboek* zetten scherm en inhoud in één `set()` bij openen, verlaten, herstel na ontgrendelen en `halt()` (#81, review R1, besluit B1); routetests toetsen de vaste regel bij iedere melding (`watchRule`). Uitgebracht als `v0.8.4` (met 0.8.3); proef op de OnePlus (7 stappen) in orde |
 
 **Live**: Pages is ingericht; release `v0.8.4` (codehash
@@ -106,7 +110,8 @@ de eisen aan een recept (fase 3). Nu: **fase 3**, volgens het
   testeisen, acceptatiecriteria, **voorwaarde voor echte dossiers**.
 - [Plan fase 3](plans/2026-12-12-fase-3-medicatie.md): medicatie en
   recepten; besluiten M1–M12 en V1–V11, taken F0–F6, onderzoekspunten
-  U1–U10. [Toets recepteisen](compliance/recept-eisen.md) (F0): wat er op
+  U1–U10. [Plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md): naslag
+  geneesmiddelen, besluiten N1–N4 en O1–O6. [Toets recepteisen](compliance/recept-eisen.md) (F0): wat er op
   een recept en een Opiumwetrecept moet, met bron en besluiten K1–K7.
 - [`docs/formaat.md`](formaat.md): het versleutelings- en opslagformaat.
   Formaat 1 is **vastgesteld** (E6d, 2026-12-12); wijzigen alleen met een
@@ -140,7 +145,7 @@ de eisen aan een recept (fase 3). Nu: **fase 3**, volgens het
 | Publiceren | Alleen bij een versietag `vX.Y.Z` op `main` (release op GitHub), via `pages.yml`; zie [`docs/release.md`](release.md) |
 | Formaat | Formaat 1, concept. Afwijking accepteren en forensisch bestand pas na de alpha |
 | Back-ups | Wekelijks; bewaar de laatste vier, met een herinnering na downloaden (#19). Herinnering na 7 dagen. Alleen downloaden, daarna naar de laptop of USB-stick (geen clouddienst, #25): Delen via het deelmenu mislukte op de OnePlus (0.4.0), uitzoeken in #30. `last_backup_at` en `verify_backup` vóór het downloaden; daarna een vinkje voor de bevestigde externe kopie (`verify_backup` `confirmed`, `backup_confirmed_at`; 0.8.0, #24), waar de herinnering van uitgaat; een ouder bestand controleren vanaf het vergrendelscherm, zonder logregel |
-| UI | Groene kopregel met varen, lint onderaan (Patiënten, Recepten, Instellingen, Meer), hoofdscherm geheel groen; logo, varen en randen van de gebruiker, vormen ongewijzigd |
+| UI | Groene kopregel met varen, lint onderaan (Dossier, SOEP, Medicatie, Meer; #72, F1), hoofdscherm geheel groen; logo, varen en randen van de gebruiker, vormen ongewijzigd |
 | Teksten | Los van de code in `app/js/i18n/nl.js`; geen namen, ook geen verzonnen, in de repository |
 | Instellingen | Versleuteld in de kluis (kind `settings`), vaste lijst met grenzen; vóór ontgrendelen niets opgeslagen |
 | Auditlog | Alleen ontgrendelingen, geen regel bij vergrendelen; inzien onder Meer → Gegevens → Logboek en per dossier onder Dossier log (0.7.2) (met technische regel voor debugging en forensisch onderzoek), het inzien zelf wordt niet gelogd |
@@ -205,6 +210,7 @@ de eisen aan een recept (fase 3). Nu: **fase 3**, volgens het
 | `app/img/` | Randen (SVG) en varen (PNG) van de gebruiker |
 | `app/sw.js` | Service worker; blok tussen `BEGIN RELEASE` en `EINDE RELEASE` alleen via `tools/release.py`. Serveert de goedgekeurde versie (cache `dahis-akkoord`), ook als Chrome een nieuwere worker zelf heeft geactiveerd |
 | `app/js/crypto.js` | Bouwstenen formaat 1 (Web Crypto) |
+| `app/js/wetlijsten.js`, `app/js/medicines.js` | Wetlijsten (Opiumwet lijst I, tien van lijst II, art. 8 lid 2 onder a, 23 stoffen art. 6.11) en de naslag geneesmiddelen: CBG-bestand lezen, sterkte en kenmerken afleiden, zoeken, opslag in IndexedDB `dahis-naslag` (F1) |
 | `app/js/vault.js` | Bewerkingen op een opslag in het geheugen; schrijfacties als voorbereide transacties. Bewaakt zelf de termijn van de volledige controle, de reservering en een nieuwe schrijfsleutel na een ongeldige reservering (`nextPrelude`). Logboek lezen met `readAuditPage`. Back-up: `exportTx`, `buildBackupFile`, `verifyExportedBackup`, `verifyBackupTx`, `checkBackupFile`, `restoreTx`; lezer per formaatnummer |
 | `app/js/store.js` | IndexedDB (`IdbBackend`, schema v1, `durability: 'strict'`), `WriteQueue` (alle schrijfacties één voor één, met eerst wat de kluis nodig heeft; meldt een verschuldigde controle via `onCheck`), Web Lock (`openStorage`), opslagstatus |
 | `tools/` | `release.py`, `iconen.py`, `privacy_check.py` |
@@ -230,20 +236,14 @@ F0–F6 krijgt een eigen plan en PR; pas bouwen na akkoord.
    herdruk "vervangt het recept van" met de herdrukdatum als datum van
    ondertekening; alle velden van de voorschrijver op het recept;
    waarschuwing (geen blokkade) bij een ontbrekend patiëntgegeven (K7).
-2. **F1, naslag geneesmiddelen** (0.9.0): eigen plan met de twijfelgevallen
-   van het Opiumwetkenmerk (U2, art. 8 lid 2, vrije tekst), de koppeling aan
-   de 23 stoffen en de keuze tussen meeleveren of zelf inladen van het
-   CBG-bestand.
+2. **F1, naslag geneesmiddelen** (0.9.0): gebouwd
+   ([plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md)); de gebruiker
+   laadt `metadata.csv` zelf in; besluiten N1–N4, O1–O6.
 3. Daarna F2 gegevensmodel (0.9.1), F3 overzicht en afspraken (0.9.2), F4
    recept afdrukken en herhalen (0.9.3), F5 proef met een apotheker en F6
    afronden (0.10.0, `Closes #54`).
 
 Uit te zoeken door de gebruiker (plan, *Uit te zoeken*):
-- vóór F1: U2 (twijfelgevallen van het Opiumwetkenmerk). De
-  bron is besloten (#95): nu het open databestand van het CBG
-  (`metadata.csv`), de G-Standaard later (U3, na fase 3). De licentie is
-  vrij te gebruiken (U1, onderzocht door de gebruiker); of het bestand wordt
-  meegeleverd of door de gebruiker wordt ingeladen, besluit het plan van F1;
 - vóór F2: U9 (NHG-Tabel 54);
 - vóór F5: U10 (een apotheker voor de proef).
 
@@ -258,6 +258,11 @@ Achtergrondkennis over geneesmiddelen vraagt Claude aan de gebruiker (KNMP
 Kennisbank, `CLAUDE.md` §4). Nieuwe schermen eerst op het
 [ontwerpcanvas](ui/ontwerpcanvas.md); de afdrukvoorbeelden van het recept
 (V5: één middel, meerdere middelen, Opiumwet) staan daar op Voorstellen.
+
+Jaarlijks (Claude, op verzoek van de gebruiker): de wetlijsten in
+`app/js/wetlijsten.js` nalopen tegen de geldende Opiumwet, het
+Opiumwetbesluit en de Regeling Geneesmiddelenwet (open data van de
+Wettenbank); bij een wijziging `LISTS_VERSION` ophogen.
 
 Daarnaast, buiten fase 3 (de gebruiker):
 - eerste hersteltest volgens de [herstelprocedure](compliance/herstelprocedure.md)
@@ -295,17 +300,14 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 
 ## Openstaande beslissingen
 
-Geen. De raakpunten van fase 3 zijn besloten in het
-[plan fase 3](plans/2026-12-12-fase-3-medicatie.md) en de
-[toets recepteisen](compliance/recept-eisen.md) (K1–K7). Het
-CBG-bestand is vrij te gebruiken (U1); meeleveren of zelf inladen is een
-voorstel in het plan van F1.
+- De ICPC-tabel naar de naslag-database `dahis-naslag` verhuizen (voorstel
+  voor een issue).
 
 ## Een nieuwe chat starten
 
-Voorbeeld van een eerste bericht voor taak F1 (na de merge van F0):
+Voorbeeld van een eerste bericht voor taak F2 (na de merge van F1):
 
 > Lees `CLAUDE.md` en `docs/overdracht.md`. Zet je branch opnieuw op vanaf
-> `main`. Lees het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) en de
-> [toets recepteisen](compliance/recept-eisen.md). Maak daarna het plan voor
-> taak F1 (naslag geneesmiddelen) en wacht op mijn akkoord.
+> `main`. Lees het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) en het
+> [plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md). Maak daarna het
+> plan voor taak F2 (gegevensmodel) en wacht op mijn akkoord.
