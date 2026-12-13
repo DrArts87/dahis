@@ -94,8 +94,27 @@ Op de pc (Chromium in de cloudsessie, CBG-bestand van 2026-12-13, stand
 2026-12-08): 18.137 producten (1.411 RVH weggelaten, 10 dubbele regels);
 inladen 0,75 s; openen uit de database 0,09 s; zoeken gemiddeld 5–6 ms.
 Sterkte afgeleid bij 17.348 producten. Kenmerk Opiumwetrecept bij 592 (met natriumoxybaat, O6),
-uitgezonderd volgens art. 8 lid 2 bij 3, reden verplicht bij 477. Meting op
-de OnePlus: in de proef.
+uitgezonderd volgens art. 8 lid 2 bij 3, reden verplicht bij 477. Op de
+OnePlus (proef 0.9.0, hieronder): hetzelfde aantal, openen 0,13 s, zoeken
+4,6 ms.
+
+## Proef 0.9.0 op de OnePlus
+Uitgebracht als `v0.9.0` (codehash `c6617db4…aae0170b`, PR #98). Uitkomst
+van de *Dahis proeflijst* op 2026-12-13: alle 11 stappen in orde, geen
+afwijkingen.
+
+| Stap | Uitkomst |
+|---|---|
+| r1 Release maken, r2 publicatie controleren | In orde |
+| t1 Bijwerken (0.9.0, lint *Medicatie*) | In orde |
+| t2 Medicatie zonder naslag | In orde |
+| t3 CBG-bestand downloaden | In orde |
+| t4 Naslag inladen | In orde: stand 8 december, 18.137 geneesmiddelen (gelijk aan de pc) |
+| t5 Zoeken en kenmerken (naam, stof, ATC) | In orde |
+| t6 Details en sterkte met een punt | In orde |
+| t7 Na opnieuw openen nog aanwezig | In orde |
+| t8 Snelheid meten | In orde: openen 0,13 s, zoeken 4,6 ms (pc 0,09 s en 3–6 ms) |
+| t9 Niet in de back-up | In orde |
 
 ## Risico's
 | Risico | Maatregel |
