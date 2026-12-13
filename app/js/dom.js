@@ -130,3 +130,18 @@ export function restoreCaret(caret, node) {
     // veld zonder cursor: niets te doen
   }
 }
+
+// Afbeeldingen van de app, op één plek (plan invoerregels, groep R). Een
+// test controleert dat elk bestand bestaat en dat elk bestand in img/ hier
+// staat. De service worker cachet ze met de rest (tools/release.py).
+export const IMAGES = Object.freeze({
+  fern: 'img/varen-mos.png',
+  borderTop: 'img/rand-boven.svg',
+  borderBottom: 'img/rand-onder.svg',
+  galago: 'img/galago-open.svg',
+});
+
+// Een afbeelding als versiering (zonder alt-tekst).
+export function picture(name, cls) {
+  return el('img', { class: cls, src: IMAGES[name], alt: '' });
+}

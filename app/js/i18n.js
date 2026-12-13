@@ -6,12 +6,8 @@
 // (connect-src 'none') staat fetch niet toe.
 import nl from './i18n/nl.js';
 
-const LANGUAGES = { nl };
-let current = nl;
-
-export function setLanguage(code) {
-  current = LANGUAGES[code] || nl;
-}
+// Eén taal; een tweede taal krijgt hier een keuze.
+const current = nl;
 
 export function hasText(key) {
   return Object.prototype.hasOwnProperty.call(current, key);
