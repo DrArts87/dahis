@@ -3521,3 +3521,30 @@ test('review PR #100, R3: een patient_id met witruimte: getoond en dus ook verni
     assert.ok(dev.backend.disk.records.every((r) => r.id !== gone), gone);
   }
 });
+
+// --- Plan invoerregels, G2: één opruiming bij vergrendelen, stoppen en wissen ---------------
+
+test('G2: vergrendelen, stoppen en wissen laten dezelfde lege toestand achter (emptyUnlocked)', async () => {
+  const { emptyUnlocked } = await import('../app/js/controller.js');
+  const { PATIENT_DATA_STATES } = await import('../app/js/patientstore.js');
+  const empty = emptyUnlocked();
+  for (const key of PATIENT_DATA_STATES) assert.deepEqual(empty[key], [], key);
+  for (const how of ['lock', 'halt', 'erase']) {
+    const { app } = await dossierApp();
+    app.showItemForm(MED_KIND, 'new');
+    assert.equal(await app.saveItem(HYP_INPUT), true);
+    assert.equal(app.state.dossier.length, 1);
+    assert.equal(app.state.patients.length, 1);
+    if (how === 'lock') await app.lock();
+    else if (how === 'halt') app.halt(new V.ConflictError());
+    else assert.equal(await app.eraseAll(ERASE_WORD), true);
+    for (const [key, value] of Object.entries(empty)) assert.deepEqual(app.state[key], value, how + ': ' + key);
+    assert.equal(app.session, null, how);
+  }
+});
+
+test('G2: elk gegevensdeel bij een patiënt staat in de lege toestand', async () => {
+  const { emptyUnlocked } = await import('../app/js/controller.js');
+  const { PATIENT_DATA } = await import('../app/js/patientstore.js');
+  for (const e of PATIENT_DATA) assert.ok(Object.prototype.hasOwnProperty.call(emptyUnlocked(), e.state), e.kind);
+});
