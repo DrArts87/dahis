@@ -6,8 +6,11 @@ het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) (bron van
 geneesmiddelen in #95, het hele plan in PR #94), taak F0
 ([toets recepteisen](compliance/recept-eisen.md), K1–K7) en taak F1
 ([naslag geneesmiddelen](plans/2026-12-13-f1-naslag-geneesmiddelen.md),
-0.9.0; uitgebracht als `v0.9.0`, proef in orde).
-Volgende stap: taak **F2** van fase 3 (gegevensmodel, #54). Dit document is het
+0.9.0; uitgebracht als `v0.9.0`, proef in orde) en taak F2
+([gegevensmodel medicatie](plans/2026-12-13-f2-gegevensmodel.md), 0.9.1; in
+review).
+Volgende stap: na de merge en de proef van F2 taak **F3** van fase 3
+(medicatieoverzicht en afspraken, #54). Dit document is het
 startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind van elke
 taak.
 
@@ -64,6 +67,7 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #89 | Versie 0.8.3 (#25): back-ups en compliance-documenten alleen op eigen apparaten (telefoon, laptopmap zonder synchronisatie, USB-stick); geen OneDrive meer, ook niet voor de registers. App-teksten bij de back-up aangepast; C1–C5 in `avg.md`; DPIA, NEN 7510, herstelprocedure en *vóór echte dossiers* bijgewerkt. Niet apart uitgebracht |
 | #96 | Toets recepteisen ([plan F0](plans/2026-12-12-f0-recepteisen.md)): [`recept-eisen.md`](compliance/recept-eisen.md) met de geldende wetteksten (Gmw art. 1 pp en 61, Besluit Gmw art. 6, Regeling Gmw art. 6.11 met 23 stoffen, Opiumwetbesluit art. 3 en 8), checklists A en B en besluiten K1–K7; MDR-toets (voorschrijfmodule), #52 V6, projectplan §5 en §6, plan fase 3 bijgewerkt. Alleen documentatie |
 | F1 | Naslag geneesmiddelen, versie 0.9.0 ([plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md)): de app leest het CBG-bestand (`metadata.csv`) zelf en bewaart het in een eigen IndexedDB-database `dahis-naslag` (buiten de kluis en de back-up, besluit N1b); RVH weggelaten; sterkte uit de naam; kenmerken *Opiumwetrecept (art. 3)* en *Reden verplicht (art. 6.11)* uit `app/js/wetlijsten.js` (wettekst; O1–O6); kaart onder *Naslag*, zoeken op het tabblad *Medicatie* (voorheen *Recept*), meting onder *Snelheid meten*. Twee reviewrondes van Codex (R1–R5, besluit B1). Uitgebracht als `v0.9.0`; proef op de OnePlus in orde (openen 0,13 s, zoeken 4,6 ms) |
+| F2 | Gegevensmodel medicatie, versie 0.9.1 ([plan F2](plans/2026-12-13-f2-gegevensmodel.md)), nog zonder scherm: `app/js/medication.js` met de kinds `med_agreement` en `dispense_request` (formaat §6.3, `RECORD_SCHEMAS`), regels per veld, product als momentopname (P1), dosering met eenheden uit NHG-Tabel 25 versie 12 (P5, restgroep `SK` stuk), reden uit NHG-Tabel 54 versie 5 (P6, P7), gebruiksvoorschrift als zin, hoeveelheid niet afgerond (V2), keten via `previous_id` met effectieve periode en toestand (P3, P4); *Dossier vernietigen* zoekt in de opslag zelf en wist elk kind met het `patient_id` (`storedPatientRecordIds`, R1, A2); bewaartermijn en dossierlog tellen de medicatie mee (A1) |
 | #90 | Fix 0.8.4: `maak_testbestand.mjs` en `maak_vectoren.mjs` weigeren een bevroren bestand te overschrijven (`tests/helpers/bevroren.mjs`, #87); *Eerdere versies*, *Dossier log* en *Logboek* zetten scherm en inhoud in één `set()` bij openen, verlaten, herstel na ontgrendelen en `halt()` (#81, review R1, besluit B1); routetests toetsen de vaste regel bij iedere melding (`watchRule`). Uitgebracht als `v0.8.4` (met 0.8.3); proef op de OnePlus (7 stappen) in orde |
 
 **Live**: Pages is ingericht; release `v0.8.4` (codehash
@@ -304,9 +308,10 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 
 ## Een nieuwe chat starten
 
-Voorbeeld van een eerste bericht voor taak F2 (na de merge van F1):
+Voorbeeld van een eerste bericht voor taak F3 (na de merge van F2):
 
 > Lees `CLAUDE.md` en `docs/overdracht.md`. Zet je branch opnieuw op vanaf
 > `main`. Lees het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) en het
-> [plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md). Maak daarna het
-> plan voor taak F2 (gegevensmodel) en wacht op mijn akkoord.
+> [plan F2](plans/2026-12-13-f2-gegevensmodel.md). Maak daarna het plan voor
+> taak F3 (medicatieoverzicht en afspraken; eerst op het canvas) en wacht op
+> mijn akkoord.

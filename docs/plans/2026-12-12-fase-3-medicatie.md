@@ -1,6 +1,7 @@
 # Plan fase 3: medicatie en recepten
 
 Status: **concept**; F1 gebouwd (2026-12-13, [plan F1](2026-12-13-f1-naslag-geneesmiddelen.md));
+F2 gebouwd (2026-12-13, [plan F2](2026-12-13-f2-gegevensmodel.md));
 besluiten gebruiker 2026-12-12 verwerkt (M1–M12, grenzen,
 V1–V11), review ronde 1 (R1, R2) verwerkt, en de bron van geneesmiddelen
 uit PR #95 opgenomen in M3; ter review in PR #94. F0 klaar (2026-12-12):
@@ -388,7 +389,9 @@ NHG-Tabel 54 mag in de app.**
   vinkje altijd aan en is het niet uit te zetten (besluit K4, F0).
 - *Reden van wijzigen of stoppen*: verplicht bij wijzigen en staken, uit
   **NHG-Tabel 54**, met de codes in de app, zoals NHG-Tabel 4 en 42 in
-  fase 2 (besluit 2026-12-12).
+  fase 2 (besluit 2026-12-12). In F2: versie 5, codes 1–17 (de sortering),
+  code plus tabelversie in het record; code 17 *overig* vraagt een
+  toelichting.
 - Geen melding die de app aan een gekozen middel koppelt (MDR).
 
 **M6. Medicatieoverzicht.**
@@ -495,7 +498,7 @@ vastgelegd; geen medicatiegebruik, ook later niet zonder nieuw besluit.
 |---|---|---|
 | F0 | **Toets en besluiten** (alleen documentatie): `docs/compliance/recept-eisen.md` (M2, ook Opiumwet), MDR-toets bijgewerkt (voorschrijfmodule, berekening van de hoeveelheid), #52 V6 afgerond, projectplan §5 (Opiumwet) en §6 bijgewerkt. **Klaar 2026-12-12** ([plan F0](2026-12-12-f0-recepteisen.md), K1–K7) | geen release |
 | F1 | **Naslag geneesmiddelen** (M3): de app leest het CBG-bestand (`metadata.csv`) zelf, zonder omzetscript, en bewaart het in een eigen IndexedDB-database `dahis-naslag` buiten de kluis; sterkte uit de naam, het kenmerk *Opiumwetrecept (art. 3)* (K2) en de 23 stoffen van Regeling Gmw art. 6.11 (K4) uit `wetlijsten.js`; inladen onder *Meer → Algemeen → Naslag*, zoeken op het tabblad *Medicatie* (voorheen *Recept*), meting onder *Snelheid meten*. **Gebouwd 2026-12-13** ([plan F1](2026-12-13-f1-naslag-geneesmiddelen.md), N1–N4, O1–O6) | 0.9.0 |
-| F2 | **Gegevensmodel** (M1, M4, M5, M10): `app/js/medication.js` met regels per veld, gestructureerde dosering, gebruiksvoorschrift als tekst en berekening van de hoeveelheid, kinds in formaat §6.3 en `RECORD_SCHEMAS`, effectieve periode als functie, vernietigen van alle records met het `patient_id` ongeacht kind (R1) met de test terugzetten → vernietigen, tests met verzonnen gegevens; geen UI | 0.9.1 |
+| F2 | **Gegevensmodel** (M1, M4, M5, M10): `app/js/medication.js` met regels per veld, gestructureerde dosering, gebruiksvoorschrift als tekst en berekening van de hoeveelheid, kinds in formaat §6.3 en `RECORD_SCHEMAS`, effectieve periode als functie, vernietigen van alle records met het `patient_id` ongeacht kind (R1) met de test terugzetten → vernietigen, tests met verzonnen gegevens; geen UI. **Gebouwd 2026-12-13** ([plan F2](2026-12-13-f2-gegevensmodel.md), P1–P8, A1, A2; eenheden uit NHG-Tabel 25 versie 12, redenen uit NHG-Tabel 54 versie 5) | 0.9.1 |
 | F3 | **Medicatieoverzicht en afspraken** (M5, M6, M8, M9, M12): lint *Recept* wordt *Medicatie*; tabblad met het overzicht, starten, wijzigen, staken, corrigeren; *Eerdere versies* en *Dossier log*; eerst op het canvas | 0.9.2 |
 | F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, checklists A en B van `recept-eisen.md` (Opiumwetrecept met hoeveelheid in letters, maximum per etmaal en "Herhalingen: geen", K3; reden altijd bij de 23 stoffen, ook op een Opiumwetrecept, en standaard uit bij een ander Opiumwetrecept, K4; herdruk "vervangt" met receptdatum, herdrukdatum en datum van ondertekening, K5 en A12; waarschuwing bij een ontbrekend patiëntgegeven, K7), regel `print`, herdruk met actuele voorschrijver en actuele (gecorrigeerde) afspraak met "gecorrigeerd op" (R2) en de test afdrukken → corrigeren → herdrukken, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.3 |
 | F5 | **Proef met een apotheek** (geen code, akkoord gebruiker): de gebruiker legt een afgedrukt testrecept (verzonnen patiënt, ook een Opiumwetrecept) voor aan een apotheker: is het compleet en leesbaar? Uitkomst in `recept-eisen.md` | geen release |
@@ -587,5 +590,5 @@ F4.
 | U3 | Route naar de G-Standaard voor later (abonnement, testbestand of afspraak via de gebruikersraad; fair use) | Gebruiker | na fase 3 |
 | U4, U5 | *Vervallen, afgehandeld in PR #95*: route, vorm, velden, omvang en voorbeeldregels van de bron (eerder U1–U5, voor de G-Standaard); het CBG-bestand is openbaar en beschreven in M3 | – | – |
 | U6–U8 | *Afgehandeld in F0 (2026-12-12)*: wetteksten gelezen door Claude op verzoek van de gebruiker, situaties van de gebruiker vastgelegd; zie `recept-eisen.md` | – | – |
-| U9 | NHG-Tabel 54: codes en tabelversie (aanleveren, of nhg.org toestaan in de cloudsessie) | Gebruiker | F2 |
+| U9 | *Afgehandeld 2026-12-13*: NHG-Tabel 54 versie 5 gelezen in het inkijkexemplaar; de sortering is de code (1–17) en de tabel mag in verwerkte vorm in de repository (besluiten gebruiker, [plan F2](2026-12-13-f2-gegevensmodel.md)) | – | – |
 | U10 | Een apotheker voor de proef | Gebruiker | F5 |

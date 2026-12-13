@@ -5,6 +5,7 @@
 import * as V from './vault.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, readPatient, readCounter } from './patient.js';
 import { DOSSIER_KINDS, readItem } from './dossier.js';
+import { MEDICATION_KINDS, readMedication } from './medication.js';
 
 function idsOf(store, kind) {
   return Array.from(new Set(store.records.filter((r) => r.kind === kind).map((r) => r.id))).sort();
@@ -43,6 +44,36 @@ export async function readAllDossier(store, session) {
     }
   }
   return items;
+}
+
+// Alle medicatie van alle patiënten (F2): afspraken en verzoeken, nieuwste
+// versie, verwijderde niet. Een gegeven dat niet volgens de regels is,
+// blijft erin met `valid: false` (readMedication).
+export async function readAllMedication(store, session) {
+  const items = [];
+  for (const kind of MEDICATION_KINDS) {
+    for (const id of idsOf(store, kind)) {
+      const rec = await V.readRecord(store, session, id);
+      if (!rec || rec.content.deleted) continue;
+      const read = readMedication(kind, rec.content.data);
+      if (read) items.push({ id, version: rec.row.version, kind, data: read.data, valid: read.valid });
+    }
+  }
+  return items;
+}
+
+// Id's van het patient-record en van alle records waarvan een versie dit
+// patient_id heeft, ongeacht kind: ook een onbekend kind of een nieuwer
+// schema (vernietigen, plan F2 A2; R1 van plan fase 3). Leest de opslag zelf,
+// niet het geheugen. Records van het kind patient zijn andere patiënten.
+export async function storedPatientRecordIds(store, session, patientId) {
+  const ids = new Set();
+  if (store.records.some((r) => r.id === patientId && r.kind === PATIENT_KIND)) ids.add(patientId);
+  for (const row of store.records) {
+    if (row.kind === PATIENT_KIND || ids.has(row.id)) continue;
+    if (await V.patientIdOfRow(session, row) === patientId) ids.add(row.id);
+  }
+  return Array.from(ids).sort((a, b) => (a === patientId ? -1 : b === patientId ? 1 : a.localeCompare(b)));
 }
 
 // Leest de teller van de patiëntnummers (alle versies) alleen om het schema te
