@@ -16,7 +16,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.2';
-const CODE_HASH = '08199cefce6a87c94ca73653eb1ea2e9d20b293a922ca976122e4e949c3798b7';
+const CODE_HASH = 'a412efdaa3766242b560d953a401dc07638f3d814e5564776baac060deb52c9a';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -29,19 +29,19 @@ const FILES = {
   'index.html': '4cd8cfaca12e801a2d7ad780f821764cdd4cf8db9f63602d54d20f2118c65468',
   'js/app.js': '24460b8ff25656e9d72214837071f7ba1fcf7c36cbcf4a668c79c56871cd0e6b',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': 'f5dc90f4d1f5acad802a01f76389ef20285e2c3af5a4213f89d6c04744b325c3',
+  'js/controller.js': '1c8a961206a189624114d6686aad9abded876d5b3a962a98a6ac5a931376e2c6',
   'js/crypto.js': '7aa21ad9a38dfcf7b1406d23874205cb157be3d2ccd6601f7f0a27faa64865fe',
   'js/dom.js': '8bcda80a0c15a8172b4d9961007ad9a9fd4731f367f78c773ac49788bd05d2bc',
   'js/dossier.js': 'c3fa0248d04af2b3a15d32d46ddf157340a30339a5723fd0457d80f8ae2306a4',
   'js/fields.js': 'eaf6488605b3794b27bb5baf0706ee1915de5682cf53ee1e634f58691c3f5f93',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
   'js/i18n/nl.js': 'eee1e46a572fb1d4adab0f7ced06dc733cd0557f3a2978eb9947fd75f6148b6c',
-  'js/io.js': '673b468f7af2ce378ec0dbb59060bbe6e8450c4f1c0c3fabdf7d880e347bbb23',
+  'js/io.js': 'f71efd45f150c864ce8957d099f0ae51e46f41b22acb2241e035e1fce20c8e73',
   'js/medication.js': 'ca3c3c9e5125a530bced53d96219c485e27966ae5915d0eb33d6296e7c1873fb',
   'js/medicines.js': 'd15710a4b45bfa1ea296c11999f91f8f843d1e8f022d6a3f1cda52f5ce20a2c2',
   'js/naslag.js': '56d165d7acfb93bcdbbbb6dcce534857e3d1b17b00269f8325f24f6e1e5133c4',
   'js/patient.js': '9ac387b7c401356c1c6c191cc543a176fc23be5f2785a1617f7618c8aea65943',
-  'js/patientstore.js': '8e8eaae9c99117b9d55d6b1a529ae06e5ac5fc79490d968e8c046000dc076a45',
+  'js/patientstore.js': 'e74cce028fccc3d07c5d4609c832c8a15c544094adbd5b312fdc942b0b38a718',
   'js/prescriber.js': 'd65fe7d622e75fe59ae03cb118181fb77233087d16ea239d65956917773c446f',
   'js/settings.js': '21880f5f06ea53f9a24784bb19fe1b37c90df2ebec1abb4b28c3482892dffa6e',
   'js/signature.js': 'a0d2348f43f2b92c129e31f6fa86d1470266ab7dd0bdd5de4ec3784bc7931304',

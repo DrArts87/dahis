@@ -141,6 +141,17 @@ test('formStart en mergeForm: invoer > werkstand > bewaard', () => {
   assert.deepEqual(noPrefix, { a: 'bewaard', b: '', n: '', vlag: true });
 });
 
+test('mergeForm: een bewust leeggemaakt schermveld wint van werkstand en bewaarde waarde', () => {
+  const fields = [{ field: 'a' }, { field: 'b' }];
+  const merged = F.mergeForm(fields, ['vlag'], {
+    inputs: { a: '', vlag: false },
+    work: { 'x-a': 'werk', 'x-b': 'werk', 'x-vlag': 'true' },
+    prefix: 'x-',
+    saved: { a: 'bewaard', b: 'bewaard', vlag: true },
+  });
+  assert.deepEqual(merged, { a: '', b: 'werk', vlag: false });
+});
+
 // Dezelfde regel in elke module: een datum die fields.readDate weigert of
 // aanneemt, weigert of neemt ook de patiënt (geboortedatum) en het dossier
 // (begindatum) aan, met dezelfde opgeslagen waarde.

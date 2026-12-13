@@ -81,6 +81,20 @@ Hergebruik: één regel op één plek
 - Aan het eind van elke fase volgt een refactorstap volgens
   [`docs/refactor.md`](docs/refactor.md).
 
+Commentaar: de code legt het *wat* uit, commentaar het *waarom* (harde afspraak)
+- Namen, structuur en tests laten zien wat de code doet. Kan een lezer
+  vanaf de aanroep niet voorspellen wat er gebeurt, kies dan een betere naam
+  of splits de functie; schrijf er geen uitleg bij.
+- Commentaar alleen voor wat niet uit de code af te leiden is: een
+  uitzondering of randvoorwaarde, een beveiligingsreden, een
+  browserafwijking, een compatibiliteitseis (formaat, oude back-ups). Zet
+  het naast de regel waar het over gaat.
+- Geen PR-nummers, review-ID's (R1, P2), groeps- of taakcodes of
+  wijzigingsgeschiedenis in code of tests, ook niet in testnamen. Die horen
+  in het plan, de PR-beschrijving of het commitbericht.
+- Geldt voor nieuwe en gewijzigde code. Bestaand commentaar wordt opgeschoond
+  in de refactorstap ([`docs/refactor.md`](docs/refactor.md), stap 1).
+
 Na een codewijziging
 1. `python3 tools/release.py` na elke wijziging in `app/` (anders weigert de
    service worker de nieuwe bestanden), `python3 -m py_compile tools/*.py`,

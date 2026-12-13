@@ -12,15 +12,14 @@ export function idsOf(store, kind) {
   return Array.from(new Set(store.records.filter((r) => r.kind === kind).map((r) => r.id))).sort();
 }
 
-// De nieuwste versie van elk record van een kind, verwijderde niet:
-// [{id, version, data}] (data nog niet gecontroleerd).
-export async function latestOf(store, session, kind) {
-  const out = [];
+// Eén voor één doorgeven in plaats van een lijst: zo staat er bij een grote
+// kluis niet ook nog een tweede, ontsleutelde kopie van alle records van een
+// kind tegelijk in het geheugen. `data` is nog niet gecontroleerd.
+export async function* eachLatestRecord(store, session, kind) {
   for (const id of idsOf(store, kind)) {
     const rec = await V.readRecord(store, session, id);
-    if (rec && !rec.content.deleted) out.push({ id, version: rec.row.version, data: rec.content.data });
+    if (rec && !rec.content.deleted) yield { id, version: rec.row.version, data: rec.content.data };
   }
-  return out;
 }
 
 // --- Register van gegevens bij een patiënt (plan invoerregels, B1) ------------
@@ -54,7 +53,7 @@ export async function readAllOf(store, session, state) {
   const items = [];
   for (const e of PATIENT_DATA) {
     if (e.state !== state) continue;
-    for (const rec of await latestOf(store, session, e.kind)) {
+    for await (const rec of eachLatestRecord(store, session, e.kind)) {
       const read = e.read(rec.data);
       if (read) items.push(Object.assign({ id: rec.id, version: rec.version, kind: e.kind }, read));
     }
@@ -71,7 +70,7 @@ export function numberValue(number) {
 export async function readAllPatients(store, session) {
   const patients = [];
   let highest = 0;
-  for (const rec of await latestOf(store, session, PATIENT_KIND)) {
+  for await (const rec of eachLatestRecord(store, session, PATIENT_KIND)) {
     const data = readPatient(rec.data);
     highest = Math.max(highest, numberValue(data.number));
     patients.push({ id: rec.id, version: rec.version, data });

@@ -354,16 +354,14 @@ function noItem() {
   return { openItemId: null, itemForm: null, itemErrors: {} };
 }
 
-// Alle ontsleutelde gegevens en wat ervan afgeleid is: bij vergrendelen,
-// stoppen en alles wissen in één keer uit de toestand. Een nieuw veld met
-// gegevens uit de kluis hoort hier (test: na vergrendelen, stoppen en wissen
-// is alles leeg). Elk deel uit het register van patiëntgegevens
-// (PATIENT_DATA_STATES) wordt een lege lijst.
+// Een nieuw deel van de toestand met gegevens uit de kluis hoort hier; de
+// controllertest met de vaste lijst CLEARED faalt anders.
 export function emptyUnlocked() {
   const out = Object.assign({
     recoveryKey: null, audit: null,
     prescriber: {}, prescriberErrors: {}, signature: null, patients: [], openPatientId: null,
     destroyedNumber: null, recentPatients: [], dossierLog: null, versions: null,
+    backup: null, work: defaultWork(),
   }, patientFormClear(), noItem());
   for (const key of PATIENT_DATA_STATES) out[key] = [];
   return out;
@@ -430,7 +428,7 @@ export class AppController {
     this.pending = null;          // onboarding: {tx, recoveryKey, groups}
     this.recoverySecret = null;   // herstelsleutel tot het nieuwe wachtwoord is gezet
     this.settingsId = null;
-    this.generation = 0;          // hoger bij vergrendelen of wissen
+    this.generation = 0;          // hoger bij vergrendelen, stoppen of wissen
     this.erasing = false;
     this.checkKind = null;        // lopende controle: 'quick' of 'full'
     this.auditToken = 0;          // hoger bij openen of sluiten van het logboek
@@ -760,13 +758,11 @@ export class AppController {
     }
   }
 
-  // Sessie en geheimen loslaten, lopende leesacties stoppen en alle
-  // ontsleutelde gegevens uit de toestand, in één set() met `patch`: de
-  // gemeenschappelijke stap van vergrendelen, stoppen en alles wissen (plan
-  // invoerregels, B2 en G2). Leesacties stoppen vóór de melding, en een
-  // neutrale werkstand in dezelfde set() als het wissen van de inhoud
-  // (review PR #90, R1).
+  // Eén set() met `patch`: een luisteraar ziet nooit het nieuwe scherm met
+  // nog oude gegevens of een oude werkstand.
   forgetUnlocked(patch) {
+    // Een leesactie die hierna klaar is, ziet een andere generatie en zet niets terug.
+    this.generation += 1;
     this.session = null;
     this.pending = null;
     this.recoverySecret = null;
@@ -785,8 +781,7 @@ export class AppController {
   halt(err) {
     const code = err instanceof IntegrityError ? err.code : 'conflict';
     this.forgetUnlocked({
-      view: 'halted', backup: null, haltCode: code, haltCheck: this.checkKind, checking: false,
-      step: null, work: defaultWork(),
+      view: 'halted', busy: false, haltCode: code, haltCheck: this.checkKind, checking: false, step: null,
     });
     this.checkKind = null;
   }
@@ -2296,14 +2291,13 @@ export class AppController {
   // Er wordt niets geschreven (alleen ontgrendelingen worden gelogd).
   async lock() {
     if (this.state.view === 'locking' || this.erasing) return;
-    this.generation += 1;
     this.clearAway();
     this.pickerArmedAt = null;
     const session = this.session;
     const work = this.state.view === 'ready' && session ? this.workEntry() : null;
     this.forgetUnlocked({
       view: 'locking', step: null, groups: null, busy: false, message: null,
-      checking: false, backup: null, fileCheck: null, work: defaultWork(),
+      checking: false, fileCheck: null,
     });
     try {
       // Werkstand in meta (§5.4, #76). Vergrendelen wacht hooguit
@@ -2332,7 +2326,6 @@ export class AppController {
     }
     if (this.state.view === 'locking' || this.state.busy || this.erasing) return false;
     this.erasing = true;
-    this.generation += 1;
     this.clearAway();
     // Ontsleutelde gegevens meteen uit het geheugen, zoals bij vergrendelen,
     // ook als het wissen daarna lang duurt of mislukt (review PR #56, P2).

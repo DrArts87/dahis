@@ -246,6 +246,32 @@ Na deze PR volgt een tweede refactorstap, met een eigen plan:
    kiezercode als de naslag geneesmiddelen;
 7. het ontwerpcanvas efficiënter: onderdelen die op elk scherm staan (kop,
    lint, randen) één keer opnemen en hergebruiken.
+8. het advies van de auditor (review PR #102): per PR één samenhangend
+   gebied, elke tussencommit los te testen; de oud-tegen-nieuw-vergelijkingen
+   als herhaalbare tests; gebeurtenissen in combinatie testen (bestandskiezer
+   annuleren en dan naar de achtergrond, vergrendelen tijdens inlezen,
+   `pageshow`); opslag en back-up bij onderbreking via de echte aanroepers;
+9. commentaar opschonen volgens de nieuwe afspraak (`CLAUDE.md` §2,
+   *Commentaar*), per scherm of sessieroute, met betere namen waar nodig
+   (zoals `own()`).
+
+## Review PR #102 (akkoord gebruiker 2026-12-13)
+- **R1** De opruimtest gebruikt nu een vaste lijst (`CLEARED`) en een
+  gevulde sessie; elk deel van de toestand moet in `CLEARED` of in de lijst
+  `KEPT` staan. Daarnaast een test voor een leesactie die klaar is na
+  vergrendelen of stoppen. De nieuwe tests vonden twee fouten, die zijn
+  opgelost in de gedeelde opruimstap:
+  - Alles wissen liet de klaargezette back-up en de werkstand in de
+    toestand staan (zichtbaar als het wissen mislukt): `backup` en `work`
+    staan nu in `emptyUnlocked()`.
+  - Stoppen (`halt()`) verhoogde de generatie niet, zodat een ontgrendeling
+    die nog liep de gegevens terugzette: `forgetUnlocked()` verhoogt nu de
+    generatie, voor vergrendelen, stoppen en wissen.
+- **R2** `latestOf()` is `eachLatestRecord()` geworden: een async generator
+  die elk record doorgeeft zodra het ontsleuteld is, zonder tussenlijst.
+- **Daarnaast** een test voor `mergeForm()` met een bewust leeg schermveld;
+  de reden bij `onblocked` naast de handler in `io.js`; de afspraak over
+  commentaar in `CLAUDE.md` §2 en `docs/refactor.md`.
 
 ## Buiten de omvang
 Nieuwe of andere teksten, velden of schermen; het formaat en de back-up;

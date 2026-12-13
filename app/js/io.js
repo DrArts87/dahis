@@ -14,15 +14,15 @@ export function request(req) {
   });
 }
 
-// Een database wissen. Een geblokkeerd wisverzoek (een andere verbinding is
-// nog open) loopt door zodra die verbinding sluit; het is dus geen fout.
-// onBlocked meldt het wachten; de promise wacht op succes of een definitieve
-// fout, die `error(cause)` maakt (review codebase PR #12, 1; review PR #98, R4).
+// `error(cause)` maakt de fout bij een definitieve mislukking.
 export function deleteDatabase(indexedDB, name, { onBlocked = null, error }) {
   return new Promise((resolve, reject) => {
     const req = indexedDB.deleteDatabase(name);
     req.onsuccess = () => resolve();
     req.onerror = () => reject(error(req.error));
+    // Geblokkeerd is geen fout: een andere verbinding (ander tabblad) is nog
+    // open, en het wissen slaagt alsnog zodra die sluit. Daarom alleen melden
+    // en blijven wachten op onsuccess of onerror.
     req.onblocked = () => { if (onBlocked) onBlocked(); };
   });
 }

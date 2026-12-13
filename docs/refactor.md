@@ -38,6 +38,11 @@ regel laat die test omvallen.
    Kijk ook naar Python en JavaScript naast elkaar. Herhaal de zoektocht
    na het samenvoegen, tot een ronde niets meer oplevert dat een helper
    waard is.
+   Loop ook het commentaar na volgens de afspraak in `CLAUDE.md` §2
+   (*Commentaar*): uitleg van het *wat* wordt een betere naam of een test,
+   PR-nummers, review-ID's en geschiedenis gaan naar plan of commit, en wat
+   overblijft is het *waarom*. Toets per scherm of sessieroute of een lezer
+   vanaf de aanroep kan voorspellen wat er gebeurt.
 2. **Plan** in `docs/plans/JJJJ-MM-DD-refactor-<fase>.md` met per groep wat
    samengaat, wat **bewust apart** blijft (met de reden en een test die het
    verschil vastlegt), en de besluiten voor de gebruiker. Wacht op akkoord.
