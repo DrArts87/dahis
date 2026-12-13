@@ -7,10 +7,12 @@ geneesmiddelen in #95, het hele plan in PR #94), taak F0
 ([toets recepteisen](compliance/recept-eisen.md), K1–K7) en taak F1
 ([naslag geneesmiddelen](plans/2026-12-13-f1-naslag-geneesmiddelen.md),
 0.9.0; uitgebracht als `v0.9.0`, proef in orde) en taak F2
-([gegevensmodel medicatie](plans/2026-12-13-f2-gegevensmodel.md), 0.9.1; in
-review).
-Volgende stap: na de merge en de proef van F2 taak **F3** van fase 3
-(medicatieoverzicht en afspraken, #54). Dit document is het
+([gegevensmodel medicatie](plans/2026-12-13-f2-gegevensmodel.md), 0.9.1;
+uitgebracht als `v0.9.1`, proef in orde) en de refactorstap
+([dubbele code samenvoegen](plans/2026-12-13-invoerregels.md), #101, 0.9.2;
+in review).
+Volgende stap: na de merge en de proef van 0.9.2 taak **F3** van fase 3
+(medicatieoverzicht en afspraken, #54), versie 0.9.3. Dit document is het
 startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind van elke
 taak.
 
@@ -67,7 +69,8 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #89 | Versie 0.8.3 (#25): back-ups en compliance-documenten alleen op eigen apparaten (telefoon, laptopmap zonder synchronisatie, USB-stick); geen OneDrive meer, ook niet voor de registers. App-teksten bij de back-up aangepast; C1–C5 in `avg.md`; DPIA, NEN 7510, herstelprocedure en *vóór echte dossiers* bijgewerkt. Niet apart uitgebracht |
 | #96 | Toets recepteisen ([plan F0](plans/2026-12-12-f0-recepteisen.md)): [`recept-eisen.md`](compliance/recept-eisen.md) met de geldende wetteksten (Gmw art. 1 pp en 61, Besluit Gmw art. 6, Regeling Gmw art. 6.11 met 23 stoffen, Opiumwetbesluit art. 3 en 8), checklists A en B en besluiten K1–K7; MDR-toets (voorschrijfmodule), #52 V6, projectplan §5 en §6, plan fase 3 bijgewerkt. Alleen documentatie |
 | F1 | Naslag geneesmiddelen, versie 0.9.0 ([plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md)): de app leest het CBG-bestand (`metadata.csv`) zelf en bewaart het in een eigen IndexedDB-database `dahis-naslag` (buiten de kluis en de back-up, besluit N1b); RVH weggelaten; sterkte uit de naam; kenmerken *Opiumwetrecept (art. 3)* en *Reden verplicht (art. 6.11)* uit `app/js/wetlijsten.js` (wettekst; O1–O6); kaart onder *Naslag*, zoeken op het tabblad *Medicatie* (voorheen *Recept*), meting onder *Snelheid meten*. Twee reviewrondes van Codex (R1–R5, besluit B1). Uitgebracht als `v0.9.0`; proef op de OnePlus in orde (openen 0,13 s, zoeken 4,6 ms) |
-| F2 | Gegevensmodel medicatie, versie 0.9.1 ([plan F2](plans/2026-12-13-f2-gegevensmodel.md)), nog zonder scherm: `app/js/medication.js` met de kinds `med_agreement` en `dispense_request` (formaat §6.3, `RECORD_SCHEMAS`), regels per veld, product als momentopname (P1), dosering met eenheden uit NHG-Tabel 25 versie 12 (P5, restgroep `SK` stuk), reden uit NHG-Tabel 54 versie 5 (P6, P7), gebruiksvoorschrift als zin, hoeveelheid niet afgerond (V2), keten via `previous_id` met effectieve periode en toestand (P3, P4); *Dossier vernietigen* zoekt in de opslag zelf en wist elk kind met het `patient_id` (`storedPatientRecordIds`, R1, A2); bewaartermijn en dossierlog tellen de medicatie mee (A1) |
+| F2 | Gegevensmodel medicatie, versie 0.9.1 ([plan F2](plans/2026-12-13-f2-gegevensmodel.md)), nog zonder scherm: `app/js/medication.js` met de kinds `med_agreement` en `dispense_request` (formaat §6.3, `RECORD_SCHEMAS`), regels per veld, product als momentopname (P1), dosering met eenheden uit NHG-Tabel 25 versie 12 (P5, restgroep `SK` stuk), reden uit NHG-Tabel 54 versie 5 (P6, P7), gebruiksvoorschrift als zin, hoeveelheid niet afgerond (V2), keten via `previous_id` met effectieve periode en toestand (P3, P4); *Dossier vernietigen* zoekt in de opslag zelf en wist elk kind met het `patient_id` (`storedPatientRecordIds`, R1, A2); bewaartermijn en dossierlog tellen de medicatie mee (A1). Uitgebracht als `v0.9.1`; proef in orde |
+| F2b | Dubbele code samenvoegen, versie 0.9.2 ([plan invoerregels](plans/2026-12-13-invoerregels.md), #101, I1–I8): gedeelde invoerregels in `app/js/fields.js`, opslag en gekozen bestanden in `app/js/io.js`, register `PATIENT_DATA`, één opruiming bij vergrendelen, stoppen en wissen (`forgetUnlocked`), één navigatie (`navigate`, `go`, `goSub`), gedeelde schermonderdelen en afbeeldingen, grenzen in teksten uit constanten, gedeelde testgevallen Python/JavaScript; `tests/hergebruik.test.mjs` bewaakt tegen nieuwe kopieën. Nieuwe afspraak: *Hergebruik* in `CLAUDE.md` §2 en §4, en een refactorstap aan het eind van elke fase ([`docs/refactor.md`](refactor.md)) |
 | #90 | Fix 0.8.4: `maak_testbestand.mjs` en `maak_vectoren.mjs` weigeren een bevroren bestand te overschrijven (`tests/helpers/bevroren.mjs`, #87); *Eerdere versies*, *Dossier log* en *Logboek* zetten scherm en inhoud in één `set()` bij openen, verlaten, herstel na ontgrendelen en `halt()` (#81, review R1, besluit B1); routetests toetsen de vaste regel bij iedere melding (`watchRule`). Uitgebracht als `v0.8.4` (met 0.8.3); proef op de OnePlus (7 stappen) in orde |
 
 **Live**: Pages is ingericht; release `v0.8.4` (codehash
@@ -213,6 +216,9 @@ de eisen aan een recept (fase 3). Nu: **fase 3**, volgens het
 | `app/img/` | Randen (SVG) en varen (PNG) van de gebruiker |
 | `app/sw.js` | Service worker; blok tussen `BEGIN RELEASE` en `EINDE RELEASE` alleen via `tools/release.py`. Serveert de goedgekeurde versie (cache `dahis-akkoord`), ook als Chrome een nieuwere worker zelf heeft geactiveerd |
 | `app/js/crypto.js` | Bouwstenen formaat 1 (Web Crypto) |
+| `app/js/fields.js` | Gedeelde invoerregels: tekens, tekst, datum, verwijzing, getallen, veldtabellen (`checkSpec`), formulierwaarden (`formStart`, `mergeForm`); foutcodes die elke module naar eigen teksten vertaalt |
+| `app/js/io.js` | IndexedDB-verzoek en database wissen; een gekozen bestand inlezen na de controle van de grootte |
+| `app/js/patient.js`, `prescriber.js`, `dossier.js`, `medication.js`, `patientstore.js` | Velden en regels per gegeven (op `fields.js`); `patientstore.js` met het register `PATIENT_DATA` van alle gegevens bij een patiënt |
 | `app/js/wetlijsten.js`, `app/js/medicines.js` | Wetlijsten (Opiumwet lijst I, tien van lijst II, art. 8 lid 2 onder a, 23 stoffen art. 6.11) en de naslag geneesmiddelen: CBG-bestand lezen, sterkte en kenmerken afleiden, zoeken, opslag in IndexedDB `dahis-naslag` (F1) |
 | `app/js/vault.js` | Bewerkingen op een opslag in het geheugen; schrijfacties als voorbereide transacties. Bewaakt zelf de termijn van de volledige controle, de reservering en een nieuwe schrijfsleutel na een ongeldige reservering (`nextPrelude`). Logboek lezen met `readAuditPage`. Back-up: `exportTx`, `buildBackupFile`, `verifyExportedBackup`, `verifyBackupTx`, `checkBackupFile`, `restoreTx`; lezer per formaatnummer |
 | `app/js/store.js` | IndexedDB (`IdbBackend`, schema v1, `durability: 'strict'`), `WriteQueue` (alle schrijfacties één voor één, met eerst wat de kluis nodig heeft; meldt een verschuldigde controle via `onCheck`), Web Lock (`openStorage`), opslagstatus |
@@ -242,12 +248,19 @@ F0–F6 krijgt een eigen plan en PR; pas bouwen na akkoord.
 2. **F1, naslag geneesmiddelen** (0.9.0): klaar, uitgebracht en getest
    ([plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md)); de gebruiker
    laadt `metadata.csv` zelf in; besluiten N1–N4, O1–O6.
-3. Daarna F2 gegevensmodel (0.9.1), F3 overzicht en afspraken (0.9.2), F4
-   recept afdrukken en herhalen (0.9.3), F5 proef met een apotheker en F6
-   afronden (0.10.0, `Closes #54`).
+3. **F2, gegevensmodel** (0.9.1): klaar, uitgebracht en getest.
+4. **F2b, dubbele code samenvoegen** (0.9.2, #101): in review.
+   Daarna, vóór F3, een **tweede refactorstap** met een eigen plan
+   ([plan invoerregels](plans/2026-12-13-invoerregels.md), *Vervolg*):
+   `app.js` en `controller.js` opsplitsen, gedeelde testhulpen en kritisch
+   kijken welke tests nodig zijn, `tools/dubbel.py`, de overdracht inkorten,
+   ICPC naar `dahis-naslag` (#97) en gedeelde onderdelen op het canvas.
+5. Daarna F3 overzicht en afspraken (0.9.3, met de datumfout bij de
+   ingangsdatum, I8), F4 recept afdrukken en herhalen (0.9.4), F5 proef met
+   een apotheker, F5b refactorstap ([`docs/refactor.md`](refactor.md),
+   0.9.5) en F6 afronden (0.10.0, `Closes #54`).
 
 Uit te zoeken door de gebruiker (plan, *Uit te zoeken*):
-- vóór F2: U9 (NHG-Tabel 54);
 - vóór F5: U10 (een apotheker voor de proef).
 
 Netwerk van de cloudomgeving: naast het referentiemodel en het CBG ook de
@@ -308,10 +321,11 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 
 ## Een nieuwe chat starten
 
-Voorbeeld van een eerste bericht voor taak F3 (na de merge van F2):
+Voorbeeld van een eerste bericht voor taak F3 (na de merge van 0.9.2):
 
 > Lees `CLAUDE.md` en `docs/overdracht.md`. Zet je branch opnieuw op vanaf
 > `main`. Lees het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) en het
-> [plan F2](plans/2026-12-13-f2-gegevensmodel.md). Maak daarna het plan voor
+> [plan F2](plans/2026-12-13-f2-gegevensmodel.md) en [`docs/refactor.md`](refactor.md)
+> (gedeelde functies). Maak daarna het plan voor
 > taak F3 (medicatieoverzicht en afspraken; eerst op het canvas) en wacht op
 > mijn akkoord.

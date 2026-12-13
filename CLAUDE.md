@@ -64,6 +64,23 @@ UI-ontwerp
   In een PR die de UI raakt, houdt Claude het voorstel op het canvas gelijk
   aan de code; na de merge vervangt het voorstel het scherm op *Productie*.
 
+Hergebruik: één regel op één plek
+- Kijk vóór je iets schrijft of er al een gedeelde functie voor is; het
+  overzicht staat in [`docs/refactor.md`](docs/refactor.md) (invoerregels in
+  `fields.js`, opslag en bestanden in `io.js`, schermonderdelen in `app.js`
+  en `dom.js`, overgangen en opruimen in `controller.js`, gegevens bij een
+  patiënt in `PATIENT_DATA`).
+- Lijkt het bijna: breid de gedeelde functie uit, maak geen kopie. Wijkt
+  iets bewust af, zet de reden erbij en leg het verschil vast in een test.
+- Een getal dat ook in een tekst staat (grens, jaartal, termijn), komt als
+  parameter uit dezelfde constante als de controle.
+- Een regel die zowel in Python als in JavaScript staat, krijgt gedeelde
+  testgevallen in `tests/fixtures/regels.json`.
+- Een nieuwe gedeelde functie krijgt een regel in
+  `tests/hergebruik.test.mjs`, zodat een latere kopie opvalt.
+- Aan het eind van elke fase volgt een refactorstap volgens
+  [`docs/refactor.md`](docs/refactor.md).
+
 Na een codewijziging
 1. `python3 tools/release.py` na elke wijziging in `app/` (anders weigert de
    service worker de nieuwe bestanden), `python3 -m py_compile tools/*.py`,
@@ -137,6 +154,10 @@ zonder het volledig te implementeren. Wat dat betekent, besluit de
 gebruiker per besluit of raakpunt. Elk plan heeft daarom na de open issues
 **Referentiemodel nagelopen**: welke dossierdelen en gegevens het plan
 raakt, met per raakpunt een voorstel ter beslissing.
+
+Daarna volgt **Hergebruik nagelopen**: welke bestaande gedeelde functies
+het plan gebruikt of uitbreidt, en welke nieuwe gedeelde functies het maakt
+(§2, *Hergebruik*).
 
 Het referentiemodel (publieksversie), de openbare NHG-Tabellen en de
 G-Standaard (Z-Index) gebruiken we als **fair use voor eigen gebruik** door
