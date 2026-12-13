@@ -52,13 +52,15 @@ import {
   MULTIPLE_BIRTH, validatePatient, formatNumber, sortKey, displayName, twinKey,
 } from './patient.js';
 import {
-  readAllPatients, readAllDossier, readAllMedication, storedPatientRecordIds, readCounterRecords, safeLastNumber, counterId,
+  readAllPatients, readAllOf, storedPatientRecordIds, readCounterRecords, safeLastNumber, counterId, idsOf,
+  PATIENT_DATA_STATES,
 } from './patientstore.js';
 import {
   DOSSIER_KINDS, HYPERSENSITIVITY_KINDS, DOSSIER_SCHEMA, EPISODE_KIND, OVERVIEW_MODES, validateItem, mergeInput, isOpen,
   retentionUntil,
 } from './dossier.js';
 import { NaslagStore, NaslagError, defaultStorage } from './naslag.js';
+import { readChosenFile, FileTooLargeError } from './io.js';
 import {
   MedicineStore, MedicineError, MedicineTable, buildDocument, refreshDocument, sha256Hex,
 } from './medicines.js';
@@ -119,19 +121,13 @@ export function backupFileName(date) {
     + '-' + pad2(date.getHours()) + pad2(date.getMinutes()) + '.dahis';
 }
 
-// Te groot bestand: geweigerd vóór het inlezen (§11.5 stap 1).
-class FileTooLargeError extends Error {
-  constructor() { super('Bestand groter dan 256 MiB'); this.name = 'FileTooLargeError'; }
-}
-
-// Leest een gekozen bestand ({size, arrayBuffer()}, zoals File) in, maar pas
-// na de controle van de grootte.
-async function readChosenFile(file) {
+// Leest een gekozen back-upbestand ({size, arrayBuffer()}, zoals File) in,
+// pas na de controle van de grootte (§11.5 stap 1; FileTooLargeError).
+async function readBackupFile(file) {
   if (!file || typeof file.size !== 'number' || typeof file.arrayBuffer !== 'function') {
     throw new FormatError('Geen bestand gekozen');
   }
-  if (file.size > MAX_BACKUP_BYTES) throw new FileTooLargeError();
-  return new Uint8Array(await file.arrayBuffer());
+  return readChosenFile(file, MAX_BACKUP_BYTES);
 }
 
 // Meldingen bij een gekozen back-upbestand (terugzetten, controleren).
@@ -300,13 +296,6 @@ export class VaultWorkStore {
   async clear() { return false; }   // Alles wissen wist de hele database
 }
 
-// Bewaart niets (tests).
-export class NullWorkStore {
-  async save(work, session) { return false; }     // eslint-disable-line no-unused-vars
-  async load(session) { return null; }            // eslint-disable-line no-unused-vars
-  async clear() { return false; }
-}
-
 // Een handeling die liep toen de app werd vergrendeld of gewist; ze mag
 // niets meer schrijven of tonen (review PR #10, P1).
 class StaleError extends Error {
@@ -339,11 +328,44 @@ function sortPatients(list) {
   });
 }
 
-// Ontsleutelde dossiergegevens uit het geheugen (vergrendelen, wissen, stop).
-const EMPTY_DOSSIER = Object.freeze({
-  dossier: [], openItemId: null, itemForm: null, itemErrors: {}, destroyedNumber: null, recentPatients: [], dossierLog: null,
-  versions: null, medication: [],
-});
+// Eén record van een kind (voorschrijver, handtekening, instellingen): het
+// eerste id, met de data van de nieuwste versie; verwijderd geeft data null.
+async function readSingle(store, session, kind) {
+  const ids = idsOf(store, kind);
+  const id = ids.length ? ids[0] : null;
+  let data = null;
+  if (id) {
+    const rec = await V.readRecord(store, session, id);
+    if (rec && !rec.content.deleted) data = rec.content.data;
+  }
+  return { id, data };
+}
+
+// Delen van de toestand die samen leeg worden (plan invoerregels, B2). Elke
+// aanroep geeft nieuwe lege objecten.
+
+// Formulier van een patiënt zonder meldingen.
+function patientFormClear() {
+  return { patientErrors: {}, patientWarnings: {}, patientTwins: [] };
+}
+
+// Geen geopend dossiergegeven en geen formulier daarvan.
+function noItem() {
+  return { openItemId: null, itemForm: null, itemErrors: {} };
+}
+
+// Een nieuw deel van de toestand met gegevens uit de kluis hoort hier; de
+// controllertest met de vaste lijst CLEARED faalt anders.
+export function emptyUnlocked() {
+  const out = Object.assign({
+    recoveryKey: null, audit: null,
+    prescriber: {}, prescriberErrors: {}, signature: null, patients: [], openPatientId: null,
+    destroyedNumber: null, recentPatients: [], dossierLog: null, versions: null,
+    backup: null, work: defaultWork(),
+  }, patientFormClear(), noItem());
+  for (const key of PATIENT_DATA_STATES) out[key] = [];
+  return out;
+}
 
 function isEmpty(store) {
   return Object.keys(store.meta).length === 0 && store.records.length === 0 && store.audit.length === 0;
@@ -406,7 +428,7 @@ export class AppController {
     this.pending = null;          // onboarding: {tx, recoveryKey, groups}
     this.recoverySecret = null;   // herstelsleutel tot het nieuwe wachtwoord is gezet
     this.settingsId = null;
-    this.generation = 0;          // hoger bij vergrendelen of wissen
+    this.generation = 0;          // hoger bij vergrendelen, stoppen of wissen
     this.erasing = false;
     this.checkKind = null;        // lopende controle: 'quick' of 'full'
     this.auditToken = 0;          // hoger bij openen of sluiten van het logboek
@@ -652,6 +674,12 @@ export class AppController {
     this.showScreen(this.state.work.tab, sub);
   }
 
+  // De gebruiker kiest een ander scherm (terug, menu, lint): de melding van
+  // het vorige scherm vervalt in dezelfde set() (plan invoerregels, G3).
+  navigate(tab, sub = null) {
+    this.showScreen(tab, sub, { message: null });
+  }
+
   // Alleen velden die app.js als werkveld aanmerkt (data-work); nooit een
   // wachtwoord of herstelsleutel. Geen opnieuw tekenen: de waarde staat al
   // in het invoerveld.
@@ -730,24 +758,30 @@ export class AppController {
     }
   }
 
-  halt(err) {
-    const code = err instanceof IntegrityError ? err.code : 'conflict';
+  // Eén set() met `patch`: een luisteraar ziet nooit het nieuwe scherm met
+  // nog oude gegevens of een oude werkstand.
+  forgetUnlocked(patch) {
+    // Een leesactie die hierna klaar is, ziet een andere generatie en zet niets terug.
+    this.generation += 1;
     this.session = null;
     this.pending = null;
     this.recoverySecret = null;
     this.backupFile = null;
-    // Zoals lock(): leesacties stoppen vóór de melding, en een neutrale
-    // werkstand in dezelfde set() als het wissen van de inhoud (review PR
-    // #90, R1).
+    this.prescriberId = null;
+    this.signatureId = null;
+    this.highestNumber = 0;
+    this.pendingCheck = null;
     this.auditToken += 1;
     this.auditOpen = false;
     this.dossierLogToken += 1;
     this.versionsToken += 1;
-    this.set({
-      view: 'halted', backup: null, haltCode: code, haltCheck: this.checkKind, checking: false,
-      step: null, recoveryKey: null, audit: null, prescriber: {}, prescriberErrors: {}, signature: null,
-      patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
-      work: defaultWork(), ...EMPTY_DOSSIER,
+    this.set(Object.assign({}, patch, emptyUnlocked()));
+  }
+
+  halt(err) {
+    const code = err instanceof IntegrityError ? err.code : 'conflict';
+    this.forgetUnlocked({
+      view: 'halted', busy: false, haltCode: code, haltCheck: this.checkKind, checking: false, step: null,
     });
     this.checkKind = null;
   }
@@ -906,10 +940,11 @@ export class AppController {
       this.alive(gen);
       const patients = await this.readPatients(session);
       this.alive(gen);
-      const dossier = await readAllDossier(this.backend.store, session);
-      this.alive(gen);
-      const medication = await readAllMedication(this.backend.store, session);
-      this.alive(gen);
+      const patientData = {};
+      for (const key of PATIENT_DATA_STATES) {
+        patientData[key] = await readAllOf(this.backend.store, session, key);
+        this.alive(gen);
+      }
       const saved = await this.loadWork(session);
       this.alive(gen);
       // Ook de teller van de patiëntnummers, die anders pas bij Nieuwe patiënt
@@ -934,7 +969,7 @@ export class AppController {
       // Terug waar je was (#76): alleen ontgrendeld met het wachtwoord en met
       // complete gegevens van de voorschrijver; bij een patiënt eerst een
       // nieuwe regel `view` (W4). Mislukt die, dan het zoekscherm.
-      let plan = planRestore(saved, { now: this.now(), patients: patients.patients, dossier });
+      let plan = planRestore(saved, { now: this.now(), patients: patients.patients, dossier: patientData.dossier });
       const complete = isComplete(prescriber.prescriber) && isValidSignature(signature.signature);
       if (session.route !== 'password' || !complete) plan = planRestore(null, {});
       if (plan.patientId) {
@@ -958,7 +993,7 @@ export class AppController {
       // regel geldt; afterRestore() leest het daarna in via openAuditLog()
       // (review PR #90, R1; B1).
       if (plan.work.sub === 'audit') this.auditOpen = true;
-      this.set({ dossier, medication, recentPatients, work: plan.work, openPatientId: plan.patientId, openItemId: plan.itemId });
+      this.set({ ...patientData, recentPatients, work: plan.work, openPatientId: plan.patientId, openItemId: plan.itemId });
       this.session = session;
       this.activity();
       if (session.route === 'recovery') {
@@ -1021,14 +1056,7 @@ export class AppController {
 
   // Leest en ontsleutelt; verandert niets aan de toestand.
   async readPrescriber(session) {
-    const store = this.backend.store;
-    const ids = Array.from(new Set(store.records.filter((r) => r.kind === PRESCRIBER_KIND).map((r) => r.id))).sort();
-    const id = ids.length ? ids[0] : null;
-    let data = null;
-    if (id) {
-      const rec = await V.readRecord(store, session, id);
-      if (rec && !rec.content.deleted) data = rec.content.data;
-    }
+    const { id, data } = await readSingle(this.backend.store, session, PRESCRIBER_KIND);
     return { id, prescriber: readPrescriber(data) };
   }
 
@@ -1039,14 +1067,7 @@ export class AppController {
 
   // Leest en ontsleutelt de handtekening; een ongeldige geldt als ontbrekend.
   async readSignature(session) {
-    const store = this.backend.store;
-    const ids = Array.from(new Set(store.records.filter((r) => r.kind === SIGNATURE_KIND).map((r) => r.id))).sort();
-    const id = ids.length ? ids[0] : null;
-    let data = null;
-    if (id) {
-      const rec = await V.readRecord(store, session, id);
-      if (rec && !rec.content.deleted) data = rec.content.data;
-    }
+    const { id, data } = await readSingle(this.backend.store, session, SIGNATURE_KIND);
     return { id, signature: readSignature(data) };
   }
 
@@ -1106,6 +1127,11 @@ export class AppController {
 
   // --- Patiënten (fase 2: E1, E2) --------------------------------------------------
 
+  // Patiënt uit de lijst in het geheugen, of null.
+  patientById(id) {
+    return this.state.patients.find((p) => p.id === id) || null;
+  }
+
   // Leest en ontsleutelt alle patiënten; verandert niets aan de toestand.
   // Geeft ook het hoogste patiëntnummer (vangnet bij de uitgifte, besluit B1).
   async readPatients(session) {
@@ -1162,7 +1188,7 @@ export class AppController {
     const confirmed = confirming && this.pendingCheck !== null && this.pendingCheck === fingerprint;
     if (confirming && !confirmed && !shown) {
       this.pendingCheck = null;
-      this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
+      this.set(patientFormClear());
       this.say('patient.changed');
       return null;
     }
@@ -1186,8 +1212,7 @@ export class AppController {
     const byId = new Map(this.state.patients.map((p) => [p.id, p]));
     for (const p of saved) byId.set(p.id, p);
     this.set({
-      patients: sortPatients(Array.from(byId.values())),
-      patientErrors: {}, patientWarnings: {}, patientTwins: [], lastFullCheckAt: this.session.lastFullCheckAt,
+      patients: sortPatients(Array.from(byId.values())), lastFullCheckAt: this.session.lastFullCheckAt, ...patientFormClear(),
     });
   }
 
@@ -1228,7 +1253,7 @@ export class AppController {
   // Persoonsgegevens wijzigen; het nummer blijft.
   async updatePatient(id, input, options = {}) {
     if (this.state.view !== 'ready') return false;
-    const current = this.state.patients.find((p) => p.id === id);
+    const current = this.patientById(id);
     if (!current) return false;
     const checked = this.checkPatient(input, Object.assign({}, options, { selfId: id }));
     if (!checked) return false;
@@ -1250,7 +1275,7 @@ export class AppController {
   // fase 2); opnieuw tekenen of terugkomen geeft geen nieuwe regel.
   async openPatient(id) {
     if (this.state.view !== 'ready') return false;
-    const p = this.state.patients.find((x) => x.id === id);
+    const p = this.patientById(id);
     if (!p) return false;
     return this.guard(async (gen) => {
       await this.queue.run(this.session, (store, s, now) => V.auditTx(store, s, [
@@ -1258,8 +1283,7 @@ export class AppController {
       ], { now }));
       this.alive(gen);
       this.showScreen('dossier', null, Object.assign({
-        openPatientId: id, patientErrors: {}, patientWarnings: {}, patientTwins: [], lastFullCheckAt: this.session.lastFullCheckAt,
-        openItemId: null, itemForm: null, itemErrors: {},
+        openPatientId: id, lastFullCheckAt: this.session.lastFullCheckAt, ...patientFormClear(), ...noItem(),
         recentPatients: [{ id, ts: this.deps.clock().toISOString() }].concat(this.state.recentPatients.filter((x) => x.id !== id)).slice(0, RECENT_PATIENTS),
       }, this.closeDossierLog(), this.closeVersions()));
     });
@@ -1268,7 +1292,7 @@ export class AppController {
   closePatient() {
     this.pendingCheck = null;
     this.showScreen('dossier', 'search', Object.assign({
-      openPatientId: null, patientErrors: {}, patientWarnings: {}, patientTwins: [], openItemId: null, itemForm: null, itemErrors: {},
+      openPatientId: null, ...patientFormClear(), ...noItem(),
     }, this.closeDossierLog(), this.closeVersions()));
   }
 
@@ -1276,7 +1300,7 @@ export class AppController {
   showPatientForm(mode) {
     if (mode === 'edit' && !this.state.openPatientId) return;
     this.pendingCheck = null;
-    this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
+    this.set(patientFormClear());
     if (mode === 'edit') this.showScreen('dossier', 'patient-edit');
     else this.showScreen('more', 'patient-new');
   }
@@ -1290,27 +1314,39 @@ export class AppController {
   // Terug naar het dossier van de geopende patiënt.
   showDossier() {
     if (!this.state.openPatientId) return;
-    this.showScreen('dossier', null, Object.assign({ openItemId: null, itemForm: null, itemErrors: {} },
+    this.showScreen('dossier', null, Object.assign(noItem(),
       this.closeDossierLog(), this.closeVersions()));
   }
 
   clearPatientMessages() {
     this.pendingCheck = null;
     if (Object.keys(this.state.patientErrors).length || Object.keys(this.state.patientWarnings).length) {
-      this.set({ patientErrors: {}, patientWarnings: {}, patientTwins: [] });
+      this.set(patientFormClear());
     }
   }
 
   // --- Dossier (fase 2, E3) ----------------------------------------------------------
 
   openItem() {
-    return this.state.dossier.find((it) => it.id === this.state.openItemId) || null;
+    return this.itemById(this.state.openItemId);
+  }
+
+  // Dossiergegeven in het geheugen, of null.
+  itemById(id) {
+    return this.state.dossier.find((it) => it.id === id) || null;
+  }
+
+  // Opslaan of afsluiten geweigerd: fouten bij de velden en één melding.
+  rejectItem(errors) {
+    this.set({ itemErrors: errors });
+    this.say('dossier.invalid');
+    return false;
   }
 
   // Eén gegeven bekijken. Geen extra regel in het logboek: het openen van
   // het dossier is al gelogd (view).
   showItem(id) {
-    const it = this.state.dossier.find((x) => x.id === id);
+    const it = this.itemById(id);
     if (!it || it.data.patient_id !== this.state.openPatientId) return;
     this.set({ openItemId: id, itemForm: null, itemErrors: {} });
     this.showScreen('dossier', 'item');
@@ -1361,7 +1397,7 @@ export class AppController {
     const form = this.state.itemForm;
     const patientId = this.state.openPatientId;
     if (!form || !patientId) return false;
-    const saved = form.id ? this.state.dossier.find((it) => it.id === form.id) : null;
+    const saved = form.id ? this.itemById(form.id) : null;
     if (form.id && (!saved || saved.data.patient_id !== patientId)) return false;
     if (form.mode === 'new' && form.kind === EPISODE_KIND && !this.icpc) { this.say('dossier.noIcpc'); return false; }
     const merged = mergeInput(form.kind, { inputs, saved: saved ? saved.data : null });
@@ -1369,9 +1405,7 @@ export class AppController {
     // Een afgesloten gegeven blijft afgesloten: de einddatum is aan te passen,
     // niet leeg te maken. Heropenen gaat alleen met Heropenen (review PR #65, R3).
     if (saved && saved.data.end_date && !String(merged.end_date || '').trim()) {
-      this.set({ itemErrors: { end_date: 'dossier.error.required' } });
-      this.say('dossier.invalid');
-      return false;
+      return this.rejectItem({ end_date: 'dossier.error.required' });
     }
     // ICPC uit de naslag: code en titel horen bij elkaar (besluit 9).
     if (form.kind === EPISODE_KIND && Object.prototype.hasOwnProperty.call(inputs, 'icpc_code')) {
@@ -1391,16 +1425,12 @@ export class AppController {
         merged.icpc_version = this.icpc.version;
         merged.icpc_addition = row.addition;
       } else {
-        this.set({ itemErrors: { icpc_code: code ? 'dossier.error.icpcUnknown' : 'dossier.error.required' } });
-        this.say('dossier.invalid');
-        return false;
+        return this.rejectItem({ icpc_code: code ? 'dossier.error.icpcUnknown' : 'dossier.error.required' });
       }
     }
     const result = validateItem(form.kind, merged, { today: this.today() });
     if (result.errors) {
-      this.set({ itemErrors: result.errors });
-      this.say('dossier.invalid');
-      return false;
+      return this.rejectItem(result.errors);
     }
     return this.guard(async (gen) => {
       const it = await this.writeItem(form.kind, form.id, result.data, form.mode === 'correct' ? 'correction' : undefined);
@@ -1422,15 +1452,11 @@ export class AppController {
     if (!it || !isOpen(it) || it.data.patient_id !== this.state.openPatientId) return false;
     // Zonder einddatum is er niets af te sluiten (review PR #65, R1).
     if (!String(endDate || '').trim()) {
-      this.set({ itemErrors: { end_date: 'dossier.error.required' } });
-      this.say('dossier.invalid');
-      return false;
+      return this.rejectItem({ end_date: 'dossier.error.required' });
     }
     const result = validateItem(it.kind, Object.assign({}, it.data, { end_date: endDate }), { today: this.today() });
     if (result.errors) {
-      this.set({ itemErrors: { end_date: result.errors.end_date || 'dossier.error.date' } });
-      this.say('dossier.invalid');
-      return false;
+      return this.rejectItem({ end_date: result.errors.end_date || 'dossier.error.date' });
     }
     return this.guard(async (gen) => {
       const saved = await this.writeItem(it.kind, it.id, result.data);
@@ -1469,7 +1495,7 @@ export class AppController {
   async destroyDossier(confirmation) {
     if (this.state.view !== 'ready') return false;
     const id = this.state.openPatientId;
-    const p = this.state.patients.find((x) => x.id === id);
+    const p = this.patientById(id);
     if (!p) return false;
     const number = p.data.number;
     if (String(confirmation || '').trim().toUpperCase() !== number) {
@@ -1487,11 +1513,11 @@ export class AppController {
       this.alive(gen);
       const gone = new Set(ids);
       this.pendingCheck = null;
+      const kept = {};
+      for (const key of PATIENT_DATA_STATES) kept[key] = this.state[key].filter((it) => !gone.has(it.id));
       this.showScreen('dossier', 'destroyed', Object.assign({
-        patients: this.state.patients.filter((x) => x.id !== id),
-        dossier: this.state.dossier.filter((it) => !gone.has(it.id)),
-        medication: this.state.medication.filter((it) => !gone.has(it.id)),
-        openPatientId: null, openItemId: null, itemForm: null, itemErrors: {},
+        patients: this.state.patients.filter((x) => x.id !== id), ...kept,
+        openPatientId: null, ...noItem(),
         destroyedNumber: number, lastFullCheckAt: this.session.lastFullCheckAt,
         recentPatients: this.state.recentPatients.filter((x) => x.id !== id),
       }, this.closeDossierLog(), this.closeVersions()));
@@ -1502,9 +1528,11 @@ export class AppController {
 
   // Id's van de geopende patiënt, al zijn dossiergegevens en zijn medicatie
   // (plan F2, A1: telt mee voor de bewaartermijn en het dossierlog).
+  // Het patient-record en alle gegevens van de patiënt in het geheugen, voor
+  // elk deel uit het register (PATIENT_DATA_STATES).
   patientRecordIds(id) {
     const mine = (it) => it.data.patient_id === id;
-    return [id].concat(this.state.dossier.filter(mine).map((it) => it.id), this.state.medication.filter(mine).map((it) => it.id));
+    return [id].concat(...PATIENT_DATA_STATES.map((key) => this.state[key].filter(mine).map((it) => it.id)));
   }
 
   // Bewaren tot ten minste (JJJJ-MM-DD): twintig jaar na de laatste wijziging
@@ -1527,7 +1555,7 @@ export class AppController {
   async printOverview(mode) {
     if (this.state.view !== 'ready' || !OVERVIEW_MODES.includes(mode)) return false;
     const id = this.state.openPatientId;
-    const p = this.state.patients.find((x) => x.id === id);
+    const p = this.patientById(id);
     if (!p) return false;
     let ok = false;
     const done = await this.guard(async (gen) => {
@@ -1870,14 +1898,7 @@ export class AppController {
 
   // Leest en ontsleutelt; verandert niets aan de toestand.
   async readSettings(session) {
-    const store = this.backend.store;
-    const ids = Array.from(new Set(store.records.filter((r) => r.kind === SETTINGS_KIND).map((r) => r.id))).sort();
-    const id = ids.length ? ids[0] : null;
-    let data = null;
-    if (id) {
-      const rec = await V.readRecord(store, session, id);
-      if (rec && !rec.content.deleted) data = rec.content.data;
-    }
+    const { id, data } = await readSingle(this.backend.store, session, SETTINGS_KIND);
     // Nieuwe instelling nog niet bewaard (opslag van vóór 0.4.0, of nooit
     // een instelling gewijzigd): één keer melden (review PR #23).
     const stored = data && typeof data === 'object' && !Array.isArray(data)
@@ -1920,6 +1941,27 @@ export class AppController {
 
   // --- Controle, opslag en meting ---------------------------------------------------
 
+  // Opslag vers inlezen en volledig controleren, met de duur (inlezen en
+  // controleren); gedeeld door controle op verzoek en back-up. Bij
+  // skipIfPending slaat de controle over als er al een volledige controle
+  // openstaat (back-up, zoals voorheen).
+  async reloadAndCheck(s, { skipIfPending = false } = {}) {
+    this.checkKind = 'full';
+    this.set({ checking: true });
+    const t0 = this.deps.timer();
+    let fresh;
+    try {
+      fresh = await this.backend.reload();
+      if (!(skipIfPending && s.fullCheckPending)) await V.fullCheck(fresh, s);
+    } finally {
+      // Ook bij een fout; checkKind ruimt guard() op (review PR #12, P2).
+      this.set({ checking: false });
+    }
+    const ms = Math.round(this.deps.timer() - t0);
+    this.checkKind = null;
+    return { fresh, ms };
+  }
+
   // Volledige controle op verzoek (§9.4) op een vers ingelezen opslag, met
   // de duur (inlezen en controleren).
   async runFullCheck() {
@@ -1927,19 +1969,8 @@ export class AppController {
     return this.guard(async (gen) => {
       let ms = null;
       await this.queue.run(this.session, async (store, s, now) => {
-        this.checkKind = 'full';
-        this.set({ checking: true });
-        const t0 = this.deps.timer();
         let fresh;
-        try {
-          fresh = await this.backend.reload();
-          await V.fullCheck(fresh, s);
-        } finally {
-          // Ook bij een fout; checkKind ruimt guard() op (review PR #12, P2).
-          this.set({ checking: false });
-        }
-        ms = Math.round(this.deps.timer() - t0);
-        this.checkKind = null;
+        ({ fresh, ms } = await this.reloadAndCheck(s));
         return V.integrityCheckTx(fresh, s, { now });
       });
       this.alive(gen);
@@ -1965,18 +1996,8 @@ export class AppController {
     const done = await this.guard(async (gen) => {
       let ms = null;
       await this.queue.run(this.session, async (store, s, now) => {
-        this.checkKind = 'full';
-        this.set({ checking: true });
-        const t0 = this.deps.timer();
         let fresh;
-        try {
-          fresh = await this.backend.reload();
-          if (!s.fullCheckPending) await V.fullCheck(fresh, s);
-        } finally {
-          this.set({ checking: false });
-        }
-        ms = Math.round(this.deps.timer() - t0);
-        this.checkKind = null;
+        ({ fresh, ms } = await this.reloadAndCheck(s, { skipIfPending: true }));
         return V.exportTx(fresh, s, { now });
       });
       this.alive(gen);
@@ -2086,7 +2107,7 @@ export class AppController {
     const done = await this.guard(async (gen) => {
       let result;
       try {
-        const bytes = await readChosenFile(file);
+        const bytes = await readBackupFile(file);
         result = { ok: true, summary: await V.checkBackupFile(bytes, secret) };
       } catch (err) {
         this.alive(gen);
@@ -2138,7 +2159,7 @@ export class AppController {
     const done = await this.guard(async (gen) => {
       let prepared;
       try {
-        const bytes = await readChosenFile(file);
+        const bytes = await readBackupFile(file);
         prepared = await V.restoreTx(bytes, secret, {
           newPassword: recovery ? password : undefined, now: this.deps.clock(), iterations: this.deps.kdfIterations,
         });
@@ -2270,30 +2291,14 @@ export class AppController {
   // Er wordt niets geschreven (alleen ontgrendelingen worden gelogd).
   async lock() {
     if (this.state.view === 'locking' || this.erasing) return;
-    this.generation += 1;
     this.clearAway();
     this.pickerArmedAt = null;
     const session = this.session;
     const work = this.state.view === 'ready' && session ? this.workEntry() : null;
-    this.session = null;
-    this.pending = null;
-    this.recoverySecret = null;
-    this.backupFile = null;
-    this.auditToken += 1;
-    this.auditOpen = false;
-    this.dossierLogToken += 1;
-    this.versionsToken += 1;
-    this.set({
-      view: 'locking', step: null, recoveryKey: null, groups: null, busy: false, message: null,
-      audit: null, checking: false, backup: null, fileCheck: null, work: defaultWork(),
-      prescriber: {}, prescriberErrors: {}, signature: null,
-      patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
-      ...EMPTY_DOSSIER,
+    this.forgetUnlocked({
+      view: 'locking', step: null, groups: null, busy: false, message: null,
+      checking: false, fileCheck: null,
     });
-    this.prescriberId = null;
-    this.highestNumber = 0;
-    this.pendingCheck = null;
-    this.signatureId = null;
     try {
       // Werkstand in meta (§5.4, #76). Vergrendelen wacht hooguit
       // WORK_STORE_MS op de opslag van de werkstand (review PR #23).
@@ -2321,23 +2326,10 @@ export class AppController {
     }
     if (this.state.view === 'locking' || this.state.busy || this.erasing) return false;
     this.erasing = true;
-    this.generation += 1;
     this.clearAway();
-    this.session = null;
-    this.pending = null;
-    this.recoverySecret = null;
-    this.backupFile = null;
     // Ontsleutelde gegevens meteen uit het geheugen, zoals bij vergrendelen,
     // ook als het wissen daarna lang duurt of mislukt (review PR #56, P2).
-    this.prescriberId = null;
-    this.highestNumber = 0;
-    this.pendingCheck = null;
-    this.signatureId = null;
-    this.set({
-      busy: true, message: null, prescriber: {}, prescriberErrors: {}, signature: null,
-      patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
-      ...EMPTY_DOSSIER,
-    });
+    this.forgetUnlocked({ busy: true, message: null });
     const storage = this.storage;
     let ok = true;
     try {

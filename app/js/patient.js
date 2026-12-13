@@ -14,6 +14,13 @@
 //
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1);
 // een BSN in tests haalt de 11-proef niet (CLAUDE.md §5).
+import {
+  own, isDataObject, checkSpec, readStored, formStart, mergeForm, fold, formatDate,
+  textRule, dateRule, postcodeRule, phoneRule, emailRule,
+} from './fields.js';
+
+// Gedeeld met andere modules (fields.js); hier ook te importeren.
+export { fold, formatDate };
 
 export const PATIENT_KIND = 'patient';
 export const PATIENT_SCHEMA = 1;
@@ -32,28 +39,14 @@ export const SEXES = Object.freeze(['O', 'M', 'V', 'N']);
 export const RELATIONS = Object.freeze(['self', 'household', 'family', 'acquaintance', 'business', 'other']);
 
 const PARTNER_USAGES = Object.freeze(['E', 'EN', 'NE']);
-const EARLIEST_BIRTH = '1900-01-01';
-
-// Geen stuurtekens of regeleinden in een veld.
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const HAS_LETTER = /\p{L}/u;
 
 function text(max) {
-  return (v) => v.length <= max;
+  return textRule(max).check;
 }
 
 function name(max) {
   return (v) => v.length <= max && HAS_LETTER.test(v);
-}
-
-function isCalendarDate(v) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-  if (!m) return false;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
 }
 
 // Velden in de volgorde van het formulier. `required`: true, of een functie
@@ -92,15 +85,8 @@ export const PATIENT_FIELDS = Object.freeze([
     normalize: (v) => v.toUpperCase(),
     check: (v) => SEXES.includes(v),
   }),
-  Object.freeze({
-    field: 'birth_date', max: 10, required: true, error: 'patient.error.date',
-    // Ook dd-mm-jjjj; opgeslagen als jjjj-mm-dd.
-    normalize: (v) => {
-      const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(v);
-      return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : v;
-    },
-    check: (v, ctx) => isCalendarDate(v) && v >= EARLIEST_BIRTH && (!ctx.today || v <= ctx.today),
-  }),
+  // Ook dd-mm-jjjj; opgeslagen als jjjj-mm-dd; niet vóór 1900 of na vandaag.
+  Object.freeze(Object.assign({ field: 'birth_date', required: true, error: 'patient.error.date' }, dateRule())),
   Object.freeze({
     field: 'relation', max: 20, required: true, error: 'patient.error.choice',
     check: (v) => RELATIONS.includes(v),
@@ -113,23 +99,10 @@ export const PATIENT_FIELDS = Object.freeze([
     warn: (v) => (passesElevenTest(v) ? null : 'patient.warn.bsn'),
   }),
   Object.freeze({ field: 'address', max: 100, check: text(100), error: 'patient.error.text' }),
-  Object.freeze({
-    field: 'postcode', max: 7, error: 'patient.error.postcode',
-    normalize: (v) => {
-      const m = /^([1-9]\d{3})\s*([a-zA-Z]{2})$/.exec(v);
-      return m ? m[1] + ' ' + m[2].toUpperCase() : v;
-    },
-    check: (v) => /^[1-9]\d{3} [A-Z]{2}$/.test(v) && !/^\d{4} (SA|SD|SS)$/.test(v),
-  }),
+  Object.freeze(Object.assign({ field: 'postcode', error: 'patient.error.postcode' }, postcodeRule())),
   Object.freeze({ field: 'city', max: 60, check: text(60), error: 'patient.error.text' }),
-  Object.freeze({
-    field: 'phone', max: 20, error: 'patient.error.phone',
-    check: (v) => /^\+?[0-9][0-9 -]*$/.test(v) && v.replace(/\D/g, '').length >= 10 && v.length <= 20,
-  }),
-  Object.freeze({
-    field: 'email', max: 100, error: 'patient.error.email',
-    check: (v) => v.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
-  }),
+  Object.freeze(Object.assign({ field: 'phone', error: 'patient.error.phone' }, phoneRule())),
+  Object.freeze(Object.assign({ field: 'email', error: 'patient.error.email' }, emailRule())),
   Object.freeze({ field: 'gp', max: 100, check: text(100), error: 'patient.error.text' }),
   Object.freeze({ field: 'pharmacy', max: 100, check: text(100), error: 'patient.error.text' }),
   Object.freeze({ field: 'insurer', max: 100, check: text(100), error: 'patient.error.text' }),
@@ -147,10 +120,6 @@ function flagOf(raw) {
 
 function fieldOf(key) {
   return PATIENT_FIELDS.find((f) => f.field === key);
-}
-
-function own(src, key) {
-  return Object.prototype.hasOwnProperty.call(src, key) ? src[key] : undefined;
 }
 
 // 11-proef voor een BSN: 9×d1 + 8×d2 + … + 2×d8 − 1×d9 is deelbaar door 11.
@@ -171,15 +140,7 @@ export function elevenTestSum(digits) {
 export function checkField(key, raw, ctx = {}) {
   const f = fieldOf(key);
   if (!f) return { error: 'patient.error.unknown' };
-  if (raw === undefined || raw === null) raw = '';
-  if (typeof raw !== 'string') return { error: f.error };
-  let v = raw.normalize('NFC').trim().replace(/ {2,}/g, ' ');
-  if (v === '') return { value: '' };
-  if (CONTROL.test(v)) return { error: f.error };
-  if (f.normalize) v = f.normalize(v);
-  if (v.length > f.max || !f.check(v, ctx)) return { error: f.error };
-  const warning = f.warn ? f.warn(v) : null;
-  return warning ? { value: v, warning } : { value: v };
+  return checkSpec(f, raw, ctx);
 }
 
 function isRequired(f, values) {
@@ -218,25 +179,16 @@ export function validatePatient(input, ctx = {}) {
 // dat niet meer klopt, ontbreekt), plus het patiëntnummer als het klopt.
 export function readPatient(data) {
   const out = {};
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
+  if (!isDataObject(data)) return out;
   if (typeof data.number === 'string' && NUMBER_RE.test(data.number)) out.number = data.number;
   if (data[MULTIPLE_BIRTH] === true) out[MULTIPLE_BIRTH] = true;
-  for (const key of PATIENT_KEYS) {
-    if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
-    const r = checkField(key, data[key]);
-    if (!r.error && r.value !== '') out[key] = r.value;
-  }
-  return out;
+  return Object.assign(out, readStored(PATIENT_FIELDS, data, (f, raw) => checkSpec(f, raw)));
 }
 
 // Beginwaarden voor het formulier: de bewaarde waarden, anders de standaard
 // (naamgebruik "N"), anders leeg.
 export function formValues(data) {
-  const out = {};
-  for (const f of PATIENT_FIELDS) {
-    out[f.field] = data && typeof data[f.field] === 'string' ? data[f.field] : (f.default || '');
-  }
-  return out;
+  return formStart(PATIENT_FIELDS, data);
 }
 
 // --- Patiëntnummer -------------------------------------------------------------------------
@@ -254,7 +206,7 @@ export function isPatientNumber(v) {
 // null als de inhoud niet klopt. Een ongeldige teller telt nooit als 0: dan
 // zou een nummer opnieuw kunnen worden uitgegeven (review PR #56, P2).
 export function readCounter(data) {
-  const last = data && typeof data === 'object' && !Array.isArray(data) ? data.last : undefined;
+  const last = isDataObject(data) ? data.last : undefined;
   return Number.isSafeInteger(last) && last >= 0 && last <= MAX_PATIENT_NUMBER ? last : null;
 }
 
@@ -309,22 +261,11 @@ export function sortKey(data) {
 
 // --- Meerling en zoeken (E2) -----------------------------------------------------------------
 
-// Zonder hoofdletters, accenten en dubbele spaties; voor vergelijken en zoeken.
-export function fold(text) {
-  return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-}
-
 // Mogelijke meerling (NHG: zelfde achternaam en geboortedatum): de eigen
 // geslachtsnaam met voorvoegsels, en de geboortedatum.
 export function twinKey(data) {
   if (!data || !data.family_name || !data.birth_date) return null;
   return fold(joinName(data.family_prefix, data.family_name)) + '|' + data.birth_date;
-}
-
-// jjjj-mm-dd -> dd-mm-jjjj (weergave).
-export function formatDate(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
-  return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
 }
 
 // Zoeken in het geheugen: een deel van de naam (ook roepnaam, eigen naam of
@@ -347,15 +288,5 @@ export function matchesQuery(data, query) {
 // Zo blijven verborgen velden (naam echtgenoot, pseudoniem) en de relatie
 // bewaard als de gebruiker ze niet aanraakt.
 export function readPatientForm({ inputs = {}, work = {}, saved = null } = {}) {
-  const out = {};
-  const keep = saved || {};
-  for (const key of PATIENT_KEYS) {
-    if (Object.prototype.hasOwnProperty.call(inputs, key)) out[key] = inputs[key];
-    else if (Object.prototype.hasOwnProperty.call(work, 'pt-' + key)) out[key] = work['pt-' + key];
-    else out[key] = typeof keep[key] === 'string' ? keep[key] : '';
-  }
-  if (Object.prototype.hasOwnProperty.call(inputs, MULTIPLE_BIRTH)) out[MULTIPLE_BIRTH] = inputs[MULTIPLE_BIRTH] === true;
-  else if (Object.prototype.hasOwnProperty.call(work, 'pt-' + MULTIPLE_BIRTH)) out[MULTIPLE_BIRTH] = work['pt-' + MULTIPLE_BIRTH] === 'true';
-  else out[MULTIPLE_BIRTH] = keep[MULTIPLE_BIRTH] === true;
-  return out;
+  return mergeForm(PATIENT_FIELDS, [MULTIPLE_BIRTH], { inputs, work, prefix: 'pt-', saved });
 }

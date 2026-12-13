@@ -3,16 +3,66 @@
 // de controller en de snelheidsmeting dezelfde code gebruiken.
 
 import * as V from './vault.js';
-import { PATIENT_KIND, PATIENT_COUNTER_KIND, readPatient, readCounter } from './patient.js';
-import { DOSSIER_KINDS, readItem } from './dossier.js';
-import { MEDICATION_KINDS, readMedication } from './medication.js';
+import { PATIENT_KIND, PATIENT_COUNTER_KIND, readPatient, readCounter, isPatientNumber } from './patient.js';
+import { DOSSIER_KINDS, DOSSIER_SCHEMA, readItem } from './dossier.js';
+import { MEDICATION_KINDS, MEDICATION_SCHEMA, readMedication } from './medication.js';
 
-function idsOf(store, kind) {
+// Id's van alle records van één kind, gesorteerd.
+export function idsOf(store, kind) {
   return Array.from(new Set(store.records.filter((r) => r.kind === kind).map((r) => r.id))).sort();
 }
 
+// Eén voor één doorgeven in plaats van een lijst: zo staat er bij een grote
+// kluis niet ook nog een tweede, ontsleutelde kopie van alle records van een
+// kind tegelijk in het geheugen. `data` is nog niet gecontroleerd.
+export async function* eachLatestRecord(store, session, kind) {
+  for (const id of idsOf(store, kind)) {
+    const rec = await V.readRecord(store, session, id);
+    if (rec && !rec.content.deleted) yield { id, version: rec.row.version, data: rec.content.data };
+  }
+}
+
+// --- Register van gegevens bij een patiënt (plan invoerregels, B1) ------------
+
+// Elk soort gegeven met een patient_id: het kind, het schema, het deel van
+// de toestand van de controller waar het in staat (`state`), en de lezer.
+// `read(data)` geeft {data} of {data, valid}, of null als het gegeven niet
+// bij een patiënt te plaatsen is. Een nieuw soort gegeven komt hier bij en
+// in vault.RECORD_SCHEMAS (test); dan tellen inlezen, de lijst records van
+// een patiënt (bewaartermijn, Dossier log), vernietigen en leegmaken bij
+// vergrendelen het vanzelf mee.
+function entry(kind, schema, state, read) {
+  return Object.freeze({ kind, schema, state, read });
+}
+
+export const PATIENT_DATA = Object.freeze([
+  ...DOSSIER_KINDS.map((kind) => entry(kind, DOSSIER_SCHEMA, 'dossier', (data) => {
+    const item = readItem(kind, data);
+    return item ? { data: item } : null;
+  })),
+  ...MEDICATION_KINDS.map((kind) => entry(kind, MEDICATION_SCHEMA, 'medication', (data) => readMedication(kind, data))),
+]);
+
+// De delen van de toestand met gegevens bij een patiënt, in vaste volgorde.
+export const PATIENT_DATA_STATES = Object.freeze(Array.from(new Set(PATIENT_DATA.map((e) => e.state))));
+
+// Alle gegevens van één deel (`state`) van alle patiënten: nieuwste versie,
+// verwijderde niet, alleen als ze bij een patiënt te plaatsen zijn.
+// Items: {id, version, kind, data} plus `valid` als de lezer die geeft.
+export async function readAllOf(store, session, state) {
+  const items = [];
+  for (const e of PATIENT_DATA) {
+    if (e.state !== state) continue;
+    for await (const rec of eachLatestRecord(store, session, e.kind)) {
+      const read = e.read(rec.data);
+      if (read) items.push(Object.assign({ id: rec.id, version: rec.version, kind: e.kind }, read));
+    }
+  }
+  return items;
+}
+
 export function numberValue(number) {
-  return typeof number === 'string' && /^DH\d{6}$/.test(number) ? Number(number.slice(2)) : 0;
+  return isPatientNumber(number) ? Number(number.slice(2)) : 0;
 }
 
 // Alle patiënten (nieuwste versie, verwijderde niet), plus het hoogste
@@ -20,46 +70,12 @@ export function numberValue(number) {
 export async function readAllPatients(store, session) {
   const patients = [];
   let highest = 0;
-  for (const id of idsOf(store, PATIENT_KIND)) {
-    const rec = await V.readRecord(store, session, id);
-    if (!rec || rec.content.deleted) continue;
-    const data = readPatient(rec.content.data);
+  for await (const rec of eachLatestRecord(store, session, PATIENT_KIND)) {
+    const data = readPatient(rec.data);
     highest = Math.max(highest, numberValue(data.number));
-    patients.push({ id, version: rec.row.version, data });
+    patients.push({ id: rec.id, version: rec.version, data });
   }
   return { patients, highest };
-}
-
-// Alle dossiergegevens van alle patiënten (E3): nieuwste versie, verwijderde
-// niet, en alleen als ze bij een patiënt te plaatsen zijn. Eén doorgang na
-// ontgrendelen; de patient_id staat in de versleutelde inhoud.
-export async function readAllDossier(store, session) {
-  const items = [];
-  for (const kind of DOSSIER_KINDS) {
-    for (const id of idsOf(store, kind)) {
-      const rec = await V.readRecord(store, session, id);
-      if (!rec || rec.content.deleted) continue;
-      const data = readItem(kind, rec.content.data);
-      if (data) items.push({ id, version: rec.row.version, kind, data });
-    }
-  }
-  return items;
-}
-
-// Alle medicatie van alle patiënten (F2): afspraken en verzoeken, nieuwste
-// versie, verwijderde niet. Een gegeven dat niet volgens de regels is,
-// blijft erin met `valid: false` (readMedication).
-export async function readAllMedication(store, session) {
-  const items = [];
-  for (const kind of MEDICATION_KINDS) {
-    for (const id of idsOf(store, kind)) {
-      const rec = await V.readRecord(store, session, id);
-      if (!rec || rec.content.deleted) continue;
-      const read = readMedication(kind, rec.content.data);
-      if (read) items.push({ id, version: rec.row.version, kind, data: read.data, valid: read.valid });
-    }
-  }
-  return items;
 }
 
 // Id's van het patient-record en van alle records waarvan een versie dit

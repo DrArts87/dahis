@@ -13,7 +13,13 @@
 //
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1);
 // geen inhoud van NHG-Tabel 24 (CLAUDE.md §4, inzage alleen onder fair use).
-import { uuidOf } from './crypto.js';
+import {
+  own, isDataObject, checkSpec, readRef, readStored, storedValue, mergeForm, textRule, dateRule, isCalendarDate,
+  VERSION_TEXT_RE,
+} from './fields.js';
+
+// Gedeeld (fields.js); hier ook te importeren.
+export { isCalendarDate };
 
 export const MED_KIND = 'med_hypersensitivity';
 export const OTHER_KIND = 'other_hypersensitivity';
@@ -26,34 +32,12 @@ export const DOSSIER_SCHEMA = 1;
 export const SEVERITIES = Object.freeze(['1', '2', '3']);
 
 export const ICPC_CODE_RE = /^[ABDFHKLNPRSTUWXYZ]\d{2}(?:\.\d{2})?$/;
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
-const EARLIEST = '1900-01-01';
 
-export function isCalendarDate(v) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-  if (!m) return false;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
-}
+const text = textRule;
 
-function text(max) {
-  return { max, check: (v) => v.length <= max };
-}
-
+// Ook dd-mm-jjjj; opgeslagen als jjjj-mm-dd; niet vóór 1900 of na vandaag.
 function date() {
-  return {
-    max: 10,
-    // Ook dd-mm-jjjj; opgeslagen als jjjj-mm-dd.
-    normalize: (v) => {
-      const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(v);
-      return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : v;
-    },
-    check: (v, ctx) => isCalendarDate(v) && v >= EARLIEST && (!ctx.today || v <= ctx.today),
-    error: 'dossier.error.date',
-  };
+  return Object.assign(dateRule(), { error: 'dossier.error.date' });
 }
 
 // Via uuidOf, dezelfde regel als de kluis bij vernietigen (review PR #100, R3).
@@ -65,33 +49,28 @@ const END = Object.freeze(Object.assign({ field: 'end_date' }, date()));
 // Bron: bij beide soorten overgevoeligheid (#70).
 const SOURCE = Object.freeze(Object.assign({ field: 'source', error: 'dossier.error.text' }, text(100)));
 
+// Overgevoeligheid voor een geneesmiddel of iets anders: dezelfde velden.
+const HYPERSENSITIVITY_FIELDS = Object.freeze([
+  PATIENT_ID,
+  Object.freeze(Object.assign({ field: 'agent', required: true, error: 'dossier.error.text' }, text(100))),
+  REACTION,
+  SEVERITY,
+  SOURCE,
+  START,
+  END,
+]);
+
 // Velden per kind in de volgorde van het formulier. Vlaggen (alleen `true`
 // wordt bewaard) staan in FLAGS.
 export const DOSSIER_FIELDS = Object.freeze({
-  [MED_KIND]: Object.freeze([
-    PATIENT_ID,
-    Object.freeze(Object.assign({ field: 'agent', required: true, error: 'dossier.error.text' }, text(100))),
-    REACTION,
-    SEVERITY,
-    SOURCE,
-    START,
-    END,
-  ]),
-  [OTHER_KIND]: Object.freeze([
-    PATIENT_ID,
-    Object.freeze(Object.assign({ field: 'agent', required: true, error: 'dossier.error.text' }, text(100))),
-    REACTION,
-    SEVERITY,
-    SOURCE,
-    START,
-    END,
-  ]),
+  [MED_KIND]: HYPERSENSITIVITY_FIELDS,
+  [OTHER_KIND]: HYPERSENSITIVITY_FIELDS,
   [EPISODE_KIND]: Object.freeze([
     PATIENT_ID,
     Object.freeze(Object.assign({ field: 'name', required: true, error: 'dossier.error.text' }, text(200))),
     Object.freeze({ field: 'icpc_code', max: 6, required: true, normalize: (v) => v.toUpperCase(), check: (v) => ICPC_CODE_RE.test(v), error: 'dossier.error.icpc' }),
     Object.freeze(Object.assign({ field: 'icpc_title', required: true, error: 'dossier.error.icpc' }, text(200))),
-    Object.freeze({ field: 'icpc_version', max: 3, required: true, check: (v) => /^[1-9]\d{0,2}$/.test(v), error: 'dossier.error.icpc', number: true }),
+    Object.freeze({ field: 'icpc_version', max: 3, required: true, check: (v) => VERSION_TEXT_RE.test(v), error: 'dossier.error.icpc', number: true }),
     START,
     Object.freeze(Object.assign({ field: 'onset_date' }, date())),
     END,
@@ -110,30 +89,16 @@ function fieldsOf(kind) {
   return fields;
 }
 
-function own(src, key) {
-  return Object.prototype.hasOwnProperty.call(src, key) ? src[key] : undefined;
-}
-
 // Eén veld: getrimd en genormaliseerd ({value}, leeg = ''), of een fout.
+// Een verwijzing via readRef, dezelfde regel als de kluis (R3); een getal
+// dat geen geheel getal is, telt als leeg.
 function checkValue(f, raw, ctx) {
-  if (raw === undefined || raw === null) raw = '';
   if (f.uuid) {
-    if (typeof raw === 'string' && raw.trim() === '') return { value: '' };
-    const id = uuidOf(raw);
-    return id ? { value: id } : { error: f.error };
+    const r = readRef(raw);
+    return r.error ? { error: f.error } : r;
   }
   if (f.number && typeof raw === 'number') raw = Number.isSafeInteger(raw) ? String(raw) : '';
-  if (typeof raw !== 'string') return { error: f.error };
-  let v = raw.normalize('NFC').trim().replace(/ {2,}/g, ' ');
-  if (v === '') return { value: '' };
-  if (CONTROL.test(v)) return { error: f.error };
-  if (f.normalize) v = f.normalize(v);
-  if (v.length > f.max || !f.check(v, ctx)) return { error: f.error };
-  return { value: v };
-}
-
-function stored(f, v) {
-  return f.number ? Number(v) : v;
+  return checkSpec(f, raw, ctx);
 }
 
 // Invoer van een formulier (alle velden, ook de bewaarde die niet op het
@@ -154,7 +119,7 @@ export function validateItem(kind, input, ctx = {}) {
   }
   if (Object.keys(errors).length) return { errors };
   const data = {};
-  for (const f of fieldsOf(kind)) if (values[f.field] !== '') data[f.field] = stored(f, values[f.field]);
+  for (const f of fieldsOf(kind)) if (values[f.field] !== '') data[f.field] = storedValue(f, values[f.field]);
   for (const flag of FLAGS[kind]) if (own(src, flag) === true) data[flag] = true;
   return { data };
 }
@@ -162,13 +127,8 @@ export function validateItem(kind, input, ctx = {}) {
 // Opgeslagen data strikt inlezen: alleen geldige velden blijven, of null
 // als het gegeven niet bij een patiënt te plaatsen is.
 export function readItem(kind, data) {
-  if (!DOSSIER_FIELDS[kind] || !data || typeof data !== 'object' || Array.isArray(data)) return null;
-  const out = {};
-  for (const f of fieldsOf(kind)) {
-    if (!Object.prototype.hasOwnProperty.call(data, f.field)) continue;
-    const r = checkValue(f, data[f.field], {});
-    if (!r.error && r.value !== '') out[f.field] = stored(f, r.value);
-  }
+  if (!DOSSIER_FIELDS[kind] || !isDataObject(data)) return null;
+  const out = readStored(fieldsOf(kind), data, (f, raw) => checkValue(f, raw, {}));
   if (!out.patient_id) return null;
   if (out.end_date && out.start_date && out.end_date < out.start_date) delete out.end_date;
   for (const flag of FLAGS[kind]) if (data[flag] === true) out[flag] = true;
@@ -195,17 +155,7 @@ export function itemsOf(items, patientId, kinds) {
 // gaan voor, anders de bewaarde waarde (`saved`). Zo blijven de einddatum en
 // de ICPC-gegevens staan als ze niet op het scherm staan.
 export function mergeInput(kind, { inputs = {}, saved = null } = {}) {
-  const out = {};
-  const keep = saved || {};
-  for (const f of fieldsOf(kind)) {
-    if (Object.prototype.hasOwnProperty.call(inputs, f.field)) out[f.field] = inputs[f.field];
-    else if (keep[f.field] !== undefined) out[f.field] = f.number ? keep[f.field] : String(keep[f.field]);
-    else out[f.field] = '';
-  }
-  for (const flag of FLAGS[kind]) {
-    out[flag] = Object.prototype.hasOwnProperty.call(inputs, flag) ? inputs[flag] === true : keep[flag] === true;
-  }
-  return out;
+  return mergeForm(fieldsOf(kind), FLAGS[kind], { inputs, saved });
 }
 
 // --- Dossieroverzicht (E4) ---------------------------------------------------------

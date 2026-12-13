@@ -10,6 +10,8 @@
 // Tonen gebeurt op een <canvas> via createImageBitmap, zodat de CSP
 // (img-src 'self') niet ruimer hoeft. Alleen verzonnen voorbeelden in tests.
 
+import { isTooLarge } from './io.js';
+
 export const SIGNATURE_KIND = 'signature';
 export const SIGNATURE_SCHEMA = 1;
 export const SIGNATURE_TYPE = 'image/png';
@@ -171,7 +173,7 @@ export async function fromSource(source, srcWidth, srcHeight) {
 // Een gekozen bestand (File): alleen afbeeldingen, met een grens aan de grootte.
 export async function fromFile(file) {
   if (!file || typeof file.size !== 'number') throw new SignatureError('file');
-  if (file.size > MAX_FILE_BYTES) throw new SignatureError('size');
+  if (isTooLarge(file, MAX_FILE_BYTES)) throw new SignatureError('size');
   if (typeof file.type !== 'string' || !file.type.startsWith('image/')) throw new SignatureError('type');
   let bitmap;
   try {

@@ -9,6 +9,7 @@
 //   reservering).
 // - acquireLock: het exclusieve Web Lock 'dahis' voor de hele sessie.
 import { IntegrityError } from './crypto.js';
+import { request, deleteDatabase } from './io.js';
 import {
   ConflictError, ReservationNeededError, applyTx, emptyStore, sameCheckpoint,
   fullCheck, fullCheckDue, nextPrelude, prepareReservation,
@@ -29,13 +30,6 @@ export class StoreError extends Error {
 
 export class AlreadyOpenError extends Error {
   constructor() { super('Dahis is al geopend'); this.name = 'AlreadyOpenError'; }
-}
-
-function request(req) {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
 }
 
 // --- IndexedDB -----------------------------------------------------------------
@@ -93,12 +87,7 @@ export class IdbBackend {
   // het wachten; de promise wacht op succes of een definitieve fout (review
   // codebase PR #12, 1).
   static deleteDatabase(name = DB_NAME, { indexedDB = globalThis.indexedDB, onBlocked = null } = {}) {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.deleteDatabase(name);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(new StoreError('Opslag niet te wissen', req.error));
-      req.onblocked = () => { if (onBlocked) onBlocked(); };
-    });
+    return deleteDatabase(indexedDB, name, { onBlocked, error: (cause) => new StoreError('Opslag niet te wissen', cause) });
   }
 
   // Leest de hele opslag opnieuw in (één readonly-transactie).

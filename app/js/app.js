@@ -2,10 +2,16 @@
 // De toestand van kluis en opslag staat in controller.js; dit bestand tekent
 // alleen schermen. Teksten: i18n/nl.js.
 import {
-  el, replace, symbol, collectInputs, restoreInputs, clearSecretInputs, isSecretInput,
+  el, replace, symbol, picture, collectInputs, restoreInputs, clearSecretInputs, isSecretInput,
   collectScroll, restoreScroll, collectCaret, restoreCaret,
 } from './dom.js';
 import { t } from './i18n.js';
+import { MIN_PASSWORD_LENGTH, MAX_BACKUP_BYTES } from './crypto.js';
+import { EARLIEST_DATE } from './fields.js';
+import { readChosenFile, maxUtf8Bytes } from './io.js';
+import { MAX_CSV_CHARS } from './medicines.js';
+import { MAX_NASLAG_BYTES } from './naslag.js';
+import { LISTS_VERSION, LISTS_SOURCES } from './wetlijsten.js';
 import {
   AppController, ERASE_WORD, MEASURE_ITERATIONS, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, MEASURE_PATIENTS, backupDue,
   updateCheckDue,
@@ -18,7 +24,7 @@ import {
   displayName, formatDate, matchesQuery, readPatientForm, PATIENT_KIND,
 } from './patient.js';
 import {
-  MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, overviewNameData, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL,
+  RETENTION_YEARS, MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, overviewNameData, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL,
 } from './dossier.js';
 
 // Nooit in een frame draaien (de header frame-ancestors werkt pas zodra de
@@ -272,19 +278,32 @@ function cover(on) {
   document.body.classList.toggle('covered', on);
 }
 
+// Overgangen van de app (plan invoerregels, G1), één functie per overgang;
+// de beslissing over vergrendelen staat in de controller.
+// - uit beeld (wisselen van app, sluiten of in de cache): afdekken en geheime
+//   invoer wissen, in elke toestand;
+// - weer in beeld: afdekken weg.
+function appOutOfView() {
+  cover(true);
+  clearSecretInputs(root.querySelectorAll('input'));
+}
+
+function appInView() {
+  cover(false);
+}
+
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
-    cover(true);
-    clearSecretInputs(root.querySelectorAll('input'));
+    appOutOfView();
     app.hidden();
   } else {
     app.visible();
-    cover(false);
+    appInView();
     quietUpdateCheck();
   }
 });
-window.addEventListener('pagehide', () => { cover(true); app.pageClosed(); });
-window.addEventListener('pageshow', () => cover(false));
+window.addEventListener('pagehide', () => { appOutOfView(); app.pageClosed(); });
+window.addEventListener('pageshow', appInView);
 
 setInterval(() => app.idleTick(), 10 * 1000);
 
@@ -359,6 +378,13 @@ const NAV = [
   { tab: 'more', icon: 'i-more', label: k('nav.more'), patient: false },
 ];
 
+// Aantallen met punt als duizendtal-scheiding (nl-NL); één formatter.
+const COUNT_FORMAT = new Intl.NumberFormat('nl-NL');
+
+function count(value) {
+  return COUNT_FORMAT.format(value);
+}
+
 function number(value, digits = 1) {
   return new Intl.NumberFormat('nl-NL', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value);
 }
@@ -387,11 +413,22 @@ function megabytes(bytes) {
   return number(bytes / (1024 * 1024), 1);
 }
 
+// Grenzen die in meldingen staan, uit dezelfde constanten als de controle
+// (plan invoerregels, E): een tekst kan zo niet achterlopen op de regel.
+const TEXT_LIMITS = Object.freeze({
+  mib: MAX_BACKUP_BYTES / (1024 * 1024),
+  year: EARLIEST_DATE.slice(0, 4),
+});
+
+function limitText(key, params) {
+  return t(key, Object.assign({}, TEXT_LIMITS, params));
+}
+
 function messageBox() {
   const m = app.state.message;
   if (!m) return null;
   const ok = SUCCESS.has(m.key);
-  return el('p', { class: ok ? 'note ok' : 'note warn', role: ok ? 'status' : 'alert' }, t(m.key, m.params));
+  return el('p', { class: ok ? 'note ok' : 'note warn', role: ok ? 'status' : 'alert' }, limitText(m.key, m.params));
 }
 
 function button(label, onclick, cls = '', extra = {}) {
@@ -410,11 +447,68 @@ function field(id, label, input, hint) {
   ];
 }
 
+// --- Formuliervelden (plan invoerregels, D1–D4) ---------------------------------------
+
+// Hint of foutmelding onder een veld: {described, node}. `error` is de al
+// vertaalde fouttekst (rood), anders `hint`; zonder beide geen regel.
+function hintFor(id, error, hint) {
+  const described = error || hint ? id + '-hint' : null;
+  return {
+    described,
+    node: described ? el('p', { class: error ? 'hint error' : 'hint', id: id + '-hint' }, error || hint) : null,
+  };
+}
+
+// Tekstveld van een formulier met label, hint of foutmelding en aria;
+// het telt mee in de werkstand (data-work). `props` vult aan of overschrijft.
+function formInput(id, label, { value, error = null, hint = null, props = {} } = {}) {
+  const h = hintFor(id, error, hint);
+  return [
+    el('label', { for: id }, label),
+    el('input', Object.assign({
+      id, name: id, type: 'text', 'data-work': '', spellcheck: 'false', value,
+      'aria-invalid': error ? 'true' : null, 'aria-describedby': h.described,
+    }, props)),
+    h.node,
+  ];
+}
+
+// Fouttekst bij een sleutel uit een vaste lijst, anders de algemene tekst.
+function knownError(list, fallback) {
+  return (key) => limitText(list.includes(key) ? key : fallback);
+}
+
+// Waarde van een veld (`prefix` + naam) uit de werkstand, anders de
+// beginwaarde; een vlag als 'true' of 'false'.
+function workValue(prefix, name, start, flags = []) {
+  const form = app.state.work.form;
+  const id = prefix + name;
+  if (form && Object.prototype.hasOwnProperty.call(form.fields, id)) return form.fields[id];
+  if (flags.includes(name)) return start[name] ? 'true' : 'false';
+  const v = start[name];
+  return v === undefined || v === null ? '' : String(v);
+}
+
+// Na een mislukte opslag het eerste foute veld in beeld.
+function focusFirstError() {
+  const bad = root.querySelector('[aria-invalid="true"]');
+  if (bad) bad.focus();
+}
+
 function passwordInput(id, autocomplete) {
   return el('input', {
     id, name: id, type: 'password', autocomplete, required: true, 'data-secret': '',
     autocapitalize: 'off', spellcheck: 'false', 'aria-describedby': id + '-hint',
   });
+}
+
+// Nieuw wachtwoord met herhaling; de minimale lengte komt uit crypto.js,
+// zodat de hint en de controle nooit uiteenlopen.
+function newPasswordFields(repeatHint = null) {
+  return [
+    field('pw1', t('password.new'), passwordInput('pw1', 'new-password'), t('password.minimum', { min: MIN_PASSWORD_LENGTH })),
+    field('pw2', t('password.repeat'), passwordInput('pw2', 'new-password'), repeatHint),
+  ];
 }
 
 // Tekstveld; standaard geheim (herstelsleutel, groepen): gewist bij
@@ -424,6 +518,21 @@ function textInput(id, extra = {}, secret = true) {
     id, name: id, type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
     'data-secret': secret ? '' : null,
   }, extra));
+}
+
+// Verborgen bestandsveld. De kiezer opent buiten de app; zodra hij dicht is
+// (gekozen of geannuleerd) vervalt de uitzondering op vergrendelen die
+// armPicker gaf (#43, review PR #47). `onFile` krijgt het bestand of null en
+// het veld zelf. Het openen (armPicker) regelt de aanroeper: soms op het
+// veld, soms op het label.
+function filePicker(id, attrs, onFile) {
+  return el('input', Object.assign({ id, type: 'file' }, attrs, {
+    oncancel: () => app.disarmPicker(),
+    onchange: (event) => {
+      app.disarmPicker();
+      onFile((event.target.files && event.target.files[0]) || null, event.target);
+    },
+  }));
 }
 
 // Bestandskiezer. De gekozen File staat in ui.file, want opnieuw tekenen
@@ -436,16 +545,13 @@ function fileInput() {
   const f = ui.file;
   return [
     el('p', { class: 'field-label' }, t('file.choose')),
-    el('input', {
-      id: 'file', name: 'file', type: 'file', class: 'file-hidden', disabled: app.state.busy,
+    filePicker('file', {
+      name: 'file', class: 'file-hidden', disabled: app.state.busy,
       onclick: () => app.armPicker(),   // vanuit Meer → Gegevens: niet meteen vergrendelen (#43)
-      oncancel: () => app.disarmPicker(),
-      onchange: (event) => {
-        app.disarmPicker();
-        ui.file = (event.target.files && event.target.files[0]) || null;
-        app.clearFileCheck();   // geen uitslag van een ander bestand tonen (review PR #14, 1)
-        render();
-      },
+    }, (file) => {
+      ui.file = file;
+      app.clearFileCheck();   // geen uitslag van een ander bestand tonen (review PR #14, 1)
+      render();
     }),
     el('label', { for: 'file', class: app.state.busy ? 'btn file-btn disabled' : 'btn file-btn' },
       f ? t('file.other') : t('file.pick')),
@@ -471,12 +577,19 @@ function secretField(id) {
     field(id, recovery ? t('unlock.recoveryLabel') : t('unlock.passwordLabel'),
       recovery ? textInput(id, { 'aria-describedby': id + '-hint' }) : passwordInput(id, 'off'),
       recovery ? t('unlock.recoveryHint') : null),
-    button(recovery ? t('unlock.usePassword') : t('unlock.useRecovery'), () => {
-      ui.unlockMode = recovery ? 'password' : 'recovery';
-      app.say(null);
-      render();
-    }, 'link'),
+    secretModeToggle(),
   ];
+}
+
+// Wissel tussen wachtwoord en herstelsleutel (ui.unlockMode); een oude
+// melding hoort bij de andere invoer en verdwijnt.
+function secretModeToggle() {
+  const recovery = ui.unlockMode === 'recovery';
+  return button(recovery ? t('unlock.usePassword') : t('unlock.useRecovery'), () => {
+    ui.unlockMode = recovery ? 'password' : 'recovery';
+    app.say(null);
+    render();
+  }, 'link');
 }
 
 function secretValue(id) {
@@ -500,6 +613,18 @@ function form(onsubmit, ...children) {
   }, ...children);
 }
 
+// Formulier om een gegeven te bewaren (patiënt, dossiergegeven): Enter of
+// Opslaan bewaart (niet tijdens een handeling), Annuleren gaat terug. De
+// invoer blijft staan: bij een fout moet de gebruiker hem kunnen verbeteren.
+function editForm(save, groups, cancel) {
+  return el('form', {
+    novalidate: true,
+    onsubmit: (event) => { event.preventDefault(); if (!app.state.busy) save(); },
+  }, groups,
+  el('button', { type: 'submit', class: 'btn primary', disabled: app.state.busy }, app.state.busy ? t('common.busy') : t('common.save')),
+  button(t('common.cancel'), cancel, 'secondary'));
+}
+
 // Terug-icoon in de kop (#72): rond, zonder tekst; `aria` zegt waarheen.
 function backLink(label, onclick, aria = null) {
   return { aria: aria || (label === t('common.back') ? label : t('nav.backTo', { where: label })), onclick };
@@ -521,7 +646,7 @@ function header({ title, sub, subClass, back, chip, tools = false }) {
     }, symbol('i-search'))
     : null;
   return el('header', { class: 'top' },
-    el('img', { class: 'fern', src: 'img/varen-mos.png', alt: '' }),
+    picture('fern', 'fern'),
     el('div', { class: 'row' },
       el('h1', {}, title),
       chip ? el('span', { class: 'chip' }, chip) : null,
@@ -529,14 +654,26 @@ function header({ title, sub, subClass, back, chip, tools = false }) {
     el('p', { class: subClass ? 'sub ' + subClass : 'sub' }, sub || '\u00A0'));
 }
 
+// --- Schermwissels (plan invoerregels, G3) -------------------------------------------
+
+// De gebruiker gaat naar een ander scherm (terug, menu, lint): de melding van
+// het vorige scherm vervalt, in dezelfde set() als het nieuwe scherm. Na een
+// handeling (opslaan) blijft de melding staan: dan app.showScreen.
+function go(tab, sub = null) {
+  app.navigate(tab, sub);
+}
+
+function goSub(sub) {
+  app.navigate(app.state.work.tab, sub);
+}
+
 // Het loepje: zoekscherm openen; terug brengt je naar het scherm van nu.
 function goSearch() {
   leaveBackup(() => {
     ui.beforeSearch = app.currentScreen();
     ui.patientQuery = '';
-    app.closeBackup(); app.say(null);
-    app.showSub('search');            // laat Dossier log, Logboek en versies los (#79)
-    render();
+    app.closeBackup();
+    goSub('search');            // laat Dossier log, Logboek en versies los (#79)
   });
 }
 
@@ -544,9 +681,7 @@ function goSearch() {
 function toSearchStart() {
   ui.beforeSearch = null;
   ui.patientQuery = '';
-  app.say(null);
-  app.showScreen('dossier', 'search');
-  render();
+  go('dossier', 'search');
 }
 
 function updateBanner() {
@@ -568,7 +703,7 @@ function nav() {
         disabled: off,
         'aria-describedby': off ? 'nav-hint' : null,
         onclick: () => leaveBackup(() => {
-          app.showScreen(item.tab, null); app.closeBackup(); app.say(null); onTab(); render();
+          app.closeBackup(); go(item.tab); onTab(); render();
         }),
       }, symbol(item.icon), t(item.label));
     }),
@@ -580,6 +715,18 @@ function onTab() {
   if (app.state.work.tab === 'more') app.refreshStorage();
 }
 
+// Knop over de hele regel van een lijst. Een regel die opent of dichtklapt
+// (`expanded` true of false) blijft ook tijdens een handeling bruikbaar;
+// een regel die naar een ander scherm of gegeven gaat niet.
+function rowButton(onclick, content, expanded = null) {
+  return el('button', {
+    type: 'button', class: 'row-btn',
+    'aria-expanded': expanded === null ? null : String(expanded),
+    disabled: expanded === null ? app.state.busy : null,
+    onclick,
+  }, content);
+}
+
 function listItem(iconId, label, { value: val, onclick, danger, chevron = true, control } = {}) {
   const content = [
     iconId ? symbol(iconId, 'lead') : null,
@@ -589,7 +736,7 @@ function listItem(iconId, label, { value: val, onclick, danger, chevron = true, 
     onclick && chevron ? symbol('i-chev', 'chev') : null,
   ];
   if (onclick) {
-    return el('li', {}, el('button', { type: 'button', class: 'row-btn', onclick, disabled: app.state.busy }, content));
+    return el('li', {}, rowButton(onclick, content));
   }
   return el('li', {}, content);
 }
@@ -599,9 +746,9 @@ function page({ head, body, navbar = false, green = false }) {
   return el('div', { class: green ? 'shell green' : 'shell' },
     head || null,
     el('main', { class: 'content' },
-      el('img', { class: 'rand rand-boven', src: 'img/rand-boven.svg', alt: '' }),
+      picture('borderTop', 'rand rand-boven'),
       el('div', { class: 'inner' }, updateBanner(), checkingNote(), messageBox(), body),
-      el('img', { class: 'rand rand-onder', src: 'img/rand-onder.svg', alt: '' })),
+      picture('borderBottom', 'rand rand-onder')),
     navbar ? nav() : null,
     printBlocked());
 }
@@ -615,7 +762,7 @@ function printBlocked() {
 
 function heroPage(title, ...children) {
   return el('div', { class: 'shell green' },
-    el('img', { class: 'fern fern-hero', src: 'img/varen-mos.png', alt: '' }),
+    picture('fern', 'fern fern-hero'),
     el('main', { class: 'content' },
       el('div', { class: 'inner' },
         el('div', { class: 'hero' }, symbol('logo-w', 'mark'), el('h1', {}, title)),
@@ -674,6 +821,14 @@ function onboardingFlag(value) {
   }
 }
 
+// Bronnen van de wetlijsten (wetlijsten.js): welke wettekst en welke toestand.
+function lawListsCard() {
+  return el('section', { class: 'card' },
+    el('h3', {}, t('about.lawLists', { version: LISTS_VERSION })),
+    el('ul', {}, LISTS_SOURCES.map((s) => el('li', {}, s))),
+    el('p', { class: 'muted' }, t('about.lawListsNote')));
+}
+
 function installCard() {
   if (sw.standalone) return null;
   return el('section', { class: 'card' },
@@ -722,8 +877,7 @@ function onboardingRestore() {
     secretField('secret'),
     recovery ? [
       el('p', { class: 'muted' }, t('restore.newPassword')),
-      field('pw1', t('password.new'), passwordInput('pw1', 'new-password'), t('password.minimum', { min: 14 })),
-      field('pw2', t('password.repeat'), passwordInput('pw2', 'new-password')),
+      newPasswordFields(),
     ] : null,
     el('p', { class: 'muted' }, t('restore.empty')),
     submit(t('restore.submit'))),
@@ -749,8 +903,7 @@ function onboardingPassword() {
     }),
     body: form(() => app.choosePassword(value('pw1'), value('pw2')),
       el('p', { class: 'muted' }, t('onboarding.password.advice')),
-      field('pw1', t('password.new'), passwordInput('pw1', 'new-password'), t('password.minimum', { min: 14 })),
-      field('pw2', t('password.repeat'), passwordInput('pw2', 'new-password')),
+      newPasswordFields(),
       el('p', { class: 'muted' }, t('onboarding.password.slow')),
       submit(t('common.next'))),
   });
@@ -830,9 +983,7 @@ const PRESCRIBER_ERRORS = [
   k('prescriber.error.postcode'), k('prescriber.error.phone'), k('prescriber.error.email'), k('prescriber.error.unknown'),
 ];
 
-function errorText(key) {
-  return PRESCRIBER_ERRORS.includes(key) ? t(key) : t('prescriber.error.text');
-}
+const errorText = knownError(PRESCRIBER_ERRORS, 'prescriber.error.text');
 
 function prescriberValues() {
   const out = {};
@@ -976,13 +1127,9 @@ function signatureBlock() {
   const editing = !saved || ui.sig.editing;
   const formError = app.state.prescriberErrors.signature;
   const busy = app.state.busy || ui.sig.working;
-  const fileInput = el('input', {
-    id: 'sig-file', type: 'file', accept: 'image/*', class: 'file-hidden', tabindex: '-1', 'aria-hidden': 'true',
-    // Kiezer dicht (gekozen of geannuleerd): uitzondering op vergrendelen
-    // intrekken (review PR #47, ronde 2).
-    onchange: (event) => { app.disarmPicker(); pickSignatureFile(event.target.files && event.target.files[0]); },
-    oncancel: () => app.disarmPicker(),
-  });
+  const fileInput = filePicker('sig-file', {
+    accept: 'image/*', class: 'file-hidden', tabindex: '-1', 'aria-hidden': 'true',
+  }, (file) => pickSignatureFile(file));
   // Wissen begint een nieuw concept: een opslag die nog op de omzetting van
   // de oude tekening wacht, slaat dan niets op (review PR #47, ronde 3).
   const clear = () => {
@@ -1017,6 +1164,8 @@ function signatureBlock() {
   return el('section', { class: formError ? 'card sig-card invalid' : 'card sig-card', 'aria-labelledby': 'sig-h' }, parts);
 }
 
+const PRESCRIBER_HINT = Object.freeze({ practice: k('prescriber.hint.practice'), profession: k('prescriber.hint.profession') });
+
 // Formulier zonder ui.clearInputs: bij een fout blijft de invoer staan.
 function prescriberForm(submitLabel, after) {
   const start = formValues(app.state.prescriber);
@@ -1025,16 +1174,12 @@ function prescriberForm(submitLabel, after) {
     const id = 'p-' + f.field;
     const extra = PRESCRIBER_INPUT[f.field] || {};   // zonder maxlength (review PR #39, P1)
     const err = errors[f.field];
-    const input = el('input', Object.assign({
-      id, name: id, type: 'text', 'data-work': '', spellcheck: 'false', required: true,
-      value: start[f.field],
-      'aria-invalid': err ? 'true' : null, 'aria-describedby': id + '-hint',
-    }, extra));
-    const parts = field(id, t(PRESCRIBER_LABEL[f.field]), input,
-      err ? errorText(err) : (f.field === 'practice' ? t('prescriber.hint.practice')
-        : f.field === 'profession' ? t('prescriber.hint.profession') : null));
-    if (err && parts[2]) parts[2].className = 'hint error';   // canvas-voorstel D2: fout in rood
-    return parts;
+    // Fout in rood (canvas-voorstel D2).
+    return formInput(id, t(PRESCRIBER_LABEL[f.field]), {
+      value: start[f.field], error: err ? errorText(err) : null,
+      hint: PRESCRIBER_HINT[f.field] ? t(PRESCRIBER_HINT[f.field]) : null,
+      props: Object.assign({ required: true }, extra),
+    });
   });
   return el('form', {
     novalidate: true,
@@ -1150,16 +1295,12 @@ const PATIENT_INPUT = {
 };
 
 function openPatient() {
-  return app.state.patients.find((p) => p.id === app.state.openPatientId) || null;
+  return app.patientById(app.state.openPatientId);
 }
 
 // Huidige waarde van een veld: de werkstand, anders de beginwaarde.
 function patientField(name, start) {
-  const form = app.state.work.form;
-  const id = 'pt-' + name;
-  if (form && Object.prototype.hasOwnProperty.call(form.fields, id)) return form.fields[id];
-  if (name === MULTIPLE_BIRTH) return start[MULTIPLE_BIRTH] ? 'true' : 'false';
-  return start[name] || '';
+  return workValue('pt-', name, start, [MULTIPLE_BIRTH]);
 }
 
 // Invoer van het formulier: wat op het scherm staat, anders de werkstand,
@@ -1199,7 +1340,8 @@ function patientInput(name, start, errors) {
   const err = errors[name];
   const hintKey = err ? null : PATIENT_HINT[name];
   const label = t(PATIENT_LABEL[name]) + (REQUIRED.has(name) ? ' ' + t('patient.required') : '');
-  const described = err || hintKey ? id + '-hint' : null;
+  const h = hintFor(id, err ? patientErrorText(err) : null, hintKey ? t(hintKey) : null);
+  const described = h.described;
   let input;
   if (name === 'name_usage' || name === 'sex') {
     const options = name === 'name_usage'
@@ -1219,7 +1361,7 @@ function patientInput(name, start, errors) {
           type: 'button', class: cur === r ? 'choice on' : 'choice', 'aria-pressed': cur === r ? 'true' : 'false',
           onclick: () => choose('relation', r),
         }, t(RELATION_LABEL[r])))),
-      described ? el('p', { class: err ? 'hint error' : 'hint', id: id + '-hint' }, err ? patientErrorText(err) : t(hintKey)) : null);
+      h.node);
   } else if (name === MULTIPLE_BIRTH) {
     return el('label', { class: 'check' },
       el('input', {
@@ -1228,25 +1370,20 @@ function patientInput(name, start, errors) {
       }),
       el('span', {}, t('patient.multipleBirthLabel')));
   } else {
-    input = el('input', Object.assign({
-      id, name: id, type: 'text', 'data-work': '', spellcheck: 'false', value: patientField(name, start),
-      'aria-invalid': err ? 'true' : null, 'aria-describedby': described,
-      oninput: () => {
-        patientFormChanged();
-        if (['family_name', 'family_prefix', 'given_names', 'initials', 'partner_name', 'partner_prefix', 'pseudonym'].includes(name)) updatePreview();
-      },
-    }, PATIENT_INPUT[name] || {}));
+    return formInput(id, label, {
+      value: patientField(name, start), error: err ? patientErrorText(err) : null, hint: hintKey ? t(hintKey) : null,
+      props: Object.assign({
+        oninput: () => {
+          patientFormChanged();
+          if (['family_name', 'family_prefix', 'given_names', 'initials', 'partner_name', 'partner_prefix', 'pseudonym'].includes(name)) updatePreview();
+        },
+      }, PATIENT_INPUT[name] || {}),
+    });
   }
-  return [
-    el('label', { for: id }, label),
-    input,
-    described ? el('p', { class: err ? 'hint error' : 'hint', id: id + '-hint' }, err ? patientErrorText(err) : t(hintKey)) : null,
-  ];
+  return [el('label', { for: id }, label), input, h.node];
 }
 
-function patientErrorText(key) {
-  return PATIENT_ERRORS.includes(key) ? t(key) : t('patient.error.text');
-}
+const patientErrorText = knownError(PATIENT_ERRORS, 'patient.error.text');
 
 function visibleField(name, start) {
   const usage = patientField('name_usage', start) || 'N';
@@ -1284,10 +1421,9 @@ function patientForm(mode) {
       : await app.createPatient(values, options);
     if (!ok) {
       // Waarschuwing of fout: bovenaan het paneel, of het eerste foute veld, in beeld.
-      const bad = root.querySelector('[aria-invalid="true"]');
       const panel = root.querySelector('.check-panel');
       if (panel) { const inner = root.querySelector('.inner'); if (inner) inner.scrollTop = 0; panel.focus(); }
-      else if (bad) bad.focus();
+      else focusFirstError();
       return;
     }
     if (mode === 'edit') app.showScreen('dossier', 'patient-data');
@@ -1307,23 +1443,18 @@ function patientForm(mode) {
   return [
     patientWarningPanel(save),
     el('p', {}, mode === 'edit' ? t('patient.editText') : t('patient.newText')),
-    el('form', {
-      novalidate: true,
-      onsubmit: (event) => { event.preventDefault(); if (!app.state.busy) save(); },
-    }, groups,
-    el('button', { type: 'submit', class: 'btn primary', disabled: app.state.busy }, app.state.busy ? t('common.busy') : t('common.save')),
-    button(t('common.cancel'), () => {
+    editForm(save, groups, () => {
       app.clearPatientMessages(); app.say(null);
       if (mode === 'edit') app.showScreen('dossier', 'patient-data'); else app.showScreen('more', 'patients');
-    }, 'secondary')),
+    }),
     el('p', { class: 'muted' }, t('patient.encrypted')),
   ];
 }
 
 function patientFormScreen(mode) {
   const back = mode === 'edit'
-    ? backLink(t('patient.personal'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('dossier', 'patient-data'); })
-    : backLink(t('nav.patients'), () => { app.clearPatientMessages(); app.say(null); app.showScreen('more', 'patients'); });
+    ? backLink(t('patient.personal'), () => { app.clearPatientMessages(); go('dossier', 'patient-data'); })
+    : backLink(t('nav.patients'), () => { app.clearPatientMessages(); go('more', 'patients'); });
   const p = mode === 'edit' ? openPatient() : null;
   return page({
     head: header({
@@ -1378,9 +1509,7 @@ function toDossier() {
   app.showDossier();
 }
 
-function dossierError(key) {
-  return DOSSIER_ERRORS.includes(key) ? t(key) : t('dossier.error.text');
-}
+const dossierError = knownError(DOSSIER_ERRORS, 'dossier.error.text');
 
 function flagIcon(on, label = true) {
   if (!on) return el('span', { class: 'noflag' });
@@ -1409,20 +1538,16 @@ function itemRow(it) {
       el('span', { class: isEpisode ? '' : 'title' }, isEpisode ? d.name : d.agent),
       el('span', { class: 'detail' }, isEpisode ? sinceText(d) : hypDetail(it))),
   ];
-  return el('li', {}, el('button', {
-    type: 'button', class: 'row-btn', disabled: app.state.busy,
-    onclick: () => { ui.closing = false; app.say(null); app.showItem(it.id); },
-  }, content, symbol('i-chev', 'chev')));
+  return el('li', {}, rowButton(() => { ui.closing = false; app.say(null); app.showItem(it.id); },
+    [content, symbol('i-chev', 'chev')]));
 }
 
 function closedGroup(key, list) {
   if (!list.length) return null;
   const open = ui.closedOpen[key] === true;
   return [
-    el('li', {}, el('button', {
-      type: 'button', class: 'row-btn', 'aria-expanded': open ? 'true' : 'false',
-      onclick: () => { ui.closedOpen = Object.assign({}, ui.closedOpen, { [key]: !open }); render(); },
-    }, symbol('i-down', 'lead'), el('span', { class: 'label muted' }, t('dossier.closedCount', { n: list.length })))),
+    el('li', {}, rowButton(() => { ui.closedOpen = Object.assign({}, ui.closedOpen, { [key]: !open }); render(); },
+      [symbol('i-down', 'lead'), el('span', { class: 'label muted' }, t('dossier.closedCount', { n: list.length }))], open)),
     open ? list.map(itemRow) : null,
   ];
 }
@@ -1670,9 +1795,9 @@ function versionsScreen() {
   const target = vs ? vs.target : (app.openItem() ? 'item' : 'patient');
   const back = target === 'item' && app.openItem()
     ? backLink(app.openItem().kind === EPISODE_KIND ? t('dossier.episode') : t('dossier.hypersensitivity'), () => {
-      app.say(null); app.showSub('item'); render();
+      goSub('item');
     })
-    : backLink(t('patient.personal'), () => { app.say(null); app.showSub('patient-data'); render(); });
+    : backLink(t('patient.personal'), () => goSub('patient-data'));
   const list = vs ? vs.list : null;
   return page({
     head: patientHeader(t('versions.screen'), back),
@@ -1698,26 +1823,16 @@ function startItemForm(it, mode) {
 // --- Formulier van een gegeven -------------------------------------------------------------
 
 function itemField(name, start) {
-  const form = app.state.work.form;
-  const id = 'it-' + name;
-  if (form && Object.prototype.hasOwnProperty.call(form.fields, id)) return form.fields[id];
-  if (name === 'attention') return start.attention ? 'true' : 'false';
-  return start[name] === undefined ? '' : String(start[name]);
+  return workValue('it-', name, start, ['attention']);
 }
 
 function itemInput(name, label, start, errors, { type = 'text', hint = null, required = false, extra = {} } = {}) {
   const id = 'it-' + name;
   const err = errors[name];
-  const described = err || hint ? id + '-hint' : null;
-  return [
-    el('label', { for: id }, label + (required ? ' ' + t('patient.required') : '')),
-    el('input', Object.assign({
-      id, name: id, type, 'data-work': '', spellcheck: 'false', value: itemField(name, start),
-      'aria-invalid': err ? 'true' : null, 'aria-describedby': described,
-      oninput: (event) => app.setWorkField(id, event.target.value),
-    }, extra)),
-    described ? el('p', { class: err ? 'hint error' : 'hint', id: id + '-hint' }, err ? dossierError(err) : hint) : null,
-  ];
+  return formInput(id, label + (required ? ' ' + t('patient.required') : ''), {
+    value: itemField(name, start), error: err ? dossierError(err) : null, hint,
+    props: Object.assign({ type, oninput: (event) => app.setWorkField(id, event.target.value) }, extra),
+  });
 }
 
 function attentionInput(start) {
@@ -1777,27 +1892,19 @@ function itemFormScreen() {
   };
   const save = async () => {
     const ok = await app.saveItem(itemInputs(kind));
-    if (!ok) {
-      const bad = root.querySelector('[aria-invalid="true"]');
-      if (bad) bad.focus();
-    }
+    if (!ok) focusFirstError();
   };
   let body;
   if (isEpisode && mode === 'new' && !app.state.naslag) {
     body = el('section', { class: 'note warn' },
       el('p', { class: 'strong' }, t('dossier.noIcpcTitle')),
       el('p', {}, t('dossier.noIcpcText')),
-      button(t('dossier.toSettings'), () => { app.say(null); app.showScreen('more', 'general'); }, 'primary'));
+      button(t('dossier.toSettings'), () => go('more', 'general'), 'primary'));
   } else {
     const groups = isEpisode ? episodeGroups(start, errors, mode) : hypGroups(kind, start, errors, mode, saved);
     body = [
       mode === 'correct' ? el('p', { class: 'note' }, t('dossier.correctText')) : null,
-      el('form', {
-        novalidate: true,
-        onsubmit: (event) => { event.preventDefault(); if (!app.state.busy) save(); },
-      }, groups,
-      el('button', { type: 'submit', class: 'btn primary', disabled: app.state.busy }, app.state.busy ? t('common.busy') : t('common.save')),
-      button(t('common.cancel'), cancel, 'secondary')),
+      editForm(save, groups, cancel),
       !saved && !isEpisode ? el('p', { class: 'muted' }, t('dossier.closeLater')) : null,
     ];
   }
@@ -1923,8 +2030,8 @@ function destroyedScreen() {
       el('div', { class: 'note ok' },
         el('p', { class: 'strong' }, t('destroy.done', { number: app.state.destroyedNumber })),
         el('p', {}, t('destroy.backupText'))),
-      button(t('destroy.makeBackup'), () => { app.say(null); app.showScreen('more', 'backup'); }, 'primary'),
-      button(t('destroy.toPatients'), () => { app.say(null); app.showScreen('more', 'patients'); }, 'secondary'),
+      button(t('destroy.makeBackup'), () => go('more', 'backup'), 'primary'),
+      button(t('destroy.toPatients'), () => go('more', 'patients'), 'secondary'),
     ],
     navbar: true,
   });
@@ -1934,7 +2041,7 @@ function destroyedScreen() {
 
 function retentionText() {
   const date = app.retentionDate();
-  return date ? t('retention.until', { date: formatDate(date) }) : null;
+  return date ? t('retention.until', { date: formatDate(date), years: RETENTION_YEARS }) : null;
 }
 
 const OVERVIEW_EXPLAIN = { full: k('overview.fullText'), summary: k('overview.summaryText') };
@@ -2100,13 +2207,7 @@ function dossierLogScreen() {
     body: [
       el('p', { class: 'muted' }, t('dossierLog.text')),
       !log ? el('p', { role: 'status' }, t('common.busy'))
-        : entries.length ? el('section', { class: 'card' }, el('ol', { class: 'list log' },
-          entries.map((e) => el('li', {},
-            el('span', { class: 'when' }, dateTime(Date.parse(e.ts))),
-            el('span', { class: e.result === 'ok' ? 'label' : 'label danger-text' },
-              logLabel(e),
-              e.result !== 'ok' ? ' (' + t(AUDIT_RESULT[e.result]) + ')' : ''),
-            el('span', { class: 'tech hash' }, auditTech(e))))))
+        : entries.length ? logList(entries, logLabel)
           : el('p', {}, t('dossierLog.none')),
       log && log.next !== null ? button(t('audit.more'), () => app.moreDossierLog()) : null,
       log && log.next === null && entries.length ? el('p', { class: 'muted' }, t('dossierLog.end')) : null,
@@ -2127,26 +2228,35 @@ function standText(stand) {
 async function pickMedicinesFile(file) {
   if (!file) return;
   let textValue = '';
-  try { textValue = await file.text(); } catch (err) { app.say('medicines.invalid', { detail: '' }); return; }
+  // Een veel te groot bestand niet eerst inlezen; zelfde melding als de lezer.
+  try { textValue = await readChosenFile(file, maxUtf8Bytes(MAX_CSV_CHARS), { as: 'text' }); } catch (err) { app.say('medicines.invalid', { detail: '' }); return; }
   await app.importMedicines(textValue);
+}
+
+// Kaart voor een naslagbestand (geneesmiddelen, ICPC): kop, stand, kiezer en
+// uitleg. Zonder geladen bestand is de kiesknop de hoofdknop. Na het kiezen
+// gaat het veld leeg, zodat hetzelfde bestand opnieuw kan.
+function referenceCard({ id, icon, title, accept, loaded, choose, other, onFile, status, picker = true, hints }) {
+  const input = filePicker(id, {
+    accept, class: 'file-hidden', disabled: app.state.busy,
+  }, (file, node) => { onFile(file); node.value = ''; });
+  const label = el('label', {
+    for: id, class: loaded ? 'btn file-btn' : 'btn primary file-btn',
+    onclick: () => app.armPicker(),
+  }, loaded ? other : choose);
+  return el('section', { class: 'card naslag' },
+    el('div', { class: 'head' }, symbol(icon, 'lead'), el('h4', {}, title)),
+    status,
+    picker ? [input, label] : null,
+    hints.map((h) => el('p', { class: 'hint' }, h)));
 }
 
 function medicinesCard() {
   const n = app.state.medicines;
-  const fmt = new Intl.NumberFormat('nl-NL');
-  const input = el('input', {
-    id: 'medicines-file', type: 'file', accept: '.csv,text/csv,text/plain', class: 'file-hidden', disabled: app.state.busy,
-    onchange: (event) => { app.disarmPicker(); pickMedicinesFile(event.target.files && event.target.files[0]); event.target.value = ''; },
-    oncancel: () => app.disarmPicker(),
-  });
-  const label = el('label', {
-    for: 'medicines-file', class: n ? 'btn file-btn' : 'btn primary file-btn',
-    onclick: () => app.armPicker(),
-  }, n ? t('medicines.other') : t('medicines.choose'));
   let status;
   if (n) {
     status = [
-      el('p', {}, t('medicines.loadedStand', { stand: standText(n.stand), count: fmt.format(n.count) })),
+      el('p', {}, t('medicines.loadedStand', { stand: standText(n.stand), count: count(n.count) })),
       n.loadedAt ? el('p', { class: 'hint' }, t('medicines.loadedAt', { date: dateTime(n.loadedAt) })) : null,
       n.sha256 ? el('p', { class: 'hint tech' }, t('medicines.fingerprint', { hash: n.sha256.slice(0, 16) })) : null,
     ];
@@ -2157,12 +2267,11 @@ function medicinesCard() {
   } else {
     status = el('p', {}, t('medicines.none'));
   }
-  return el('section', { class: 'card naslag' },
-    el('div', { class: 'head' }, symbol('i-capsule', 'lead'), el('h4', {}, t('medicines.title'))),
-    status,
-    app.state.busy && !n ? null : [input, label],
-    el('p', { class: 'hint' }, t('medicines.how')),
-    el('p', { class: 'hint' }, t('medicines.note')));
+  return referenceCard({
+    id: 'medicines-file', icon: 'i-capsule', title: t('medicines.title'), accept: '.csv,text/csv,text/plain',
+    loaded: Boolean(n), choose: t('medicines.choose'), other: t('medicines.other'), onFile: pickMedicinesFile,
+    status, picker: !(app.state.busy && !n), hints: [t('medicines.how'), t('medicines.note')],
+  });
 }
 
 // Kenmerken van een product uit de naslag (afgeleid; de arts controleert).
@@ -2179,15 +2288,12 @@ function medicineFlags(p) {
 function medicineRow(p) {
   const open = ui.medicineOpen === p.key;
   return el('li', { class: open ? 'open' : null },
-    el('button', {
-      type: 'button', class: 'row-btn', 'aria-expanded': open ? 'true' : 'false',
-      onclick: () => { ui.medicineOpen = open ? null : p.key; render(); },
-    },
-    el('span', { class: 'label stack' },
-      el('span', { class: 'name' }, p.name),
-      el('span', { class: 'value' }, p.substances.join(' + ').toLowerCase()),
-      el('span', { class: 'value' }, [p.form, p.strength ? t('medicines.strength', { strength: p.strength }) : null].filter(Boolean).join(' · ')),
-      el('span', { class: 'flags' }, medicineFlags(p)))),
+    rowButton(() => { ui.medicineOpen = open ? null : p.key; render(); },
+      el('span', { class: 'label stack' },
+        el('span', { class: 'name' }, p.name),
+        el('span', { class: 'value' }, p.substances.join(' + ').toLowerCase()),
+        el('span', { class: 'value' }, [p.form, p.strength ? t('medicines.strength', { strength: p.strength }) : null].filter(Boolean).join(' · ')),
+        el('span', { class: 'flags' }, medicineFlags(p))), open),
     open ? el('dl', { class: 'kv-list medicine-detail' },
       kv(t('medicines.field.reg'), p.reg + (p.kind ? ' (' + p.kind + ')' : '')),
       kv(t('medicines.field.route'), p.route || '–'),
@@ -2205,11 +2311,10 @@ function medicineResults() {
   const q = ui.medicineQuery;
   if (!q.trim()) return el('p', { class: 'muted' }, t('medicines.searchHint'));
   const r = app.searchMedicines(q, MEDICINE_LIMIT);
-  const fmt = new Intl.NumberFormat('nl-NL');
   return [
     el('p', { class: 'muted count', role: 'status' }, r.total > r.items.length
-      ? t('medicines.foundMore', { n: fmt.format(r.total), shown: r.items.length })
-      : t(r.total === 1 ? k('medicines.foundOne') : k('medicines.found'), { n: fmt.format(r.total) })),
+      ? t('medicines.foundMore', { n: count(r.total), shown: r.items.length })
+      : t(r.total === 1 ? k('medicines.foundOne') : k('medicines.found'), { n: count(r.total) })),
     r.items.length ? el('section', { class: 'card' }, el('ul', { class: 'list medicines', 'aria-label': t('medicines.results') }, r.items.map(medicineRow))) : null,
   ];
 }
@@ -2263,30 +2368,21 @@ function publishedText(published) {
 async function pickNaslagFile(file) {
   if (!file) return;
   let textValue = '';
-  try { textValue = await file.text(); } catch (err) { app.say('naslag.invalid'); return; }
+  try { textValue = await readChosenFile(file, maxUtf8Bytes(MAX_NASLAG_BYTES), { as: 'text' }); } catch (err) { app.say('naslag.invalid'); return; }
   app.importNaslag(textValue);
 }
 
 function naslagCard() {
   const n = app.state.naslag;
-  const fmt = new Intl.NumberFormat('nl-NL');
-  const input = el('input', {
-    id: 'naslag-file', type: 'file', accept: '.json,application/json', class: 'file-hidden', disabled: app.state.busy,
-    onchange: (event) => { app.disarmPicker(); pickNaslagFile(event.target.files && event.target.files[0]); event.target.value = ''; },
-    oncancel: () => app.disarmPicker(),
-  });
-  const label = el('label', {
-    for: 'naslag-file', class: n ? 'btn file-btn' : 'btn primary file-btn',
-    onclick: () => app.armPicker(),
-  }, n ? t('naslag.other') : t('naslag.choose'));
-  return el('section', { class: 'card naslag' },
-    el('div', { class: 'head' }, symbol('i-book', 'lead'), el('h4', {}, t('naslag.icpc'))),
-    n ? [
-      el('p', {}, t('naslag.loadedVersion', { version: n.version, published: publishedText(n.published) || '–', count: fmt.format(n.count), additions: fmt.format(n.additions) })),
+  return referenceCard({
+    id: 'naslag-file', icon: 'i-book', title: t('naslag.icpc'), accept: '.json,application/json',
+    loaded: Boolean(n), choose: t('naslag.choose'), other: t('naslag.other'), onFile: pickNaslagFile,
+    status: n ? [
+      el('p', {}, t('naslag.loadedVersion', { version: n.version, published: publishedText(n.published) || '–', count: count(n.count), additions: count(n.additions) })),
       n.loadedAt ? el('p', { class: 'hint' }, t('naslag.loadedAt', { date: dateTime(n.loadedAt) })) : null,
     ] : el('p', {}, t('naslag.none')),
-    input, label,
-    el('p', { class: 'hint' }, t('naslag.note')));
+    hints: [t('naslag.note')],
+  });
 }
 
 // --- Schermen: ontgrendelen en herstel ------------------------------------------------------
@@ -2304,18 +2400,20 @@ function lockedScreen() {
       field('secret', recovery ? t('unlock.recoveryLabel') : t('unlock.passwordLabel'), input,
         recovery ? t('unlock.recoveryHint') : (failed > 0 ? t('unlock.failedCount', { n: failed }) : null)),
       submit(t('unlock.submit'))),
-    button(recovery ? t('unlock.usePassword') : t('unlock.useRecovery'), () => {
-      ui.unlockMode = recovery ? 'password' : 'recovery';
-      app.say(null);
-      render();
-    }, 'link'),
+    secretModeToggle(),
     button(t('fileCheck.link'), () => {
-      ui.lockedMode = 'file';
-      ui.file = null;
-      ui.unlockMode = 'password';
-      app.clearFileCheck();
+      setLockedMode('file');
       render();
     }, 'link'));
+}
+
+// Wissel op het vergrendelscherm tussen ontgrendelen en een bestand
+// controleren: altijd zonder gekozen bestand, uitslag of herstelsleutel.
+function setLockedMode(mode) {
+  ui.lockedMode = mode;
+  ui.file = null;
+  ui.unlockMode = 'password';
+  app.clearFileCheck();
 }
 
 // Een (ouder) back-upbestand controleren, zonder sessie: er wordt niets
@@ -2324,13 +2422,9 @@ function lockedScreen() {
 // regel in het logboek.
 function fileCheckScreen() {
   const r = app.state.fileCheck;
-  const fmt = new Intl.NumberFormat('nl-NL');
   const ready = app.state.view === 'ready';
   const leave = () => {
-    ui.lockedMode = 'unlock';
-    ui.file = null;
-    ui.unlockMode = 'password';
-    app.clearFileCheck();
+    setLockedMode('unlock');
     if (ready) app.showSub('data');
     render();
   };
@@ -2353,7 +2447,7 @@ function fileCheckScreen() {
         el('dt', {}, t('fileCheck.created')), el('dd', {}, dateTime(Date.parse(r.summary.createdAt))),
         el('dt', {}, t('fileCheck.version')), el('dd', {}, r.summary.appVersion),
         el('dt', {}, t('fileCheck.contents')),
-        el('dd', {}, t('fileCheck.contentsValue', { records: fmt.format(r.summary.records), audit: fmt.format(r.summary.audit) })))) : null,
+        el('dd', {}, t('fileCheck.contentsValue', { records: count(r.summary.records), audit: count(r.summary.audit) })))) : null,
       r && !r.ok ? el('p', { class: 'muted' }, t('fileCheck.code', { code: r.code })) : null,
     ],
     navbar: ready,
@@ -2365,8 +2459,7 @@ function recoveryPasswordScreen() {
     head: header({ title: t('recovery.title'), chip: t('recovery.chip') }),
     body: form(() => app.setRecoveryPassword(value('pw1'), value('pw2')),
       el('p', {}, t('recovery.text')),
-      field('pw1', t('password.new'), passwordInput('pw1', 'new-password'), t('password.minimum', { min: 14 })),
-      field('pw2', t('password.repeat'), passwordInput('pw2', 'new-password'), t('recovery.oldBackups')),
+      newPasswordFields(t('recovery.oldBackups')),
       submit(t('common.save'))),
   });
 }
@@ -2377,7 +2470,7 @@ function recoveryPasswordScreen() {
 // voor schermlezers.
 function emptyState(title, text) {
   return el('div', { class: 'empty with-galago' },
-    el('img', { class: 'empty-galago', src: 'img/galago-open.svg', alt: '' }),
+    picture('galago', 'empty-galago'),
     el('p', { class: 'empty-title' }, title),
     text ? el('p', {}, text) : null);
 }
@@ -2393,7 +2486,7 @@ function backupReminder() {
   else text = t('backup.reminderNever');
   return el('div', { class: 'note warn reminder', role: 'status' },
     el('span', {}, text),
-    button(t('backup.reminderButton'), () => { app.showScreen('more', 'backup'); app.say(null); render(); }, 'small'));
+    button(t('backup.reminderButton'), () => go('more', 'backup'), 'small'));
 }
 
 // Bestaande kluis zonder de instelling van 0.4.0: één keer melden.
@@ -2402,7 +2495,7 @@ function awayNotice() {
   return el('div', { class: 'note reminder', role: 'status' },
     el('span', {}, t('settings.awayNew', { n: app.state.settings['lock.awayMinutes'] })),
     button(t('settings.awayNewOk'), () => app.acknowledgeAwayNotice(), 'small'),
-    button(t('settings.awayNewChange'), () => { app.showScreen('more', 'general'); app.say(null); onTab(); render(); }, 'small'));
+    button(t('settings.awayNewChange'), () => { go('more', 'general'); onTab(); render(); }, 'small'));
 }
 
 function searchField(id) {
@@ -2485,7 +2578,7 @@ function searchScreen() {
 // Meer → Patiënten (#72): Nieuwe patiënt, zoeken, en alle patiënten op naam.
 function allPatientsScreen() {
   const all = app.state.patients;
-  const back = backLink(t('nav.more'), () => { ui.patientQuery = ''; app.showSub(null); app.say(null); render(); });
+  const back = backLink(t('nav.more'), () => { ui.patientQuery = ''; goSub(null); });
   const list = !all.length
     ? [emptyState(t('patients.emptyTitle'), t('patients.emptyText')), el('p', { class: 'muted center' }, t('patients.testOnly'))]
     : [
@@ -2512,17 +2605,15 @@ const RELATION_LABEL = {
 };
 
 function patientRow(p, when = null) {
-  return el('li', {}, el('button', {
-    type: 'button', class: 'row-btn', disabled: app.state.busy,
-    onclick: () => { app.say(null); ui.patientQuery = ''; app.openPatient(p.id); },
-  },
-  el('span', { class: 'label stack' },
-    el('span', { class: 'name' }, displayName(p.data)),
-    el('span', { class: 'value' }, formatDate(p.data.birth_date) + ' · ' + (p.data.number || '')),
-    when ? el('span', { class: 'value when' }, t('search.openedAt', { when })) : null),
-  p.data[MULTIPLE_BIRTH] ? el('span', { class: 'pill' }, t('patient.multipleBirth')) : null,
-  el('span', { class: 'pill' }, t(RELATION_LABEL[p.data.relation] || k('patient.relation.other'))),
-  symbol('i-chev', 'chev')));
+  return el('li', {}, rowButton(() => { app.say(null); ui.patientQuery = ''; app.openPatient(p.id); }, [
+    el('span', { class: 'label stack' },
+      el('span', { class: 'name' }, displayName(p.data)),
+      el('span', { class: 'value' }, formatDate(p.data.birth_date) + ' · ' + (p.data.number || '')),
+      when ? el('span', { class: 'value when' }, t('search.openedAt', { when })) : null),
+    p.data[MULTIPLE_BIRTH] ? el('span', { class: 'pill' }, t('patient.multipleBirth')) : null,
+    el('span', { class: 'pill' }, t(RELATION_LABEL[p.data.relation] || k('patient.relation.other'))),
+    symbol('i-chev', 'chev'),
+  ]));
 }
 
 // SOEP (#72): lege pagina; SOEP na fase 3.
@@ -2589,7 +2680,7 @@ function minutesChoice(id, key, iconId, label, extra = null) {
 // Meer → Algemeen (#72): het vroegere scherm Instellingen.
 function generalScreen() {
   return page({
-    head: header({ title: t('nav.general'), back: backLink(t('nav.more'), () => { app.showSub(null); app.say(null); render(); }), tools: true }),
+    head: header({ title: t('nav.general'), back: backLink(t('nav.more'), () => goSub(null)), tools: true }),
     body: generalBody(),
     navbar: true,
   });
@@ -2603,12 +2694,12 @@ function generalBody() {
     minutesChoice('away', 'lock.awayMinutes', 'i-swap', t('settings.away'),
       direct ? el('p', { class: 'note warn' }, t('settings.directWarn')) : null),
     el('section', { class: 'card' }, el('ul', { class: 'list' },
-      listItem('i-key', t('settings.password'), { onclick: () => { app.showSub('password'); app.say(null); render(); } }))),
+      listItem('i-key', t('settings.password'), { onclick: () => goSub('password') }))),
     el('h3', {}, t('prescriber.title')),
     el('section', { class: 'card' }, el('ul', { class: 'list' },
       listItem('i-people', t('prescriber.edit'), {
         value: app.state.prescriber.name || null,
-        onclick: () => { app.showSub('prescriber'); app.say(null); render(); },
+        onclick: () => goSub('prescriber'),
       }))),
     el('p', { class: 'muted' }, t('settings.encrypted')),
     el('h3', {}, t('naslag.title')),
@@ -2618,7 +2709,7 @@ function generalBody() {
 }
 
 function toSub(name) {
-  return () => { app.showSub(name); app.say(null); render(); };
+  return () => goSub(name);
 }
 
 // Meer (#72, E5 #44): Acties, Instellingen en Ondersteuning.
@@ -2643,7 +2734,7 @@ function moreTab() {
 // gevarenzone met Alles wissen.
 function dataScreen() {
   return page({
-    head: header({ title: t('more.data'), back: backLink(t('nav.more'), () => { app.showSub(null); app.say(null); render(); }), tools: true }),
+    head: header({ title: t('more.data'), back: backLink(t('nav.more'), () => goSub(null)), tools: true }),
     body: [
       el('h3', {}, t('more.backupGroup')),
       el('section', { class: 'card' }, el('ul', { class: 'list' },
@@ -2731,7 +2822,7 @@ function backupScreen() {
   return page({
     head: header({
       title: t('backup.title'), tools: true,
-      back: backLink(t('more.data'), () => leaveBackup(() => { app.showSub('data'); app.closeBackup(); app.say(null); render(); })),
+      back: backLink(t('more.data'), () => leaveBackup(() => { app.closeBackup(); goSub('data'); })),
     }),
     body: [
       el('p', {}, t('backup.text')),
@@ -2758,7 +2849,7 @@ function changePasswordScreen() {
   return page({
     head: header({
       title: t('settings.password'), tools: true,
-      back: backLink(t('nav.general'), () => { app.showSub('general'); app.say(null); render(); }),
+      back: backLink(t('nav.general'), () => goSub('general')),
     }),
     body: form(() => {
       const current = recovery ? { recoveryKey: value('cur') } : { password: value('cur') };
@@ -2766,12 +2857,8 @@ function changePasswordScreen() {
     },
     field('cur', recovery ? t('unlock.recoveryLabel') : t('password.current'),
       recovery ? textInput('cur') : passwordInput('cur', 'current-password')),
-    button(recovery ? t('unlock.usePassword') : t('unlock.useRecovery'), () => {
-      ui.unlockMode = recovery ? 'password' : 'recovery';
-      render();
-    }, 'link'),
-    field('pw1', t('password.new'), passwordInput('pw1', 'new-password'), t('password.minimum', { min: 14 })),
-    field('pw2', t('password.repeat'), passwordInput('pw2', 'new-password'), t('password.oldBackups')),
+    secretModeToggle(),
+    newPasswordFields(t('password.oldBackups')),
     submit(t('common.save'))),
     navbar: true,
   });
@@ -2799,7 +2886,7 @@ function aboutScreen() {
   return page({
     head: header({
       title: t('more.about'), tools: true,
-      back: backLink(t('nav.more'), () => { app.showSub(null); render(); }),
+      back: backLink(t('nav.more'), () => goSub(null)),
     }),
     body: [
       el('section', { class: 'card' },
@@ -2810,6 +2897,7 @@ function aboutScreen() {
       el('p', { class: 'muted' }, t('about.compare')),
       button(t('update.check'), checkForUpdate, '', { disabled: !registration }),
       sw.updateStatus ? el('p', { class: 'muted', role: 'status' }, sw.updateStatus) : null,
+      lawListsCard(),
       installCard(),
     ],
     navbar: true,
@@ -2832,22 +2920,27 @@ function auditTech(e) {
   return parts.join(' · ');
 }
 
+// Regels van het auditlog of het dossierlog: tijd, wat, uitkomst, techniek.
+function logList(entries, labelOf) {
+  return el('section', { class: 'card' }, el('ol', { class: 'list log' },
+    entries.map((e) => el('li', {},
+      el('span', { class: 'when' }, dateTime(Date.parse(e.ts))),
+      el('span', { class: e.result === 'ok' ? 'label' : 'label danger-text' },
+        labelOf(e), e.result !== 'ok' ? ' (' + t(AUDIT_RESULT[e.result]) + ')' : ''),
+      el('span', { class: 'tech hash' }, auditTech(e))))));
+}
+
 function auditScreen() {
   const log = app.state.audit;
   const entries = log ? log.entries : [];
   return page({
     head: header({
       title: t('more.audit'), tools: true,
-      back: backLink(t('more.data'), () => { app.say(null); app.showSub('data'); render(); }),
+      back: backLink(t('more.data'), () => goSub('data')),
     }),
     body: [
       el('p', { class: 'muted' }, t('audit.text')),
-      !log ? el('p', { role: 'status' }, t('common.busy')) : el('section', { class: 'card' }, el('ol', { class: 'list log' },
-        entries.map((e) => el('li', {},
-          el('span', { class: 'when' }, dateTime(Date.parse(e.ts))),
-          el('span', { class: e.result === 'ok' ? 'label' : 'label danger-text' },
-            auditLabel(e), e.result !== 'ok' ? ' (' + t(AUDIT_RESULT[e.result]) + ')' : ''),
-          el('span', { class: 'tech hash' }, auditTech(e)))))),
+      !log ? el('p', { role: 'status' }, t('common.busy')) : logList(entries, auditLabel),
       log && log.next !== null ? button(t('audit.more'), () => app.moreAuditLog()) : null,
       log && log.next === null ? el('p', { class: 'muted' }, t('audit.end', { n: entries.length })) : null,
     ],
@@ -2857,8 +2950,7 @@ function auditScreen() {
 
 function checkMeasureItem(size, i) {
   const r = app.state.checkMeasurements[i];
-  const fmt = new Intl.NumberFormat('nl-NL');
-  return listItem(null, t('measure.checkSize', { audit: fmt.format(size.auditRows), records: fmt.format(size.recordVersions) }), {
+  return listItem(null, t('measure.checkSize', { audit: count(size.auditRows), records: count(size.recordVersions) }), {
     value: r ? t('measure.checkResult', { full: seconds(r.fullMs, 2), quick: seconds(r.quickMs, 2), build: seconds(r.buildMs) })
       : t('measure.notYet'),
     onclick: () => app.measureCheck(i),
@@ -2873,20 +2965,19 @@ function backupMeasureItem(mib) {
   return listItem(null, t('measure.backupSize', { mb: mib }), { value: val, onclick: () => app.measureBackup(mib) });
 }
 
-function patientMeasureItem(count) {
-  const r = app.state.patientMeasurements[count];
-  return listItem(null, t('measure.patientsSize', { n: new Intl.NumberFormat('nl-NL').format(count) }), {
+function patientMeasureItem(size) {
+  const r = app.state.patientMeasurements[size];
+  return listItem(null, t('measure.patientsSize', { n: count(size) }), {
     value: r ? t('measure.patientsResult', { read: seconds(r.readMs, 2), create: seconds(r.createMs, 2) }) : t('measure.notYet'),
-    onclick: () => app.measurePatientCount(count),
+    onclick: () => app.measurePatientCount(size),
   });
 }
 
 function medicineMeasureItem() {
   const r = app.state.medicineMeasurement;
-  const fmt = new Intl.NumberFormat('nl-NL');
   if (!app.state.medicines) return listItem(null, t('measure.medicinesNone'), {});
-  return listItem(null, t('measure.medicinesSize', { n: fmt.format(app.state.medicines.count) }), {
-    value: r ? t('measure.medicinesResult', { open: seconds(r.openMs, 2), search: fmt.format(Math.round(r.searchMs * 10) / 10) }) : t('measure.notYet'),
+  return listItem(null, t('measure.medicinesSize', { n: count(app.state.medicines.count) }), {
+    value: r ? t('measure.medicinesResult', { open: seconds(r.openMs, 2), search: count(Math.round(r.searchMs * 10) / 10) }) : t('measure.notYet'),
     onclick: () => app.measureMedicines(),
   });
 }
@@ -2896,12 +2987,12 @@ function measureScreen() {
   return page({
     head: header({
       title: t('more.measure'), tools: true,
-      back: backLink(t('nav.more'), () => { app.showSub(null); render(); }),
+      back: backLink(t('nav.more'), () => goSub(null)),
     }),
     body: [
       el('p', {}, t('measure.text')),
       el('section', { class: 'card' }, el('ul', { class: 'list' },
-        MEASURE_ITERATIONS.map((n) => listItem(null, t('measure.rounds', { n: new Intl.NumberFormat('nl-NL').format(n) }), {
+        MEASURE_ITERATIONS.map((n) => listItem(null, t('measure.rounds', { n: count(n) }), {
           value: m[n] !== undefined ? t('measure.result', { s: seconds(m[n]) }) : t('measure.notYet'),
           onclick: () => app.measure(n),
         })))),
@@ -2929,13 +3020,13 @@ function eraseScreen(halted) {
   return page({
     head: header({
       title: t('erase.title'),
-      back: backLink(halted ? t('halt.back') : t('more.data'), () => { app.showSub(halted ? null : 'data'); app.say(null); render(); }),
+      back: backLink(halted ? t('halt.back') : t('more.data'), () => goSub(halted ? null : 'data')),
     }),
     body: form(() => app.eraseAll(value('erase')),
       el('p', { class: 'note warn' }, t('erase.warning')),
       field('erase', t('erase.label', { word: ERASE_WORD }), textInput('erase', {}, false)),
       submit(t('erase.submit'), 'danger'),
-      button(t('common.cancel'), () => { app.showSub(halted ? null : 'data'); app.say(null); render(); }, 'link')),
+      button(t('common.cancel'), () => goSub(halted ? null : 'data'), 'link')),
   });
 }
 
@@ -2950,7 +3041,7 @@ function haltedScreen() {
       el('p', {}, t('halt.text')),
       el('p', { class: 'muted' }, t('halt.options')),
       button(t('common.lock'), () => app.lock(), 'primary'),
-      button(t('halt.erase'), () => { app.showSub('erase'); app.say(null); render(); }),
+      button(t('halt.erase'), () => goSub('erase')),
     ],
   });
 }

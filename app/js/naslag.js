@@ -12,13 +12,13 @@
 //  additions?: [[code, titel], …], additions_note?}
 
 import { ICPC_CODE_RE } from './dossier.js';
+import { CONTROL, fold } from './fields.js';
 
 export const NASLAG_KEY = 'dahis.naslag.icpc';
 export const MAX_NASLAG_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 5000;
 const MAX_ADDITIONS = 500;
 const MAX_TITLE = 200;
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
 export class NaslagError extends Error {
   constructor(message) { super(message); this.name = 'NaslagError'; }
@@ -37,6 +37,8 @@ function readList(list, seen, max, name) {
     const [code, title] = row;
     if (typeof code !== 'string' || !ICPC_CODE_RE.test(code)) fail('Ongeldige code');
     if (typeof title !== 'string') fail('Ongeldige titel');
+    // Een titel uit een ingelezen tabel is geen invoer: alleen trimmen, geen
+    // dubbele spaties samenvoegen (plan invoerregels, I3).
     const t = title.normalize('NFC').trim();
     if (!t || t.length > MAX_TITLE || CONTROL.test(t)) fail('Ongeldige titel');
     if (seen.has(code)) fail('Dubbele code');
@@ -60,10 +62,6 @@ export function parseNaslag(textValue) {
   if (entries.length === 0) fail('Lege tabel');
   const additions = readList(doc.additions, seen, MAX_ADDITIONS, 'additions');
   return { version: doc.version, published: doc.published || null, entries, additions };
-}
-
-function fold(value) {
-  return String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 // Doorzoekbare tabel in het geheugen.

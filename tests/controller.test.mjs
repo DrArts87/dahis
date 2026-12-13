@@ -3521,3 +3521,152 @@ test('review PR #100, R3: een patient_id met witruimte: getoond en dus ook verni
     assert.ok(dev.backend.disk.records.every((r) => r.id !== gone), gone);
   }
 });
+
+// --- Plan invoerregels, G2: één opruiming bij vergrendelen, stoppen en wissen ---------------
+
+test('G2: vergrendelen, stoppen en wissen laten dezelfde lege toestand achter (emptyUnlocked)', async () => {
+  const { emptyUnlocked } = await import('../app/js/controller.js');
+  const { PATIENT_DATA_STATES } = await import('../app/js/patientstore.js');
+  const empty = emptyUnlocked();
+  for (const key of PATIENT_DATA_STATES) assert.deepEqual(empty[key], [], key);
+  for (const how of ['lock', 'halt', 'erase']) {
+    const { app } = await dossierApp();
+    app.showItemForm(MED_KIND, 'new');
+    assert.equal(await app.saveItem(HYP_INPUT), true);
+    assert.equal(app.state.dossier.length, 1);
+    assert.equal(app.state.patients.length, 1);
+    if (how === 'lock') await app.lock();
+    else if (how === 'halt') app.halt(new V.ConflictError());
+    else assert.equal(await app.eraseAll(ERASE_WORD), true);
+    for (const [key, value] of Object.entries(empty)) assert.deepEqual(app.state[key], value, how + ': ' + key);
+    assert.equal(app.session, null, how);
+  }
+});
+
+test('G2: elk gegevensdeel bij een patiënt staat in de lege toestand', async () => {
+  const { emptyUnlocked } = await import('../app/js/controller.js');
+  const { PATIENT_DATA } = await import('../app/js/patientstore.js');
+  for (const e of PATIENT_DATA) assert.ok(Object.prototype.hasOwnProperty.call(emptyUnlocked(), e.state), e.kind);
+});
+
+// --- Opruimen: getoetst tegen een vaste lijst, niet tegen emptyUnlocked() ---------------------
+
+// Wat na vergrendelen, stoppen en alles wissen leeg moet zijn: hier met de
+// hand uitgeschreven, zodat een veld dat in de opruimfunctie ontbreekt, opvalt.
+const CLEARED = Object.freeze({
+  recoveryKey: null, audit: null, prescriber: {}, prescriberErrors: {}, signature: null,
+  patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
+  dossier: [], medication: [], openItemId: null, itemForm: null, itemErrors: {},
+  destroyedNumber: null, recentPatients: [], dossierLog: null, versions: null,
+  backup: null, work: { tab: 'dossier', sub: 'search', form: null },
+});
+
+// Delen van de toestand zonder gegevens uit de kluis: die mogen blijven.
+// Een nieuw deel van de toestand moet in CLEARED of hier: anders faalt de test.
+const KEPT = Object.freeze([
+  'view', 'step', 'busy', 'message', 'failedUnlocks', 'settings', 'groups', 'pbkdfMs', 'storage', 'haltCode',
+  'lastFullCheckAt', 'lastCheckMs', 'checking', 'haltCheck', 'measurements', 'checkMeasurements',
+  'patientMeasurements', 'backupMeasurements', 'lastBackupAt', 'backupConfirmedAt', 'fileCheck', 'awayNotice',
+  'naslag', 'medicines', 'medicinesStatus', 'medicineMeasurement',
+]);
+
+function assertCleared(app, label) {
+  for (const [key, value] of Object.entries(CLEARED)) assert.deepEqual(app.state[key], value, label + ': ' + key);
+  assert.equal(app.session, null, label + ': sessie');
+  assert.equal(app.backupFile, null, label + ': back-upbestand');
+  assert.equal(app.prescriberId, null, label + ': voorschrijver');
+  assert.equal(app.signatureId, null, label + ': handtekening');
+}
+
+// Een sessie waarin elk deel uit CLEARED gevuld is (alleen verzonnen gegevens).
+async function filledApp() {
+  const { dev, app, patientId } = await dossierApp();
+  assert.equal(await app.savePrescriber(TEST_PRESCRIBER, TEST_SIGNATURE), true);
+  await addMedication(app, patientId);
+  const again = await relock(dev, app);
+  assert.equal(await again.unlock({ password: PASSWORD }), true);
+  assert.equal(await again.openPatient(patientId), true);
+  again.showItemForm(MED_KIND, 'new');
+  assert.equal(await again.saveItem(HYP_INPUT), true);
+  again.showItemForm(MED_KIND, 'edit');
+  assert.equal(await again.saveItem({ agent: '' }), false);
+  again.setWorkField('reaction', 'verzonnen halve invoer');
+  assert.equal(await again.createPatient(Object.assign({}, TEST_PATIENT, { family_name: '' })), false);
+  assert.equal(await again.makeBackup({ appVersion: '0.9.2' }), true);
+  again.state.recoveryKey = 'VERZONNEN';
+  again.state.audit = { entries: [], next: null };
+  again.state.destroyedNumber = 'P-000099';
+  again.state.prescriberErrors = { city: 'prescriber.required' };
+  again.state.dossierLog = { entries: [{ action: 'view' }], next: null };
+  again.state.versions = { id: again.state.openItemId, target: 'item', kind: MED_KIND, list: [] };
+  again.state.patientWarnings = { bsn: 'patient.bsnCheck' };
+  again.state.patientTwins = [{ id: patientId, number: 'P-000001', name: 'Proef' }];
+  for (const key of Object.keys(CLEARED)) {
+    assert.notDeepEqual(again.state[key], CLEARED[key], 'gevuld vóór het opruimen: ' + key);
+  }
+  return { dev, app: again };
+}
+
+test('opruimen: elk deel van de toestand is ingedeeld (wissen of mag blijven)', async () => {
+  const dev = device();
+  const app = dev.controller();
+  const keys = Object.keys(app.state).sort();
+  assert.deepEqual(keys, Object.keys(CLEARED).concat(KEPT).sort());
+});
+
+test('opruimen: na vergrendelen, stoppen en (mislukt) wissen is een gevulde sessie leeg', async () => {
+  for (const how of ['lock', 'halt', 'erase', 'erase mislukt']) {
+    const { dev, app } = await filledApp();
+    if (how === 'lock') await app.lock();
+    else if (how === 'halt') app.halt(new V.ConflictError());
+    else if (how === 'erase') assert.equal(await app.eraseAll(ERASE_WORD), true);
+    else {
+      app.deps.deleteDatabase = async () => { throw new Error('verzonnen fout'); };
+      assert.equal(await app.eraseAll(ERASE_WORD), false);
+      assert.equal(app.state.view, 'error');
+    }
+    assertCleared(app, how);
+  }
+});
+
+test('opruimen: een leesactie die na vergrendelen of stoppen klaar is, zet niets terug', async () => {
+  const reads = ['readSettings', 'readPrescriber', 'readSignature', 'readPatients', 'loadWork', 'readRecentPatients'];
+  for (const read of reads) {
+    for (const how of ['lock', 'halt']) {
+      const { dev, app } = await filledApp();
+      const again = await relock(dev, app);
+      const original = again[read].bind(again);
+      again[read] = async (...args) => {
+        const result = await original(...args);
+        if (how === 'lock') await again.lock();
+        else again.halt(new V.ConflictError());
+        return result;
+      };
+      assert.equal(await again.unlock({ password: PASSWORD }), false, read + ' ' + how);
+      assertCleared(again, read + ' ' + how);
+    }
+  }
+});
+
+// --- Records één voor één verwerken -----------------------------------------------------------
+
+test('eachLatestRecord geeft elk record door zodra het ontsleuteld is', async () => {
+  const { eachLatestRecord, readAllPatients } = await import('../app/js/patientstore.js');
+  const { app } = await dossierApp();
+  assert.equal(await app.createPatient(Object.assign({}, TEST_PATIENT, { family_name: 'Tweedeproef' })), true);
+  assert.equal(await app.createPatient(Object.assign({}, TEST_PATIENT, { family_name: 'Derdeproef' })), true);
+  const session = app.session;
+  const original = session.subkeys.bind(session);
+  let opened = 0;
+  session.subkeys = async (...args) => { opened += 1; return original(...args); };
+  const seenAt = [];
+  const ids = [];
+  for await (const rec of eachLatestRecord(app.backend.store, session, PATIENT_KIND)) {
+    seenAt.push(opened);
+    ids.push(rec.id);
+  }
+  assert.equal(ids.length, 3);
+  assert.ok(seenAt[0] < seenAt[2], 'het eerste record komt vóór het ontsleutelen van het laatste');
+  const { patients } = await readAllPatients(app.backend.store, session);
+  assert.deepEqual(patients.map((p) => p.id), ids, 'dezelfde records als het inlezen na ontgrendelen');
+});

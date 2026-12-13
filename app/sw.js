@@ -15,8 +15,8 @@
 'use strict';
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
-const VERSION = '0.9.1';
-const CODE_HASH = '047a31dae577ba8041b5b3afd76068c8a1b4c9233966c0caae8fd6dab7aea071';
+const VERSION = '0.9.2';
+const CODE_HASH = 'a412efdaa3766242b560d953a401dc07638f3d814e5564776baac060deb52c9a';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -26,26 +26,28 @@ const FILES = {
   'img/rand-boven.svg': '56c77cadfa290551a3f716f8ed22e1770ed6e507bd89e397684dc4d85d8791a0',
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
-  'index.html': 'd6b67dae8bb50078d3af33d3d792094b72db295adeb6526543f78e241de48b03',
-  'js/app.js': '47097fb946a93b0cc1c9669a13bbe2b09cb6c72e7dda4a15953c120ce02ca9be',
+  'index.html': '4cd8cfaca12e801a2d7ad780f821764cdd4cf8db9f63602d54d20f2118c65468',
+  'js/app.js': '24460b8ff25656e9d72214837071f7ba1fcf7c36cbcf4a668c79c56871cd0e6b',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': 'c3f8a56e64cc3c53da8bf94169f456ca1982275c65ad3d5b37439fc1a7a15318',
+  'js/controller.js': '1c8a961206a189624114d6686aad9abded876d5b3a962a98a6ac5a931376e2c6',
   'js/crypto.js': '7aa21ad9a38dfcf7b1406d23874205cb157be3d2ccd6601f7f0a27faa64865fe',
-  'js/dom.js': 'a36c2a0c15026d7dc78a7011bd1dcde693b5d46164235125e12dc4a2f944a015',
-  'js/dossier.js': 'c6f780a6b755c0acb2043ae89b7b459b7f74c463f85e3e17cbef3ce77211bf57',
-  'js/i18n.js': '0558e4cae1a98c22e993077d8d53a67407dc970c2eaa792e28d402a9012acc97',
-  'js/i18n/nl.js': '10bcc736c278de60c71b35e3dc7e530e94ebc45473cf87d997723391d0544d40',
-  'js/medication.js': 'c044ffd476fa1db2f3aed718dee7385a85d31754ac272c6e622a9368784fb27e',
-  'js/medicines.js': '78d30f1e0d8dde3e6ab7fb76500ac1d0ad192177e115acf02fddc57e14c733de',
-  'js/naslag.js': '433904e3f3f91a207177c9466ba3be76bff1c09675dad79568c1b33708c7e3aa',
-  'js/patient.js': '09584b5014ed7b946bbf28a4fed3f80f2c8df7d999164b99251b5a593cc08fd0',
-  'js/patientstore.js': 'bf7d54340b57a1e76bc7955a329cabfa4c8f167422445d20fc5e7624ae6c682d',
-  'js/prescriber.js': '782fbe211356a63f2c3f4542455e68376e03a36f919c4b674f53da7a323b1251',
+  'js/dom.js': '8bcda80a0c15a8172b4d9961007ad9a9fd4731f367f78c773ac49788bd05d2bc',
+  'js/dossier.js': 'c3fa0248d04af2b3a15d32d46ddf157340a30339a5723fd0457d80f8ae2306a4',
+  'js/fields.js': 'eaf6488605b3794b27bb5baf0706ee1915de5682cf53ee1e634f58691c3f5f93',
+  'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
+  'js/i18n/nl.js': 'eee1e46a572fb1d4adab0f7ced06dc733cd0557f3a2978eb9947fd75f6148b6c',
+  'js/io.js': 'f71efd45f150c864ce8957d099f0ae51e46f41b22acb2241e035e1fce20c8e73',
+  'js/medication.js': 'ca3c3c9e5125a530bced53d96219c485e27966ae5915d0eb33d6296e7c1873fb',
+  'js/medicines.js': 'd15710a4b45bfa1ea296c11999f91f8f843d1e8f022d6a3f1cda52f5ce20a2c2',
+  'js/naslag.js': '56d165d7acfb93bcdbbbb6dcce534857e3d1b17b00269f8325f24f6e1e5133c4',
+  'js/patient.js': '9ac387b7c401356c1c6c191cc543a176fc23be5f2785a1617f7618c8aea65943',
+  'js/patientstore.js': 'e74cce028fccc3d07c5d4609c832c8a15c544094adbd5b312fdc942b0b38a718',
+  'js/prescriber.js': 'd65fe7d622e75fe59ae03cb118181fb77233087d16ea239d65956917773c446f',
   'js/settings.js': '21880f5f06ea53f9a24784bb19fe1b37c90df2ebec1abb4b28c3482892dffa6e',
-  'js/signature.js': '09f103a7dcbdb02a453559f734e352b399142c4e19e4b3a20eaa159faca7e6fd',
-  'js/store.js': '8a4b56bc67e108a7201b879a623dea1b86cd147c68cb8e036352a1d472aebfe9',
-  'js/vault.js': '25b9f25efedfecda276ce956bced571fcbc7ab9b0d24f99aa9b463f42ff84855',
-  'js/wetlijsten.js': 'ef44aa8a62bb7643b7ee17d5fd17cd958917bc26248e3206c854ef41b9604367',
+  'js/signature.js': 'a0d2348f43f2b92c129e31f6fa86d1470266ab7dd0bdd5de4ec3784bc7931304',
+  'js/store.js': '468345787c0d2c44ef9c5e22259ef730ca86b0f03a53121f78ccdd8343237422',
+  'js/vault.js': '01503068f23c5e4c7a4d32c84393fab44a89ffa17fd29520dfee282eae1cc1b1',
+  'js/wetlijsten.js': 'b8ec0ad4cee1a7f71545cdd30d05d2f4ceacb61bf66c55407124cf97cb672ed8',
   'manifest.webmanifest': 'f40056063d21cbfdf42cbf89d93f8d737f421ca41d3b789f34eab206e8e9a606',
 };
 // EINDE RELEASE
