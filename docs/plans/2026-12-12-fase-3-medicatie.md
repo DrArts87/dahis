@@ -1,6 +1,7 @@
 # Plan fase 3: medicatie en recepten
 
-Status: **concept**; besluiten gebruiker 2026-12-12 verwerkt (M1–M12, grenzen,
+Status: **concept**; F1 gebouwd (2026-12-13, [plan F1](2026-12-13-f1-naslag-geneesmiddelen.md));
+besluiten gebruiker 2026-12-12 verwerkt (M1–M12, grenzen,
 V1–V11), review ronde 1 (R1, R2) verwerkt, en de bron van geneesmiddelen
 uit PR #95 opgenomen in M3; ter review in PR #94. F0 klaar (2026-12-12):
 [toets recepteisen](../compliance/recept-eisen.md) met besluiten K1–K7
@@ -493,7 +494,7 @@ vastgelegd; geen medicatiegebruik, ook later niet zonder nieuw besluit.
 | Stap | Wat | Versie |
 |---|---|---|
 | F0 | **Toets en besluiten** (alleen documentatie): `docs/compliance/recept-eisen.md` (M2, ook Opiumwet), MDR-toets bijgewerkt (voorschrijfmodule, berekening van de hoeveelheid), #52 V6 afgerond, projectplan §5 (Opiumwet) en §6 bijgewerkt. **Klaar 2026-12-12** ([plan F0](2026-12-12-f0-recepteisen.md), K1–K7) | geen release |
-| F1 | **Naslag geneesmiddelen** (M3): `naslag.js` met kind `medication`, bron en bronversie; omzetscript voor het CBG-bestand (`metadata.csv`) met sterkte en eenheid uit de naam, het kenmerk *Opiumwetrecept (art. 3)* (K2) en de 23 stoffen van Regeling Gmw art. 6.11 (K4); inladen onder *Meer → Gegevens* zoals de ICPC, zoeken op naam en stof, meting van grootte en zoeksnelheid op de OnePlus; omzetscript en bestand buiten de repository | 0.9.0 |
+| F1 | **Naslag geneesmiddelen** (M3): de app leest het CBG-bestand (`metadata.csv`) zelf, zonder omzetscript, en bewaart het in een eigen IndexedDB-database `dahis-naslag` buiten de kluis; sterkte uit de naam, het kenmerk *Opiumwetrecept (art. 3)* (K2) en de 23 stoffen van Regeling Gmw art. 6.11 (K4) uit `wetlijsten.js`; inladen onder *Meer → Algemeen → Naslag*, zoeken op het tabblad *Medicatie* (voorheen *Recept*), meting onder *Snelheid meten*. **Gebouwd 2026-12-13** ([plan F1](2026-12-13-f1-naslag-geneesmiddelen.md), N1–N4, O1–O6) | 0.9.0 |
 | F2 | **Gegevensmodel** (M1, M4, M5, M10): `app/js/medication.js` met regels per veld, gestructureerde dosering, gebruiksvoorschrift als tekst en berekening van de hoeveelheid, kinds in formaat §6.3 en `RECORD_SCHEMAS`, effectieve periode als functie, vernietigen van alle records met het `patient_id` ongeacht kind (R1) met de test terugzetten → vernietigen, tests met verzonnen gegevens; geen UI | 0.9.1 |
 | F3 | **Medicatieoverzicht en afspraken** (M5, M6, M8, M9, M12): lint *Recept* wordt *Medicatie*; tabblad met het overzicht, starten, wijzigen, staken, corrigeren; *Eerdere versies* en *Dossier log*; eerst op het canvas | 0.9.2 |
 | F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, checklists A en B van `recept-eisen.md` (Opiumwetrecept met hoeveelheid in letters, maximum per etmaal en "Herhalingen: geen", K3; reden altijd bij de 23 stoffen, ook op een Opiumwetrecept, en standaard uit bij een ander Opiumwetrecept, K4; herdruk "vervangt" met receptdatum, herdrukdatum en datum van ondertekening, K5 en A12; waarschuwing bij een ontbrekend patiëntgegeven, K7), regel `print`, herdruk met actuele voorschrijver en actuele (gecorrigeerde) afspraak met "gecorrigeerd op" (R2) en de test afdrukken → corrigeren → herdrukken, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.3 |
@@ -582,7 +583,7 @@ F4.
 | # | Wat | Wie | Nodig voor |
 |---|---|---|---|
 | U1 | *Afgehandeld 2026-12-12*: de licentie van het CBG-bestand is vrij te gebruiken (onderzocht door de gebruiker). Of het bestand wordt meegeleverd, besluit het plan van F1 | – | – |
-| U2 | Opiumwetkenmerk: de grens staat vast (K2, F0); de twijfelgevallen (art. 8 lid 2, vrije tekst) uitwerken | Gebruiker, Claude | F1 |
+| U2 | *Afgehandeld in F1 (2026-12-13)*: O1, O1b, O2, O6 en vrije tekst in het [plan F1](2026-12-13-f1-naslag-geneesmiddelen.md) | – | – |
 | U3 | Route naar de G-Standaard voor later (abonnement, testbestand of afspraak via de gebruikersraad; fair use) | Gebruiker | na fase 3 |
 | U4, U5 | *Vervallen, afgehandeld in PR #95*: route, vorm, velden, omvang en voorbeeldregels van de bron (eerder U1–U5, voor de G-Standaard); het CBG-bestand is openbaar en beschreven in M3 | – | – |
 | U6–U8 | *Afgehandeld in F0 (2026-12-12)*: wetteksten gelezen door Claude op verzoek van de gebruiker, situaties van de gebruiker vastgelegd; zie `recept-eisen.md` | – | – |

@@ -55,7 +55,9 @@ per functie:
 
 - **Naslag geneesmiddelen** (CBG-bestand, later mogelijk de G-Standaard):
   eenvoudig zoeken op naam en stof. Alleen productgegevens, geen
-  contra-indicaties, interacties of doseringen.
+  contra-indicaties, interacties of doseringen. De sterkte wordt uit de
+  productnaam gehaald om hem te tonen; de hulpstoffen worden alleen getoond,
+  nergens aan gekoppeld (F1).
 - **Hoeveelheid** = dosering × duur (besluit 2026-12-12): een
   vermenigvuldiging van twee getallen die de arts zelf heeft gekozen (de
   dosering en de gebruiksduur). Er gaan geen patiëntkenmerken in (gewicht,
@@ -69,7 +71,9 @@ per functie:
 - **Kenmerk *Opiumwetrecept (art. 3)*** (K2): volgt uit de werkzame stof van
   het product en bepaalt alleen hoe het recept eruitziet (eigen blad,
   hoeveelheid in letters, maximum per etmaal). Een wettelijke vormeis, geen
-  oordeel over de patiënt of de behandeling.
+  oordeel over de patiënt of de behandeling. De koppeling staat in
+  `app/js/wetlijsten.js` (wettekst, besluiten O1–O6 in het
+  [plan F1](../plans/2026-12-13-f1-naslag-geneesmiddelen.md)).
 - **Reden van voorschrijven bij 23 stoffen** (K4, Regeling
   Geneesmiddelenwet art. 6.11): bij zo'n stof, ook op een Opiumwetrecept,
   staat de reden altijd op het recept. Een administratieve wettelijke eis;

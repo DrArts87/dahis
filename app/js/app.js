@@ -49,6 +49,8 @@ const ui = {
   beforeSearch: null,       // {tab, sub, versions} vóór het loepje (#72; review PR #78, R3)
   overviewMode: 'full',     // dossieroverzicht: full | summary (E4)
   printAsk: false,          // melding "niet versleuteld" vóór het afdrukken staat open (E4)
+  medicineQuery: '',        // zoektekst naslag geneesmiddelen (F1); geen patiëntgegeven
+  medicineOpen: null,       // uitgeklapt product in de zoekresultaten (sleutel)
 };
 
 const sw = {
@@ -347,12 +349,13 @@ const AUDIT_RESULT = {
   denied: k('audit.result.denied'),
 };
 
-// Lint (#72): Dossier, SOEP en Recept gaan over de geopende patiënt; zonder
-// patiënt zijn ze vervaagd en werken ze niet. Meer werkt altijd.
+// Lint (#72): Dossier, SOEP en Medicatie (F1; eerder Recept) gaan over de
+// geopende patiënt; zonder patiënt zijn ze vervaagd en werken ze niet. Meer
+// werkt altijd. Het tabblad heet intern nog `recept` (werkstand, W5).
 const NAV = [
   { tab: 'dossier', icon: 'i-person', label: k('nav.dossier'), patient: true },
   { tab: 'soep', icon: 'i-soep', label: k('nav.soep'), patient: true },
-  { tab: 'recept', icon: 'i-capsule', label: k('nav.recept'), patient: true },
+  { tab: 'recept', icon: 'i-capsule', label: k('nav.medication'), patient: true },
   { tab: 'more', icon: 'i-more', label: k('nav.more'), patient: false },
 ];
 
@@ -1364,7 +1367,7 @@ function patientHeader(title, back) {
 // sluiten (#72, analyse 4).
 function closePatientBack() {
   return backLink(t('nav.patients'), () => {
-    ui.closedOpen = {}; ui.closing = false; app.say(null); app.closePatient();
+    ui.closedOpen = {}; ui.closing = false; ui.medicineQuery = ''; ui.medicineOpen = null; app.say(null); app.closePatient();
   }, t('nav.closePatient'));
 }
 
@@ -2112,6 +2115,142 @@ function dossierLogScreen() {
   });
 }
 
+// --- Naslag geneesmiddelen (F1) --------------------------------------------------------------
+
+const DAY_MONTH_YEAR = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+
+function standText(stand) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(stand || '');
+  return m ? DAY_MONTH_YEAR.format(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : '–';
+}
+
+async function pickMedicinesFile(file) {
+  if (!file) return;
+  let textValue = '';
+  try { textValue = await file.text(); } catch (err) { app.say('medicines.invalid', { detail: '' }); return; }
+  await app.importMedicines(textValue);
+}
+
+function medicinesCard() {
+  const n = app.state.medicines;
+  const fmt = new Intl.NumberFormat('nl-NL');
+  const input = el('input', {
+    id: 'medicines-file', type: 'file', accept: '.csv,text/csv,text/plain', class: 'file-hidden', disabled: app.state.busy,
+    onchange: (event) => { app.disarmPicker(); pickMedicinesFile(event.target.files && event.target.files[0]); event.target.value = ''; },
+    oncancel: () => app.disarmPicker(),
+  });
+  const label = el('label', {
+    for: 'medicines-file', class: n ? 'btn file-btn' : 'btn primary file-btn',
+    onclick: () => app.armPicker(),
+  }, n ? t('medicines.other') : t('medicines.choose'));
+  let status;
+  if (n) {
+    status = [
+      el('p', {}, t('medicines.loadedStand', { stand: standText(n.stand), count: fmt.format(n.count) })),
+      n.loadedAt ? el('p', { class: 'hint' }, t('medicines.loadedAt', { date: dateTime(n.loadedAt) })) : null,
+      n.sha256 ? el('p', { class: 'hint tech' }, t('medicines.fingerprint', { hash: n.sha256.slice(0, 16) })) : null,
+    ];
+  } else if (app.state.medicinesStatus === 'loading') {
+    status = el('p', { role: 'status' }, t('common.busy'));
+  } else if (app.state.medicinesStatus === 'error') {
+    status = el('p', { class: 'note warn' }, t('medicines.readFailed'));
+  } else {
+    status = el('p', {}, t('medicines.none'));
+  }
+  return el('section', { class: 'card naslag' },
+    el('div', { class: 'head' }, symbol('i-capsule', 'lead'), el('h4', {}, t('medicines.title'))),
+    status,
+    app.state.busy && !n ? null : [input, label],
+    el('p', { class: 'hint' }, t('medicines.how')),
+    el('p', { class: 'hint' }, t('medicines.note')));
+}
+
+// Kenmerken van een product uit de naslag (afgeleid; de arts controleert).
+function medicineFlags(p) {
+  return [
+    p.opium ? el('span', { class: 'pill warn' }, t('medicines.flag.opium')) : null,
+    p.reason ? el('span', { class: 'pill warn' }, t('medicines.flag.reason')) : null,
+    p.opiumExempt ? el('span', { class: 'pill' }, t('medicines.flag.exempt')) : null,
+    p.monitoring ? el('span', { class: 'pill' }, t('medicines.flag.monitoring')) : null,
+    p.statusCodes && p.statusCodes.length ? el('span', { class: 'pill muted-pill' }, p.statusCodes.join(' / ')) : null,
+  ];
+}
+
+function medicineRow(p) {
+  const open = ui.medicineOpen === p.key;
+  return el('li', { class: open ? 'open' : null },
+    el('button', {
+      type: 'button', class: 'row-btn', 'aria-expanded': open ? 'true' : 'false',
+      onclick: () => { ui.medicineOpen = open ? null : p.key; render(); },
+    },
+    el('span', { class: 'label stack' },
+      el('span', { class: 'name' }, p.name),
+      el('span', { class: 'value' }, p.substances.join(' + ').toLowerCase()),
+      el('span', { class: 'value' }, [p.form, p.strength ? t('medicines.strength', { strength: p.strength }) : null].filter(Boolean).join(' · ')),
+      el('span', { class: 'flags' }, medicineFlags(p)))),
+    open ? el('dl', { class: 'kv-list medicine-detail' },
+      kv(t('medicines.field.reg'), p.reg + (p.kind ? ' (' + p.kind + ')' : '')),
+      kv(t('medicines.field.route'), p.route || '–'),
+      kv(t('medicines.field.atc'), p.atc ? p.atc + (p.atcName ? ' – ' + p.atcName : '') : '–'),
+      kv(t('medicines.field.status'), p.status || '–'),
+      kv(t('medicines.field.holder'), p.holder || '–'),
+      kv(t('medicines.field.excipients'), p.excipients.length ? p.excipients.join(', ').toLowerCase() : '–')) : null);
+}
+
+function kv(label, value) {
+  return [el('dt', {}, label), el('dd', {}, value)];
+}
+
+function medicineResults() {
+  const q = ui.medicineQuery;
+  if (!q.trim()) return el('p', { class: 'muted' }, t('medicines.searchHint'));
+  const r = app.searchMedicines(q, MEDICINE_LIMIT);
+  const fmt = new Intl.NumberFormat('nl-NL');
+  return [
+    el('p', { class: 'muted count', role: 'status' }, r.total > r.items.length
+      ? t('medicines.foundMore', { n: fmt.format(r.total), shown: r.items.length })
+      : t(r.total === 1 ? k('medicines.foundOne') : k('medicines.found'), { n: fmt.format(r.total) })),
+    r.items.length ? el('section', { class: 'card' }, el('ul', { class: 'list medicines', 'aria-label': t('medicines.results') }, r.items.map(medicineRow))) : null,
+  ];
+}
+
+const MEDICINE_LIMIT = 30;
+
+// Tabblad Medicatie (F1): voorlopig alleen zoeken in de naslag; het
+// medicatieoverzicht komt in F3.
+function medicationScreen() {
+  const p = openPatient();
+  if (!p) return searchScreen();
+  const status = app.state.medicinesStatus;
+  let search;
+  if (app.state.medicines) {
+    search = [
+      el('div', { class: 'search' }, symbol('i-search'),
+        el('input', {
+          id: 'medicine-search', type: 'search', value: ui.medicineQuery, placeholder: t('medicines.search'),
+          'aria-label': t('medicines.searchLabel'), autocomplete: 'off', spellcheck: 'false',
+          oninput: (event) => { ui.medicineQuery = event.target.value; ui.medicineOpen = null; render(); },
+        })),
+      medicineResults(),
+      el('p', { class: 'hint' }, t('medicines.derived', { stand: standText(app.state.medicines.stand) })),
+    ];
+  } else if (status === 'loading') {
+    search = el('p', { role: 'status' }, t('common.busy'));
+  } else {
+    search = el('p', { class: 'note' }, t('medicines.noneHere'));
+  }
+  return page({
+    head: patientHeader(t('nav.medication'), closePatientBack()),
+    body: [
+      el('h3', {}, t('medicines.searchTitle')),
+      search,
+      el('h3', {}, t('medication.overviewTitle')),
+      el('p', { class: 'muted' }, t('medication.overviewLater')),
+    ],
+    navbar: true,
+  });
+}
+
 // --- Instellingen: naslag (ICPC) -----------------------------------------------------------
 
 const MONTH_YEAR = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric' });
@@ -2386,7 +2525,7 @@ function patientRow(p, when = null) {
   symbol('i-chev', 'chev')));
 }
 
-// SOEP en Recept (#72): lege pagina's; SOEP na fase 3, Recept in fase 3.
+// SOEP (#72): lege pagina; SOEP na fase 3.
 function laterScreen(tab, title, text) {
   const p = openPatient();
   if (!p) return searchScreen();
@@ -2474,6 +2613,7 @@ function generalBody() {
     el('p', { class: 'muted' }, t('settings.encrypted')),
     el('h3', {}, t('naslag.title')),
     naslagCard(),
+    medicinesCard(),
   ];
 }
 
@@ -2741,6 +2881,16 @@ function patientMeasureItem(count) {
   });
 }
 
+function medicineMeasureItem() {
+  const r = app.state.medicineMeasurement;
+  const fmt = new Intl.NumberFormat('nl-NL');
+  if (!app.state.medicines) return listItem(null, t('measure.medicinesNone'), {});
+  return listItem(null, t('measure.medicinesSize', { n: fmt.format(app.state.medicines.count) }), {
+    value: r ? t('measure.medicinesResult', { open: seconds(r.openMs, 2), search: fmt.format(Math.round(r.searchMs * 10) / 10) }) : t('measure.notYet'),
+    onclick: () => app.measureMedicines(),
+  });
+}
+
 function measureScreen() {
   const m = app.state.measurements;
   return page({
@@ -2767,6 +2917,9 @@ function measureScreen() {
       el('h3', {}, t('measure.patientsTitle')),
       el('p', {}, t('measure.patientsText')),
       el('section', { class: 'card' }, el('ul', { class: 'list' }, MEASURE_PATIENTS.map(patientMeasureItem))),
+      el('h3', {}, t('measure.medicinesTitle')),
+      el('p', {}, t('measure.medicinesText')),
+      el('section', { class: 'card' }, el('ul', { class: 'list' }, medicineMeasureItem())),
     ],
     navbar: true,
   });
@@ -2822,7 +2975,7 @@ function readyScreen() {
     return page({ head: header({ title: t('nav.more'), back: backLink(t('search.title'), toSearchStart), tools: true }), body: moreTab(), navbar: true });
   }
   if (tab === 'soep') return laterScreen('soep', k('soep.emptyTitle'), k('soep.emptyText'));
-  if (tab === 'recept') return laterScreen('recept', k('recept.emptyTitle'), k('recept.emptyText'));
+  if (tab === 'recept') return medicationScreen();
   if (sub === 'destroyed' && app.state.destroyedNumber) return destroyedScreen();
   if (!patient) return searchScreen();
   if (sub === 'patient-data') return patientDataScreen();

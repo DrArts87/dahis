@@ -57,6 +57,9 @@ import {
   retentionUntil,
 } from './dossier.js';
 import { NaslagStore, NaslagError, defaultStorage } from './naslag.js';
+import {
+  MedicineStore, MedicineError, MedicineTable, buildDocument, refreshDocument, sha256Hex,
+} from './medicines.js';
 
 export const ERASE_WORD = 'WISSEN';
 export const RECOVERY_GROUPS = 14;
@@ -72,6 +75,17 @@ export const MEASURE_CHECK_SIZES = Object.freeze([
 export const MEASURE_BACKUP_MIB = Object.freeze([64, 128, 250]);
 // Meting patiënten (E2, #58): inlezen en registreren bij zoveel dossiers.
 export const MEASURE_PATIENTS = Object.freeze([100, 1000, 5000]);
+// Melding per soort fout bij het inladen van het CBG-bestand (F1), op
+// MedicineError.code + 'Error'.
+const MEDICINE_ERROR_TEXT = Object.freeze({
+  headerError: 'medicines.invalidHeader', rowError: 'medicines.invalidRow', storageError: 'medicines.storageFailed',
+});
+// Zoektermen voor de meting van de naslag geneesmiddelen (F1): korte en
+// lange woorden, ook een woord dat bijna overal in staat.
+export const MEASURE_MEDICINE_QUERIES = Object.freeze([
+  'a', 'pa', 'para', 'paracetamol', 'oxy', 'metf', 'omepra', 'amox', 'co', 'salbutamol',
+  'ibu', 'diclo', 'simva', 'tablet', 'mg', 'lev', 'pred', 'dex', 'mor', 'xyz',
+]);
 
 // Herinnering aan een back-up (plan fase 1: na 7 dagen).
 export const BACKUP_REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -372,6 +386,10 @@ export class AppController {
       workStore: null,
       // Naslag op het toestel (ICPC, besluit 8): localStorage, buiten de kluis.
       naslagStore: new NaslagStore(defaultStorage()),
+      // Naslag geneesmiddelen (F1, besluit N1b): eigen IndexedDB-database
+      // 'dahis-naslag', buiten de kluis en de back-up.
+      medicineStore: new MedicineStore(),
+      sha256: (text) => sha256Hex(text),
       // PBKDF2-rondes voor nieuwe wraps en de grens van de KDF-upgrade. De app
       // laat dit altijd op de standaard; alleen tests kiezen minder (#26).
       kdfIterations: DEFAULT_ITERATIONS,
@@ -439,11 +457,16 @@ export class AppController {
       itemErrors: {},             // veld -> tekstsleutel van de fout bij opslaan
       destroyedNumber: null,      // patiëntnummer van het zojuist vernietigde dossier
       naslag: null,               // {version, published, count, additions, loadedAt} of null
+      medicines: null,            // naslag geneesmiddelen: {stand, count, skipped, loadedAt, sha256} of null (F1)
+      medicinesStatus: 'loading', // loading | ready | none | error
+      medicineMeasurement: null,  // {count, openMs, searchMs} (Meer → Snelheid meten)
       recentPatients: [],         // laatst geopende patiënten [{id, ts}], nieuwste eerst (#72; alleen in het geheugen)
       dossierLog: null,           // inzage en wijzigingen van de geopende patiënt: {entries, next} (E4)
       versions: null,             // eerdere versies (#75): {id, target, kind, list: null of [{version, at, type, data}]}, nieuwste eerst
     };
     this.icpc = null;             // IcpcTable uit de naslag (niet in state: groot)
+    this.medicineTable = null;    // MedicineTable uit de naslag geneesmiddelen (niet in state: groot)
+    this.medicinesLoading = null; // Promise van het inlezen bij het opstarten
     this.prescriberId = null;
     this.signatureId = null;
     this.highestNumber = 0;       // hoogste bestaande patiëntnummer (vangnet, besluit B1)
@@ -753,6 +776,7 @@ export class AppController {
     }
     if (this.queue) this.queue.onCheck = (event) => this.onQueueCheck(event);
     this.loadNaslag();
+    this.medicinesLoading = this.loadMedicines();
     const store = this.backend.store;
     if (isEmpty(store)) {
       this.set({ view: 'onboarding', step: 'intro' });
@@ -1735,6 +1759,92 @@ export class AppController {
     return true;
   }
 
+  // --- Naslag geneesmiddelen (F1, buiten de kluis) --------------------------------------
+
+  async loadMedicines() {
+    let doc = null;
+    try {
+      doc = await this.deps.medicineStore.load();
+      if (doc) {
+        const fresh = refreshDocument(doc);
+        if (fresh !== doc) {
+          // Nieuwere wetlijsten: kenmerken opnieuw afgeleid en bewaard.
+          try { await this.deps.medicineStore.save(fresh); } catch (err) { /* volgende keer opnieuw */ }
+        }
+        doc = fresh;
+      }
+    } catch (err) {
+      this.applyMedicines(null, 'error');
+      return;
+    }
+    this.applyMedicines(doc, doc ? 'ready' : 'none');
+  }
+
+  applyMedicines(doc, status) {
+    this.medicineTable = doc ? new MedicineTable(doc) : null;
+    this.set({
+      medicinesStatus: status,
+      medicines: doc ? {
+        stand: doc.stand, count: doc.products.length, skipped: doc.skipped, loadedAt: doc.loaded_at, sha256: doc.sha256,
+      } : null,
+    });
+  }
+
+  // Het gekozen CBG-bestand (metadata.csv) inladen (Meer → Algemeen →
+  // Naslag). Een ongeldig bestand of een mislukte opslag verandert niets.
+  async importMedicines(textValue) {
+    if (this.state.view !== 'ready' || this.state.busy) return false;
+    this.set({ busy: true, message: null });
+    let doc;
+    try {
+      const sha256 = await this.deps.sha256(textValue);
+      doc = buildDocument(textValue, { loadedAt: this.now(), sha256 });
+      await this.deps.medicineStore.save(doc);
+    } catch (err) {
+      this.set({ busy: false });
+      if (err instanceof MedicineError) {
+        this.say(MEDICINE_ERROR_TEXT[err.code + 'Error'] || 'medicines.invalid', { detail: err.detail });
+      } else {
+        this.say('error.unexpected', { name: err.name || 'Error' });
+      }
+      return false;
+    }
+    this.set({ busy: false });
+    this.applyMedicines(doc, 'ready');
+    this.say('medicines.loaded', { count: doc.products.length });
+    return true;
+  }
+
+  searchMedicines(query, limit) {
+    return this.medicineTable ? this.medicineTable.search(query, limit) : { total: 0, items: [] };
+  }
+
+  // Meting op de ingeladen naslag: openen (lezen en opbouwen) en zoeken.
+  async measureMedicines() {
+    if (this.state.view !== 'ready' || this.state.busy || !this.medicineTable) return false;
+    this.set({ busy: true });
+    try {
+      const timer = this.deps.timer;
+      const t0 = timer();
+      const doc = refreshDocument(await this.deps.medicineStore.load());
+      const table = new MedicineTable(doc);
+      const t1 = timer();
+      for (const q of MEASURE_MEDICINE_QUERIES) table.search(q);
+      const t2 = timer();
+      this.set({
+        busy: false,
+        medicineMeasurement: {
+          count: table.count, openMs: Math.round(t1 - t0), searchMs: (t2 - t1) / MEASURE_MEDICINE_QUERIES.length,
+        },
+      });
+      return true;
+    } catch (err) {
+      this.set({ busy: false });
+      this.say('error.unexpected', { name: err.name || 'Error' });
+      return false;
+    }
+  }
+
   searchIcpc(query) {
     return this.icpc ? this.icpc.search(query) : [];
   }
@@ -2236,6 +2346,8 @@ export class AppController {
     // Ook de naslag op het toestel (besluit 8).
     this.deps.naslagStore.clear();
     this.icpc = null;
+    try { await this.deps.medicineStore.clear(); } catch (err) { /* de pagina wordt herladen */ }
+    this.medicineTable = null;
     if (!ok) {
       this.set({ busy: false, view: 'error', message: { key: 'erase.failed', params: {} } });
       return false;

@@ -10,8 +10,11 @@ import { MemoryBackend, WriteQueue, AlreadyOpenError } from '../app/js/store.js'
 import {
   AppController, ERASE_WORD, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, BACKUP_REMINDER_MS,
   backupDue, backupFileName, normalizeGroup, PICKER_AWAY_MS, PICKER_ARM_MS, UPDATE_CHECK_MS, UPDATE_RETRY_MS, updateCheckDue,
-  WORK_TABS, RECENT_PATIENTS, normalizeWork, planRestore,
+  WORK_TABS, RECENT_PATIENTS, normalizeWork, planRestore, MEASURE_MEDICINE_QUERIES,
 } from '../app/js/controller.js';
+import { buildDocument } from '../app/js/medicines.js';
+import { LISTS_VERSION } from '../app/js/wetlijsten.js';
+import { TEST_PRODUCTS, testCsv, MemoryMedicineStore } from './helpers/geneesmiddelen.mjs';
 import { measureChecks } from '../app/js/benchmark.js';
 import { SETTINGS_KIND } from '../app/js/settings.js';
 import {
@@ -3229,3 +3232,111 @@ test('#83 R3: dossier vernietigen: elke regel destroy heeft de patient_id', asyn
   assert.ok(views.length >= 1 && views.every((e) => e.patient_id === patientId));
 });
 
+
+// --- F1: naslag geneesmiddelen (buiten de kluis) --------------------------------------
+
+async function medicinesApp(medicineStore = new MemoryMedicineStore()) {
+  const dev = device();
+  await onboard(dev);
+  const app = dev.controller({ medicineStore });
+  await app.start();
+  await app.medicinesLoading;
+  await app.unlock({ password: PASSWORD });
+  return { dev, app, medicineStore };
+}
+
+test('F1: CBG-bestand inladen, zoeken; niet in de kluis', async () => {
+  const { dev, app, medicineStore } = await medicinesApp();
+  assert.equal(app.state.medicinesStatus, 'none');
+  assert.equal(app.state.medicines, null);
+  assert.deepEqual(app.searchMedicines('proef'), { total: 0, items: [] });
+  const before = canon(dev.backend.disk);
+  assert.equal(await app.importMedicines(testCsv()), true);
+  assert.equal(app.state.message.key, 'medicines.loaded');
+  assert.equal(app.state.medicinesStatus, 'ready');
+  assert.equal(app.state.medicines.count, TEST_PRODUCTS.length - 1);
+  assert.equal(app.state.medicines.stand, '2026-12-08');
+  assert.equal(app.state.medicines.loadedAt, T0.getTime());
+  assert.match(app.state.medicines.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(app.state.busy, false);
+  assert.ok(app.searchMedicines('oxycodon').items[0].opium);
+  assert.equal(canon(dev.backend.disk), before, 'de kluis verandert niet');
+  assert.ok(!JSON.stringify(dev.backend.disk).includes('Proefmiddel'));
+  assert.equal(medicineStore.doc.count, TEST_PRODUCTS.length - 1);
+  // Bij een volgende start uit de naslag-database gelezen.
+  dev.open = false;
+  const again = dev.controller({ medicineStore });
+  await again.start();
+  await again.medicinesLoading;
+  assert.equal(again.state.medicinesStatus, 'ready');
+  assert.equal(again.searchMedicines('proefspray').items.length, 1);
+});
+
+test('F1: ongeldig bestand of mislukte opslag verandert niets', async () => {
+  const { app, medicineStore } = await medicinesApp();
+  assert.equal(await app.importMedicines(testCsv()), true);
+  const stored = structuredClone(medicineStore.doc);
+  assert.equal(await app.importMedicines('kapot'), false);
+  assert.equal(app.state.message.key, 'medicines.invalidHeader');
+  assert.equal(app.state.message.params.detail, 'REGISTRATIENUMMER');
+  assert.equal(await app.importMedicines(testCsv({ extra: ['te|kort'] })), false);
+  assert.equal(app.state.message.key, 'medicines.invalidRow');
+  assert.equal(await app.importMedicines(''), false);
+  assert.equal(app.state.message.key, 'medicines.invalid');
+  medicineStore.failSave = true;
+  assert.equal(await app.importMedicines(testCsv({ rows: TEST_PRODUCTS.slice(0, 2) })), false);
+  assert.equal(app.state.message.key, 'medicines.storageFailed');
+  assert.deepEqual(medicineStore.doc, stored);
+  assert.equal(app.state.medicines.count, TEST_PRODUCTS.length - 1, 'de vorige lijst blijft');
+  assert.equal(app.state.busy, false);
+});
+
+test('F1: inladen alleen ontgrendeld', async () => {
+  const dev = device();
+  await onboard(dev);
+  const store = new MemoryMedicineStore();
+  const app = dev.controller({ medicineStore: store });
+  await app.start();
+  assert.equal(await app.importMedicines(testCsv()), false);
+  assert.equal(store.doc, null);
+});
+
+test('F1: leesfout van de naslag geeft status error, de app werkt verder', async () => {
+  const store = new MemoryMedicineStore();
+  store.failLoad = true;
+  const { app } = await medicinesApp(store);
+  assert.equal(app.state.medicinesStatus, 'error');
+  assert.equal(app.state.view, 'ready');
+  store.failLoad = false;
+  assert.equal(await app.importMedicines(testCsv()), true);
+  assert.equal(app.state.medicinesStatus, 'ready');
+});
+
+test('F1: oudere wetlijsten worden bij het opstarten opnieuw afgeleid en bewaard', async () => {
+  const store = new MemoryMedicineStore();
+  const fresh = buildDocument(testCsv(), { loadedAt: 1, sha256: null });
+  store.doc = Object.assign({}, fresh, { lists_version: 0, products: fresh.products.map((p) => Object.assign({}, p, { opium: false })) });
+  const { app } = await medicinesApp(store);
+  assert.equal(store.doc.lists_version, LISTS_VERSION);
+  assert.ok(app.searchMedicines('proefmiddel oxy').items[0].opium);
+});
+
+test('F1: alles wissen wist ook de naslag geneesmiddelen', async () => {
+  const { app, medicineStore } = await medicinesApp();
+  assert.equal(await app.importMedicines(testCsv()), true);
+  assert.equal(await app.eraseAll(ERASE_WORD), true);
+  assert.equal(medicineStore.doc, null);
+  assert.deepEqual(app.searchMedicines('proef'), { total: 0, items: [] });
+});
+
+test('F1: meting van openen en zoeken op de ingeladen naslag', async () => {
+  const { app } = await medicinesApp();
+  assert.equal(await app.measureMedicines(), false, 'zonder naslag niets te meten');
+  assert.equal(await app.importMedicines(testCsv()), true);
+  assert.equal(await app.measureMedicines(), true);
+  const m = app.state.medicineMeasurement;
+  assert.equal(m.count, TEST_PRODUCTS.length - 1);
+  assert.ok(m.openMs >= 0 && m.searchMs >= 0);
+  assert.equal(MEASURE_MEDICINE_QUERIES.length, 20);
+  assert.equal(app.state.busy, false);
+});
