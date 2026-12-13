@@ -1,6 +1,6 @@
 # Plan: dubbele code samenvoegen (invoerregels en helpers)
 
-Status: **gebouwd** (akkoord gebruiker 2026-12-13 op I1–I8; G en R op verzoek erbij)
+Status: **uitgevoerd**, uitgebracht als `v0.9.2`, proef in orde (akkoord gebruiker 2026-12-13 op I1–I8; G en R op verzoek erbij)
 Datum: 2026-12-13
 Hoort bij: issue [#101](https://github.com/DrArts87/dahis/issues/101),
 uitgebreid op verzoek van de gebruiker (2026-12-13): alle dubbele of
@@ -255,6 +255,27 @@ Na deze PR volgt een tweede refactorstap, met een eigen plan:
    *Commentaar*), per scherm of sessieroute, met betere namen waar nodig
    (zoals `own()`).
 
+Uitwerking (besluit gebruiker 2026-12-13, na de herbeoordeling door de
+auditor): de tweede refactorstap is versmald tot de schermtoestand (punt 1,
+2, 8 en 9 voor dat gebied). Punt 4 is #104, punt 6 is #97, punt 7 is #105,
+punt 9 buiten de schermtoestand is #106. Punt 3 valt onder *tests saneren*
+in de [faseafsluiting](../faseafsluiting.md). Punt 5 is gedaan
+([geschiedenis](../geschiedenis.md)).
+
+## Proef 0.9.2 (2026-12-13)
+Op de OnePlus, via de *Dahis proeflijst*: 11 van de 12 stappen in orde.
+- t8 (te groot naslagbestand): niet uitgevoerd. De bestandskiezer van de
+  ICPC-naslag biedt alleen `.json` aan, dus een foto of video is niet te
+  kiezen. Geen fout van de app; de grenscontrole blijft een vangnet en staat
+  in de unittests. De proefstap was niet in het echte scherm geprobeerd;
+  daarom voert Claude proefstappen voortaan eerst zelf uit
+  ([releaseprocedure](../release.md), *Proeflijst*).
+- t10 Snelheid meten: 5.000 patiënten inlezen 0,54 s, nieuwe patiënt 0,06 s
+  (0.6.1: 0,59 en 0,10); naslag openen 0,11 s, zoeken 4,1 ms (0.9.0: 0,13 s
+  en 4,6 ms).
+
+Geen issues nodig.
+
 ## Review PR #102 (akkoord gebruiker 2026-12-13)
 - **R1** De opruimtest gebruikt nu een vaste lijst (`CLEARED`) en een
   gevulde sessie; elk deel van de toestand moet in `CLEARED` of in de lijst
@@ -271,7 +292,7 @@ Na deze PR volgt een tweede refactorstap, met een eigen plan:
   die elk record doorgeeft zodra het ontsleuteld is, zonder tussenlijst.
 - **Daarnaast** een test voor `mergeForm()` met een bewust leeg schermveld;
   de reden bij `onblocked` naast de handler in `io.js`; de afspraak over
-  commentaar in `CLAUDE.md` §2 en `docs/refactor.md`.
+  commentaar in `CLAUDE.md` §2 en `docs/refactor.md` (nu `docs/faseafsluiting.md`).
 
 ## Buiten de omvang
 Nieuwe of andere teksten, velden of schermen; het formaat en de back-up;

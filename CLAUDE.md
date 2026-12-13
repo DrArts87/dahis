@@ -1,7 +1,9 @@
 # Dahis: werkafspraken
 
 De gebruiker heeft het laatste woord; is een regel onduidelijk, vraag dan in
-plaats van te gokken.
+plaats van te gokken. De actuele stand staat in
+[`docs/overdracht.md`](docs/overdracht.md); dit bestand bevat alleen de
+afspraken.
 
 ## 1. Goedkeuring
 
@@ -24,17 +26,18 @@ plaats van te gokken.
 - Repository-instellingen, GitHub Pages of GitHub-workflows aanpassen.
 - Alles buiten deze repository, inclusief hosting en de installatie op de
   telefoon.
-- Een issue aanmaken, sluiten of labelen. Claude mag issues voorstellen
-  voor wat het tegenkomt maar niet direct oppakt; aanmaken pas na
-  toestemming (één akkoord mag meerdere issues dekken). Sluiten via
-  `Closes #n` bij een gemergede PR valt onder het akkoord op die PR.
+- Een issue aanmaken, sluiten of labelen. Claude stelt issues voor voor wat
+  het tegenkomt maar niet direct oppakt; aanmaken pas na toestemming (één
+  akkoord mag meerdere issues dekken). Sluiten via `Closes #n` bij een
+  gemergede PR valt onder het akkoord op die PR.
 
 ### Nooit
 - Direct op `main` committen.
 - Echte persoons- of medische gegevens lezen, tonen of committen: de
   database in `data/`, back-ups, exports, recepten, BSN's, namen,
   geboortedata, diagnoses. Ook niet als voorbeeld in code, tests, issues of
-  documentatie. De repository en de Pages-site zijn **public**.
+  documentatie. De repository en de Pages-site zijn **public**; ook de naam
+  en werkgever van de gebruiker horen er niet in.
 - Patiëntgegevens onversleuteld opslaan, loggen of over het netwerk sturen.
 - Externe scripts, CDN's, analytics of fonts laden, of andere
   netwerkverbindingen dan het ophalen van de eigen app-code.
@@ -42,21 +45,17 @@ plaats van te gokken.
 
 ## 2. Workflows
 
-Ontwikkelomgeving: Windows met PowerShell. Geef commando's in een vorm die
-in PowerShell werkt: `python3` (of `py`), geen `&&`-ketens voor PowerShell 5,
-geen Unix-only commando's als `grep`, `sed` of `rm -rf`. Paden met `/` werken
-in git en Python ook op Windows.
-
-Commando's die Claude zelf uitvoert in een cloudsessie draaien op Linux; de
-Windows-regel geldt voor commando's die de gebruiker krijgt.
+Commando's voor de gebruiker zijn voor Windows met PowerShell: `python3`
+(of `py`), geen `&&`-ketens, geen Unix-only commando's als `grep`, `sed` of
+`rm -rf`. Paden met `/` werken in git en Python ook op Windows. Commando's
+die Claude zelf in een cloudsessie uitvoert, draaien op Linux.
 
 Begin van een sessie
-1. `git switch main` en daarna `git pull`
+1. `git switch main` en daarna `git pull`.
 2. Eenmalig per checkout: `git config core.hooksPath .githooks`. De
    pre-commit-hook werkt `app/sw.js` bij met `tools/release.py` en stopt de
    commit als er iets veranderd is.
-3. Lees [`docs/overdracht.md`](docs/overdracht.md) voor de stand van zaken,
-   de werkwijze en de volgende stap.
+3. Lees [`docs/overdracht.md`](docs/overdracht.md).
 
 UI-ontwerp
 - Grotere UI-wijzigingen en nieuwe schermen eerst op het ontwerpcanvas
@@ -65,21 +64,18 @@ UI-ontwerp
   aan de code; na de merge vervangt het voorstel het scherm op *Productie*.
 
 Hergebruik: één regel op één plek
-- Kijk vóór je iets schrijft of er al een gedeelde functie voor is; het
-  overzicht staat in [`docs/refactor.md`](docs/refactor.md) (invoerregels in
-  `fields.js`, opslag en bestanden in `io.js`, schermonderdelen in `app.js`
-  en `dom.js`, overgangen en opruimen in `controller.js`, gegevens bij een
-  patiënt in `PATIENT_DATA`).
-- Lijkt het bijna: breid de gedeelde functie uit, maak geen kopie. Wijkt
-  iets bewust af, zet de reden erbij en leg het verschil vast in een test.
+- Kijk vóór je iets schrijft of er al een gedeelde functie voor is (overzicht
+  in [`docs/faseafsluiting.md`](docs/faseafsluiting.md)). Lijkt het bijna:
+  breid de gedeelde functie uit, maak geen kopie.
+- Samenvoegen alleen als het andere domein om **dezelfde inhoudelijke
+  reden** mee moet veranderen. Wijkt iets bewust af, zet de reden erbij en
+  leg het verschil vast in een test.
 - Een getal dat ook in een tekst staat (grens, jaartal, termijn), komt als
   parameter uit dezelfde constante als de controle.
 - Een regel die zowel in Python als in JavaScript staat, krijgt gedeelde
   testgevallen in `tests/fixtures/regels.json`.
 - Een nieuwe gedeelde functie krijgt een regel in
-  `tests/hergebruik.test.mjs`, zodat een latere kopie opvalt.
-- Aan het eind van elke fase volgt een refactorstap volgens
-  [`docs/refactor.md`](docs/refactor.md).
+  `tests/hergebruik.test.mjs`.
 
 Commentaar: de code legt het *wat* uit, commentaar het *waarom* (harde afspraak)
 - Namen, structuur en tests laten zien wat de code doet. Kan een lezer
@@ -92,8 +88,10 @@ Commentaar: de code legt het *wat* uit, commentaar het *waarom* (harde afspraak)
 - Geen PR-nummers, review-ID's (R1, P2), groeps- of taakcodes of
   wijzigingsgeschiedenis in code of tests, ook niet in testnamen. Die horen
   in het plan, de PR-beschrijving of het commitbericht.
-- Geldt voor nieuwe en gewijzigde code. Bestaand commentaar wordt opgeschoond
-  in de refactorstap ([`docs/refactor.md`](docs/refactor.md), stap 1).
+
+Afspraken met een controle
+- Een afspraak die automatisch te controleren is, krijgt een controle
+  (test, hook of script), zodat ze niet van geheugen afhangt.
 
 Na een codewijziging
 1. `python3 tools/release.py` na elke wijziging in `app/` (anders weigert de
@@ -101,8 +99,8 @@ Na een codewijziging
    `python3 -m unittest discover -s tests`, `node --check` op de
    JS-bestanden, `node --test tests/*.test.mjs` en de browsertests
    (`node tests/run_browser.mjs`, Chrome via `CHROME`). CI (`controle.yml`)
-   controleert hetzelfde; alleen een PR die uitsluitend `docs/**` of `*.md`
-   in de hoofdmap wijzigt, slaat daar de Node- en browsertests over
+   controleert hetzelfde; een PR die alleen `docs/**` of `*.md` in de
+   hoofdmap wijzigt, slaat daar de Node- en browsertests over
    (`tools/ci_selectie.py`).
 2. Tijdens het werk mag je gericht testen; vóór elke commit draait de hele
    set uit stap 1.
@@ -125,80 +123,70 @@ Voor een commit
 3. `python3 tools/privacy_check.py`. Namen en diagnoses herkent het script
    niet; die blijf je zelf nalopen.
 
-## 3. Branches en commits
-- `main` is beschermd, ook voor beheerders: alleen via pull request, de
-  controles uit `controle.yml` (Python, JavaScript, browsertests, privacy)
-  moeten groen zijn, ondertekende commits,
-  lineaire geschiedenis. Alleen squash merge; de branch wordt na het mergen
-  automatisch verwijderd.
-- Mergen doet de gebruiker op GitHub (*Squash and merge*), nooit Claude.
-- Na het definitieve akkoord van de gebruiker of de auditor en de merge van
-  een PR die `app/` wijzigt, werkt Claude in twee berichten (#48):
-  1. Eerst de releasetekst (titel, versie, codehash uit `app/sw.js` op
-     `main`, korte omschrijving) en het verzoek de release te maken volgens
-     [`docs/release.md`](docs/release.md). In **hetzelfde bericht** staat
-     de link naar de **afvinkbare lijst** op de *Dahis proeflijst* (zie
-     [`docs/release.md`](docs/release.md), *Proeflijst*), met de stappen
-     voor de release en de proef op de telefoon. Zo kan de gebruiker
-     meteen uitbrengen en testen. Dit geldt voor elke test of instructie
-     die de gebruiker zelf uitvoert.
-  2. Daarna pas het ontwerpcanvas: voorstellen naar *Productie*
-     ([ontwerpcanvas](docs/ui/ontwerpcanvas.md), stap 5).
+Einde van een fase
+- Een faseafsluiting volgens [`docs/faseafsluiting.md`](docs/faseafsluiting.md):
+  tests saneren, refactorstap, aannames herbeoordelen en reflectie.
 
-  Claude maakt zelf geen tags of releases.
-- Alle commits zijn ondertekend met een SSH-sleutel. Commits van de
-  gebruiker met de eigen sleutel; commits uit een Claude-cloudsessie met de
-  sleutel van die sessie, op naam van Claude. Een commit die GitHub niet als
-  *Verified* toont, wordt niet gemerged maar opnieuw gemaakt. Bij een squash
-  merge ondertekent GitHub de commit op `main` zelf.
+## 3. Branches, commits en releases
+- `main` is beschermd: alleen via pull request, met groene controles uit
+  `controle.yml`, ondertekende commits en lineaire geschiedenis. Alleen
+  squash merge; de branch wordt daarna automatisch verwijderd.
+- Mergen doet de gebruiker op GitHub (*Squash and merge*), nooit Claude.
+  Claude maakt ook geen tags of releases.
+- Commits zijn ondertekend (SSH): van de gebruiker met de eigen sleutel,
+  uit een Claude-cloudsessie met die van de sessie, op naam van Claude. Niet
+  *Verified* op GitHub: opnieuw maken.
 - Topic-branches: `feat/...`, `fix/...`, `docs/...`, `refactor/...`, `chore/...`.
-- Conventional Commits met Nederlandse omschrijving.
+  Conventional Commits met Nederlandse omschrijving.
+- Na de merge van een PR die `app/` wijzigt: releasetekst en proeflijst,
+  daarna pas het canvas ([`docs/release.md`](docs/release.md), *Een versie
+  publiceren*, stap 2). Elke test die de gebruiker zelf uitvoert, staat op
+  de *Dahis proeflijst*.
 
 ## 4. Plannen
 Features en refactors krijgen een plan in `docs/plans/JJJJ-MM-DD-onderwerp.md`
-met doel, omvang, taken, risico's en acceptatiecriteria.
+met doel, omvang, taken, risico's en acceptatiecriteria. Elk plan begint met
+deze vaste blokken:
 
-Elk plan begint met **Open issues nagelopen**: welke open issues het plan
-raken, welke meegaan (in de PR `Closes #n`) en welke alleen geraakt worden
-(`Zie #n`).
+1. **Open issues nagelopen**: welke open issues het plan raken, welke
+   meegaan (in de PR `Closes #n`) en welke alleen geraakt worden (`Zie #n`).
+2. **Referentiemodel nagelopen**: Dahis is *referentiemodel-ready*, gebaseerd
+   op het [NHG HIS-Referentiemodel](https://referentiemodel.nhg.org/inhoud/themas/publieksversie/published)
+   zonder het volledig te implementeren. Noem welke dossierdelen en gegevens
+   het plan raakt, met per raakpunt een voorstel ter beslissing.
+3. **Hergebruik nagelopen**: welke gedeelde functies het plan gebruikt of
+   uitbreidt, en welke nieuwe het maakt (§2).
+4. **Verwachtingen van de gebruiker**: aan het begin van een nieuwe fase,
+   en bij elke taak met een nieuwe gebruikersroute, vraagt Claude de
+   gebruiker **vóór het plan** om een beschrijving van de verwachte
+   uitkomst per belangrijke route, met verzonnen gegevens. Voorbeeld: welke
+   afspraak zie je vóór, op en na de ingangsdatum van een opvolger? Claude
+   neemt die beschrijving letterlijk op; tests en proefstappen verwijzen
+   ernaar. Wijken plan of code ervan af, dan legt Claude dat eerst
+   inhoudelijk voor.
 
-Vanaf fase 2 is Dahis **referentiemodel-ready**: gebaseerd op het
-[NHG HIS-Referentiemodel](https://referentiemodel.nhg.org/inhoud/themas/publieksversie/published),
-zonder het volledig te implementeren. Wat dat betekent, besluit de
-gebruiker per besluit of raakpunt. Elk plan heeft daarom na de open issues
-**Referentiemodel nagelopen**: welke dossierdelen en gegevens het plan
-raakt, met per raakpunt een voorstel ter beslissing.
+De routekaart ([vervolgplan](docs/plans/2026-11-26-vervolgplan.md) en de
+plannen per fase) heeft voorrang; issues komen daar bovenop. Is de
+routekaart af, dan bepalen de open issues het vervolg.
 
-Daarna volgt **Hergebruik nagelopen**: welke bestaande gedeelde functies
-het plan gebruikt of uitbreidt, en welke nieuwe gedeelde functies het maakt
-(§2, *Hergebruik*).
+**Fair use.** Het referentiemodel (publieksversie), de openbare
+NHG-Tabellen en de G-Standaard (Z-Index) gebruiken we als fair use voor
+eigen gebruik door de gebruiker (huisarts, NHG-lid, lid van de
+gebruikersraad van de G-Standaard). Wordt de app commercieel aangeboden of
+door anderen gebruikt, dan eerst licenties bij NHG en Z-Index. Dit verandert
+niets aan de MDR en andere wetgeving en normen (onder meer AVG, WGBO,
+NEN 7510); §1 *Nooit* blijft gelden.
 
-Het referentiemodel (publieksversie), de openbare NHG-Tabellen en de
-G-Standaard (Z-Index) gebruiken we als **fair use voor eigen gebruik** door
-de gebruiker (huisarts, NHG-lid, lid van de gebruikersraad van de
-G-Standaard). Wordt de app commercieel aangeboden of door anderen gebruikt,
-dan eerst licenties bij NHG en Z-Index. Fair use en de relatie van de
-gebruiker met deze organisaties veranderen niets aan de MDR en andere
-wetgeving en normen (onder meer AVG, WGBO, NEN 7510); de regel over
-doseeradvies en interactiecontrole (§1 *Nooit*) blijft gelden.
+**Inzage alleen onder fair use.** Inhoud waarvoor geen (commerciële)
+licentie is, zoals NHG-Tabel 24 (ICPC), komt niet in de repository, op de
+Pages-site, in issues of in tests. Claude maakt het bestand klaar buiten de
+repository; de gebruiker laadt het zelf in de app. De app bevat alleen de
+lezer; tests gebruiken verzonnen voorbeelden.
 
-**Inzage alleen onder fair use.** Alleen een gebruiker die onder fair use
-valt, heeft inzage in tabellen en documenten waarvoor de ontwikkelaar geen
-(commerciële) licentie heeft, zoals NHG-Tabel 24 (ICPC). Zulke inhoud komt
-niet in de repository, op de Pages-site, in issues of in tests. Claude maakt
-het bestand klaar buiten de repository en geeft het aan de gebruiker, die het
-zelf in de app inlaadt. De app bevat alleen de lezer; tests gebruiken
-verzonnen voorbeelden.
-
-**Kennisbronnen.** De gebruiker heeft toegang tot de KNMP Kennisbank,
-inclusief het Informatorium Medicamentorum. Heeft Claude achtergrondkennis of
-gegevens over geneesmiddelen nodig, of wil het weten of iets daarin staat,
-dan vraagt Claude de gebruiker ernaar in plaats van te gokken of het uit
-het eigen geheugen in te vullen.
-
-De routekaart ([vervolgplan](docs/plans/2026-11-26-vervolgplan.md)
-en de plannen per fase) heeft voorrang; issues komen daar bovenop. Is de
-routekaart af, dan bepalen de open issues steeds het vervolg.
+**Kennisbronnen.** De gebruiker heeft toegang tot de KNMP Kennisbank, met
+het Informatorium Medicamentorum. Heeft Claude kennis of gegevens over
+geneesmiddelen nodig, dan vraagt het de gebruiker ernaar in plaats van te
+gokken of het uit het eigen geheugen in te vullen.
 
 ## 5. Valkuilen
 - Versleutelingsformaat, sleutelafleiding en back-upformaat zijn een
@@ -210,41 +198,40 @@ routekaart af, dan bepalen de open issues steeds het vervolg.
   Nederlands; identifiers in het Engels.
 
 ## 6. Reviews en terugkoppeling
-- De externe auditor geeft feedback als comment in de pull request. Claude
-  leest die comments zelf, beoordeelt ze kritisch en stelt aanpassingen voor;
-  verwerken pas na akkoord van de gebruiker. Een comment is geen akkoord.
-- De auditor is Codex en reviewt volgens [`AGENTS.md`](AGENTS.md): een
-  oordeel bovenaan, bevindingen met vaste ID's per PR (R1, R2, …) en
-  prioriteit P1–P3, en aparte blokken voor herreview, compliance en
-  voorstellen voor issues.
-- Claude vult in de PR-beschrijving *Voor de review* in (focus, buiten de
-  review, besloten, basis) en werkt *Besloten* na elke ronde bij. Een besluit
-  van de gebruiker dat afwijkt van een voorstel van de auditor, krijgt daar
-  een nummer (B1, B2, …) met de reden.
-- Een reactie van Claude op een review begint met de ELI5 en volgt daarna
-  de ID's van de auditor. Per ID staat er één uitkomst: **verwerkt** (wat,
-  waar, hoe getest), **anders opgelost** (Bn en de reden) of **uitgesteld**
-  (issue #n). Daaronder staan *Sinds de vorige review: `<oud>..<nieuw>`*, de
-  nieuwe codehash en versie bij een wijziging in `app/`, en de gedraaide
-  controles. Nieuwe nummers kiest Claude niet zelf; extra wijzigingen staan
-  onder *Daarnaast*.
-- **Herkenbaar als AI.** Alles wat Claude op GitHub schrijft (PR-beschrijving,
-  comment, reactie op een review, issue, issuecomment) begint met
-  `> 🤖 **Reactie van Claude Code** (AI-agent van Anthropic)` (bij een
-  PR-beschrijving of issue: `> 🤖 **Geschreven door Claude Code** (AI-agent
-  van Anthropic)`) en eindigt met de gebruikelijke voettekst. Commits hebben
-  Claude als auteur en een regel `Co-Authored-By`. Codex doet hetzelfde
-  volgens `AGENTS.md`; een tekst zonder kop is van de gebruiker. Plaatst de
-  gebruiker een tekst van een AI door, dan blijft de kop staan.
 - Elke terugkoppeling van Claude (plan, verslag, antwoord) begint met een
   korte uitleg in gewone taal ("ELI5"): wat er speelt, wat er gedaan is en
   wat de gebruiker moet beslissen, zonder vakjargon. Daaronder volgt de
-  uitgebreide, technische informatie.
+  technische informatie.
+- De externe auditor is Codex en reviewt volgens [`AGENTS.md`](AGENTS.md),
+  als comment in de pull request. Claude leest die comments zelf,
+  beoordeelt ze kritisch en stelt aanpassingen voor. Verwerken pas na
+  akkoord van de gebruiker; een comment is geen akkoord.
+- Claude vult in de PR-beschrijving *Voor de review* in (focus, buiten de
+  review, besloten, basis) en werkt *Besloten* na elke ronde bij. Een besluit
+  van de gebruiker dat afwijkt van een voorstel van de auditor, krijgt een
+  nummer (B1, B2, …) met de reden.
+- Een reactie op een review begint met de ELI5 en volgt de ID's van de
+  auditor, met per ID één uitkomst:
+  - **verwerkt**: wat, waar en hoe getest;
+  - **anders opgelost**: Bn en de reden;
+  - **uitgesteld**: issue #n.
+
+  Daaronder *Sinds de vorige review: `<oud>..<nieuw>`*, bij een wijziging in
+  `app/` de nieuwe codehash en versie, en de gedraaide controles. Extra
+  wijzigingen staan onder *Daarnaast*; nieuwe ID's kiest Claude niet zelf.
+- **Herkenbaar als AI.** Alles wat Claude op GitHub schrijft, begint met
+  `> 🤖 **Reactie van Claude Code** (AI-agent van Anthropic)`. Bij een
+  PR-beschrijving of issue is dat `> 🤖 **Geschreven door Claude Code**
+  (AI-agent van Anthropic)`. Het eindigt met de gebruikelijke voettekst.
+  Commits hebben Claude als auteur en een regel `Co-Authored-By`. Een tekst
+  zonder kop is van de gebruiker. Plaatst de gebruiker een tekst van een AI
+  door, dan blijft de kop staan.
 
 ## 7. Issues
 - Een issue per fout, wens of schermpunt, via de formulieren in
-  `.github/ISSUE_TEMPLATE/` (lege issues staan uit). Labels: `bug`,
-  `enhancement`, `ui`, `compliance`, `documentation`.
+  `.github/ISSUE_TEMPLATE/`. Labels: `bug`, `enhancement`, `ui`,
+  `compliance`, `documentation`. Kleine schermpunten gaan als issue met
+  label `ui`.
 - Issues zijn openbaar: de regels uit §1 *Nooit* gelden, ook voor
   schermafbeeldingen. Een beveiligingslek nooit in een issue, maar via
   *Security* → *Report a vulnerability* (`SECURITY.md`).
@@ -253,5 +240,18 @@ routekaart af, dan bepalen de open issues steeds het vervolg.
   openen controleert Claude dat de issues gekoppeld zijn.
 - Een issue dat we niet bouwen, wordt na akkoord van de gebruiker gesloten
   met een korte uitleg (*not planned*).
-- Kleine punten aan de schermen gaan als issue met label `ui`; er is geen
-  aparte UI-ronde.
+
+## 8. Leerdoel en reflectie
+- De gebruiker bouwt Dahis ook om te leren: programmeren, architectuur,
+  GitHub, documentatie, plannen en samenwerken met AI. Die ervaring wordt
+  ook professioneel toegepast, in teams.
+- Weeg bij belangrijke keuzes drie dingen: de opbrengst voor Dahis, de
+  leerwaarde voor de gebruiker en de bruikbaarheid voor een team. Schets bij
+  een leerzame keuze het probleem en twee haalbare richtingen. Laat de
+  gebruiker eerst zelf voorspellen of kiezen; geef daarna je eigen voorkeur.
+- Benoem welke stap vooral oefening is, en of je hem ook voor een team zou
+  adviseren.
+- Reflectie hoort bij elke faseafsluiting ([`docs/faseafsluiting.md`](docs/faseafsluiting.md),
+  stap 4). De lessen staan in de overdracht. Een afspraak die bij de
+  reflectie niets meer blijkt op te leveren, stelt Claude voor om te
+  schrappen.
