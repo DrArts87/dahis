@@ -87,9 +87,20 @@ export function statusCodes(status) {
 // --- Sterkte uit de productnaam --------------------------------------------------
 
 const UNIT = '(microgram|nanogram|mcg|µg|mg|mmol|ml|g|i\\.e\\.|ie|eenheden|e|%)';
-const NUM = '(\\d+(?:,\\d+)?)';
-const PER = '(?:\\s*\\/\\s*(\\d+(?:,\\d+)?)?\\s*(ml|g|dosis|l)(?![a-z]))?';
+// Een getal begint niet midden in een ander getal. Een punt gevolgd door
+// groepen van precies drie cijfers is een duizendtal ("10.000 eenheden");
+// elke andere punt of komma is een decimaalteken ("0.5 mg", "0,5 mg"). Een
+// getal dat daarna nog met een punt of komma doorloopt ("10.000,5"), wordt
+// niet gelezen (review PR #98, R1).
+const NUMBER = '(\\d{1,3}(?:\\.\\d{3})+|\\d+(?:[.,]\\d+)?)(?!\\d|[.,]\\d)';
+const NUM = '(?<![\\d.,])' + NUMBER;
+const PER = '(?:\\s*\\/\\s*(?:' + NUMBER + ')?\\s*(ml|g|dosis|l)(?![a-z]))?';
 const STRENGTH_RE = new RegExp(NUM + '\\s*' + UNIT + '(?![a-zµ])' + PER, 'gi');
+
+export function numberOf(text) {
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(text)) return Number(text.replace(/\./g, ''));
+  return Number(text.replace(',', '.'));
+}
 
 function unitName(u) {
   const x = u.toLowerCase();
@@ -106,12 +117,12 @@ export function parseStrength(name) {
   let first = null;
   let last = null;
   for (const m of String(name || '').matchAll(STRENGTH_RE)) {
-    const value = Number(m[1].replace(',', '.'));
+    const value = numberOf(m[1]);
     if (!Number.isFinite(value)) continue;
     parts.push({
       value, unit: unitName(m[2]),
       per: m[4] ? m[4].toLowerCase() : null,
-      perValue: m[3] ? Number(m[3].replace(',', '.')) : (m[4] ? 1 : null),
+      perValue: m[3] ? numberOf(m[3]) : (m[4] ? 1 : null),
     });
     if (first === null) first = m.index;
     last = m.index + m[0].length;
@@ -189,7 +200,8 @@ export function derive(product) {
   p.reason = reasonAssessment(p).reason;
   const subs = p.substances.map(fold);
   p.group = subs.slice().sort().join('+') + '|' + fold(p.form) + '|' + fold(p.strength || '').replace(/\s/g, '');
-  p.find = fold(p.name) + '\n' + subs.join(' ');
+  // Ook de ATC-code en -naam, zodat zoeken op de code werkt (review PR #98, R3).
+  p.find = fold(p.name) + '\n' + subs.join(' ') + '\n' + fold(p.atc) + ' ' + fold(p.atcName);
   return p;
 }
 
@@ -386,13 +398,16 @@ export class MedicineStore {
     }
   }
 
-  async clear() {
+  // Slaagt pas als IndexedDB het wissen bevestigt. Houdt een andere
+  // verbinding de database open, dan meldt onBlocked dat; het verzoek blijft
+  // staan en slaagt zodra die verbinding sluit (review PR #98, R4).
+  async clear({ onBlocked = null } = {}) {
     if (!this.indexedDB) return;
     await new Promise((resolve, reject) => {
       const req = this.indexedDB.deleteDatabase(this.name);
       req.onsuccess = () => resolve();
       req.onerror = () => reject(new MedicineError('storage', req.error ? req.error.name : ''));
-      req.onblocked = () => resolve();
+      req.onblocked = () => { if (onBlocked) onBlocked(); };
     });
   }
 }

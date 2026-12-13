@@ -60,16 +60,20 @@ werkzame stof; het medicatieoverzicht komt in F3.
 ## Uitvoering
 - `app/js/wetlijsten.js`: lijst I (259 regels uit de wet), de tien van lijst
   II (art. 8 lid 1), art. 8 lid 2 onder a, de 23 stoffen; namen per regel,
-  `sameSubstance` (gelijk of een uitgang uit `SALT_ENDINGS`, of een spatie,
-  komma of streepje), aliassen (Sativex, natriumoxybaat, natriumvalproaat,
-  rifabutine), `LISTS_VERSION` 2.
+  `sameSubstance` (gelijk, of de hele rest na de naam bestaat uit uitgangen
+  uit `SALT_ENDINGS`, eventueel met "x-", een watergehalte en een
+  omschrijving na een komma; extra tekst telt niet, review PR #98 R2),
+  aliassen (Sativex als plantmateriaal: elk preparaat na een spatie of
+  komma; natriumoxybaat, natriumvalproaat, rifabutine), `LISTS_VERSION` 2.
 - `app/js/medicines.js`: lezer van `metadata.csv` (kopregel van 27 velden
   exact, BOM, CRLF, veld over meer regels, `$SEMICOLON$`, regels met
   stuurtekens geweigerd); sleutel registratienummer + productnaam (een
   EU-nummer dekt meer sterktes), dubbele regels één keer; sterkte uit de
-  naam; kenmerken; groepssleutel; zoeken; `MedicineStore` op IndexedDB
+  naam (een punt met groepen van drie cijfers is een duizendtal, elke andere
+  punt of komma een decimaalteken; review PR #98 R1); kenmerken;
+  groepssleutel; zoeken op naam, stof en ATC-code of -naam (R3); `MedicineStore` op IndexedDB
   `dahis-naslag` (openen, lezen of schrijven, sluiten; wissen met
-  `deleteDatabase`). Bij een nieuwere `LISTS_VERSION` worden de kenmerken
+  `deleteDatabase`, pas klaar als IndexedDB het bevestigt; R4). Bij een nieuwere `LISTS_VERSION` worden de kenmerken
   bij het opstarten opnieuw afgeleid.
 - Controller: `loadMedicines` bij het opstarten (blokkeert niets),
   `importMedicines` (alleen ontgrendeld; fout of mislukte opslag verandert

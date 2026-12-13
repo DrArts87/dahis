@@ -16,7 +16,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.0';
-const CODE_HASH = '0333647bf3497a9bd6e0dd4d97ae011302577a80f18d33617b968eba739dd5a7';
+const CODE_HASH = 'd3538c9aff461cb45d6b738eb61e9c5faa4958fca86a8c68b258c44749f73d47';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -29,13 +29,13 @@ const FILES = {
   'index.html': 'd6b67dae8bb50078d3af33d3d792094b72db295adeb6526543f78e241de48b03',
   'js/app.js': '47097fb946a93b0cc1c9669a13bbe2b09cb6c72e7dda4a15953c120ce02ca9be',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': '31463de3e13c7b03412366526214f6236ae41fa98e5121da0d818866796d137b',
+  'js/controller.js': 'd30b26c75975dc1edecce16da2d5ee959b1ff3e84d12e7b51e1e51ff80a3dd89',
   'js/crypto.js': '91f7301568dad03c2cc242f95ad309c4ba9e6516a1dd568af43a2a35d6bc48c1',
   'js/dom.js': 'a36c2a0c15026d7dc78a7011bd1dcde693b5d46164235125e12dc4a2f944a015',
   'js/dossier.js': 'b931ef50f984b2db927405c1ba597d0d5157463106171b1117b49e9023ffcbe8',
   'js/i18n.js': '0558e4cae1a98c22e993077d8d53a67407dc970c2eaa792e28d402a9012acc97',
   'js/i18n/nl.js': '8e296ae22b3859ddb1b869fe6c34b87828fd93119e5611d126444d9688650cb7',
-  'js/medicines.js': '66de254658c47a9bbcf21f4e0f52d7c1a391719af0417c187ff1e71d00222dcc',
+  'js/medicines.js': 'cb4599db372512fae35ddeabcbdb07e4ce587a09c5f08f13eec242fdb865c900',
   'js/naslag.js': '433904e3f3f91a207177c9466ba3be76bff1c09675dad79568c1b33708c7e3aa',
   'js/patient.js': '09584b5014ed7b946bbf28a4fed3f80f2c8df7d999164b99251b5a593cc08fd0',
   'js/patientstore.js': '81f9bbb82f8e154c207a57cf9a0b8743b96484945e2855e3d4fd7f4e79866e08',
@@ -44,7 +44,7 @@ const FILES = {
   'js/signature.js': '09f103a7dcbdb02a453559f734e352b399142c4e19e4b3a20eaa159faca7e6fd',
   'js/store.js': '8a4b56bc67e108a7201b879a623dea1b86cd147c68cb8e036352a1d472aebfe9',
   'js/vault.js': '8a340a4a6c539c722f38409690904a62bdf13fe0d8c3c31cd0defa3b7dcac937',
-  'js/wetlijsten.js': 'c21d7e579142faeaa32b42b5ead1ee59b73c8fc307d5f0d2d331704b1b069ce6',
+  'js/wetlijsten.js': '9e9b2edea4928c2f2a7042f5cf0ea651d76c2986074006be7f33cb640249bdc3',
   'manifest.webmanifest': 'f40056063d21cbfdf42cbf89d93f8d737f421ca41d3b789f34eab206e8e9a606',
 };
 // EINDE RELEASE

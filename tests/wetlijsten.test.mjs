@@ -37,6 +37,26 @@ test('gelijk of alleen de uitgang anders telt; een andere uitgang niet', () => {
   assert.ok(!sameSubstance('esketaminehydrochloride', 'ketamine'));
 });
 
+test('de hele rest na de naam moet een uitgang zijn, geen extra tekst (review PR #98, R2)', () => {
+  // Toegestaan: zout of ester, los of vast, met "x-", een watergehalte en een
+  // omschrijving na een komma.
+  for (const [s, n] of [
+    ['alfentanil hydrochloride-1-water', 'alfentanil'], ['alfentanilhydrochloride 0-water', 'alfentanil'],
+    ['fenytoine natrium', 'fenytoine'], ['methotrexaat dinatrium', 'methotrexaat'],
+    ['tacrolimus 1-water', 'tacrolimus'], ['valaciclovirhydrochloride x-water', 'valaciclovir'],
+    ['minocycline hydrochloride 2-water', 'minocycline'], ['codeinediwaterstoffosfaat 0,5-water', 'codeine'],
+  ]) assert.ok(sameSubstance(s, n), s);
+  // Niet toegestaan: een zout gevolgd door meer tekst, of andere tekst na een
+  // spatie of streepje (verzonnen samengestelde namen).
+  for (const [s, n] of [
+    ['morfinesulfaatglucuronide', 'morfine'], ['morfine glucuronide', 'morfine'], ['morfine-3-glucuronide', 'morfine'],
+    ['oxycodonhydrochloride proefstof', 'oxycodon'], ['codeine-n-oxide', 'codeine'], ['fentanyl analoog', 'fentanyl'],
+    ['tacrolimus 1-water extra', 'tacrolimus'],
+  ]) assert.ok(!sameSubstance(s, n), s);
+  assert.equal(opiumMatch('MORFINE GLUCURONIDE'), null);
+  assert.equal(reasonMatch('METHOTREXAAT PROEFSTOF'), null);
+});
+
 test('Opiumwet: zouten tellen, voorvoegsels niet (O2)', () => {
   const yes = ['OXYCODONHYDROCHLORIDE', 'FENTANYL', 'FENTANYLDIWATERSTOFCITRAAT', 'MORFINEHYDROCHLORIDE 3-WATER',
     'METHYLFENIDAATHYDROCHLORIDE', 'DEXAMFETAMINESULFAAT', 'DIAMORFINE HYDROCHLORIDE', 'TAPENTADOLTARTRAAT',
@@ -53,6 +73,9 @@ test('Sativex: cannabis sativa telt als hennep (besluit 2026-12-13)', () => {
   const m = opiumMatch('CANNABIS SATIVA BLAD EN BLOEM EXTRACT, CHEMOTYPE TETRAHYDROCANNABIOL (THC)');
   assert.equal(m.name, 'hennep');
   assert.equal(m.alias, true);
+  // Plantmateriaal: elk preparaat na een spatie of komma, maar geen langere naam.
+  assert.ok(opiumMatch('CANNABIS SATIVA'));
+  assert.equal(opiumMatch('CANNABIS SATIVAPROEF'), null);
 });
 
 test('GHB: natriumhydroxybutyraat telt als stof van lijst I (besluit O6)', () => {

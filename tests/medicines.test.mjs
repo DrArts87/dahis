@@ -87,6 +87,22 @@ test('sterkte uit de productnaam', () => {
   assert.equal(parseStrength('Proef 10 Grazax').text, null, 'geen eenheid midden in een woord');
 });
 
+test('sterkte: punt als decimaalteken of duizendtal (review PR #98, R1)', () => {
+  const v = (name) => parseStrength(name).parts.map((p) => p.value);
+  assert.deepEqual(v('Proefmiddel 0.5 mg, capsules'), [0.5], 'niet 5 mg: niet alleen het laatste cijferdeel');
+  assert.deepEqual(v('Proefmiddel 2.5 mg/1000 mg, tabletten'), [2.5, 1000]);
+  assert.deepEqual(v('Proefmiddel 75 mg/18.75 mg/200 mg'), [75, 18.75, 200]);
+  assert.deepEqual(v('Proefmiddel 7.5%, concentraat'), [7.5]);
+  assert.deepEqual(v('Proefmiddel 10.000 eenheden, capsules'), [10000], 'duizendtal, niet 0 of 10');
+  assert.deepEqual(v('Proefmiddel 25.000 IE, drank'), [25000]);
+  assert.deepEqual(v('Proefmiddel 1.250.000 IE'), [1250000]);
+  assert.deepEqual(parseStrength('Proefmiddel 9.500 IE/ 1 ml oplossing').parts[0], { value: 9500, unit: 'IE', per: 'ml', perValue: 1 });
+  assert.deepEqual(parseStrength('Proefmiddel 7.600 IE/ 0,8 ml oplossing').parts[0], { value: 7600, unit: 'IE', per: 'ml', perValue: 0.8 });
+  assert.deepEqual(v('Proefmiddel 10.000,5 mg'), [], 'onherkende notatie: geen sterkte');
+  assert.deepEqual(v('Proefvaccin LP.8.1 30 microgram/dosis'), [30], 'geen getal midden in een ander getal');
+  assert.equal(doseMgOf(derive({ name: 'Proefmiddel Codeïne 0.5 mg, tabletten', form: 'Tablet', substances: ['CODEINE'], excipients: [] })), 0.5);
+});
+
 test('Opiumwetrecept: lijst I en hennep wel, voorvoegsels niet (O2)', () => {
   const d = doc();
   assert.equal(byName(d, 'Proefmiddel Oxy').opium, true);
@@ -157,6 +173,10 @@ test('zoeken: naam, woord, stof, meer woorden; leeg niets', () => {
   assert.ok(t.search('codeine').items[0].name.startsWith('Proefmiddel Codeïne'), 'woord in de naam vóór alleen de stof');
   assert.equal(t.search('oxycodonhydro').items[0].name.startsWith('Proefmiddel Oxy'), true, 'op stof');
   assert.equal(t.search('codeïne 150').total, 1, 'alle woorden');
+  // Op de ATC-code of -naam alleen (review PR #98, R3).
+  assert.ok(t.search('N02AA05').items.some((p) => p.name.startsWith('Proefmiddel Oxy')));
+  assert.equal(t.search('n03ag01').total, 1);
+  assert.ok(t.search('follitropin').total >= 1);
   assert.equal(t.search('proef', 3).items.length, 3);
   assert.ok(t.search('proef', 3).total > 3);
   const one = t.search('Proefpen 150').items[0];
@@ -180,6 +200,36 @@ test('opslag zonder IndexedDB: niets bewaard, geen fout bij laden of wissen', as
   assert.equal(await s.load(), null);
   await s.clear();
   await assert.rejects(() => s.save(doc()), MedicineError);
+});
+
+// Nagebootst deleteDatabase-verzoek: de test bepaalt wanneer IndexedDB
+// blokkeert, slaagt of faalt.
+function fakeIndexedDB() {
+  const fake = { requests: [] };
+  fake.deleteDatabase = (name) => { const req = { name }; fake.requests.push(req); return req; };
+  return fake;
+}
+
+test('wissen slaagt pas als IndexedDB het bevestigt, ook na blokkeren (review PR #98, R4)', async () => {
+  const idb = fakeIndexedDB();
+  const s = new MedicineStore({ indexedDB: idb, name: 'proef-naslag' });
+  let blocked = 0;
+  let done = false;
+  const clearing = s.clear({ onBlocked: () => { blocked += 1; } }).then(() => { done = true; });
+  const req = idb.requests[0];
+  assert.equal(req.name, 'proef-naslag');
+  req.onblocked();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(blocked, 1);
+  assert.equal(done, false, 'geblokkeerd is nog niet gewist');
+  req.onsuccess();
+  await clearing;
+  assert.equal(done, true);
+  // Een fout wordt doorgegeven.
+  const failing = s.clear();
+  idb.requests[1].error = { name: 'UnknownError' };
+  idb.requests[1].onerror();
+  await assert.rejects(failing, (err) => err instanceof MedicineError && err.code === 'storage');
 });
 
 test('opslag in het geheugen: bewaren en terugladen', async () => {

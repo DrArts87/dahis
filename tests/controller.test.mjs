@@ -3329,6 +3329,25 @@ test('F1: alles wissen wist ook de naslag geneesmiddelen', async () => {
   assert.deepEqual(app.searchMedicines('proef'), { total: 0, items: [] });
 });
 
+test('F1: alles wissen wacht op het wissen van de naslag en meldt een fout (review PR #98, R4)', async () => {
+  const blocked = await medicinesApp();
+  assert.equal(await blocked.app.importMedicines(testCsv()), true);
+  blocked.medicineStore.blockClear = true;
+  const said = [];
+  const say = blocked.app.say.bind(blocked.app);
+  blocked.app.say = (key, params) => { said.push(key); return say(key, params); };
+  assert.equal(await blocked.app.eraseAll(ERASE_WORD), true);
+  assert.ok(said.includes('erase.waiting'));
+  assert.equal(blocked.medicineStore.doc, null);
+
+  const failing = await medicinesApp();
+  assert.equal(await failing.app.importMedicines(testCsv()), true);
+  failing.medicineStore.failClear = true;
+  assert.equal(await failing.app.eraseAll(ERASE_WORD), false);
+  assert.equal(failing.app.state.view, 'error');
+  assert.equal(failing.app.state.message.key, 'erase.failed');
+});
+
 test('F1: meting van openen en zoeken op de ingeladen naslag', async () => {
   const { app } = await medicinesApp();
   assert.equal(await app.measureMedicines(), false, 'zonder naslag niets te meten');

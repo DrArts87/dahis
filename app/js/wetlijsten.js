@@ -120,7 +120,7 @@ export const REASON_REQUIRED = Object.freeze([
 // een andere naam (besluit O6, 2026-12-13).
 // [begin van de stofnaam, stof van de lijst, lijst]
 export const OPIUM_ALIASES = Object.freeze([
-  ['cannabis sativa', 'hennep', 'II'],        // Sativex (besluit 2026-12-13)
+  ['cannabis sativa', 'hennep', 'II', 'plant'], // Sativex (besluit 2026-12-13)
   ['natriumhydroxybutyraat', 'GHB', 'I'],     // natriumoxybaat (besluit O6)
 ]);
 export const REASON_ALIASES = Object.freeze([
@@ -158,15 +158,26 @@ export const SALT_ENDINGS = Object.freeze([
   'hemihydraat', 'base',
 ]);
 
-// Gelijk, of alleen de uitgang anders (de naam van de lijst staat vooraan en
-// daarna volgt een zout, een watergehalte of een nadere omschrijving na een
-// spatie, komma of streepje).
+const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// De rest na de naam van de lijst: alleen zout- of esteruitgangen (eventueel
+// met "x-", los of vast), dan eventueel een watergehalte ("0,5-water",
+// "x-water") en eventueel een omschrijving na een komma ("opium, tinctuur").
+// Al het andere is extra tekst en telt niet (review PR #98, R2).
+const REST_RE = new RegExp('^(?:[ -]?(?:x-)?(?:' + SALT_ENDINGS.map(escapeRe).join('|') + '))*'
+  + '(?:[ -]?(?:\\d+(?:,\\d+)?|x)-water)?(?:, .+)?$');
+
+// Gelijk, of alleen de uitgang anders: de naam van de lijst staat vooraan en
+// de rest is een zout, een watergehalte of een omschrijving na een komma.
 export function sameSubstance(substance, name) {
   if (substance === name) return true;
   if (!substance.startsWith(name)) return false;
-  const rest = substance.slice(name.length);
-  if (!/^[a-z]/.test(rest)) return true;
-  return SALT_ENDINGS.some((end) => rest.startsWith(end));
+  return REST_RE.test(substance.slice(name.length));
+}
+
+// Plantmateriaal (hennep): elk preparaat na een spatie of komma telt mee
+// ("cannabis sativa blad en bloem extract", besluit 2026-12-13).
+function samePlant(substance, name) {
+  return substance === name || substance.startsWith(name + ' ') || substance.startsWith(name + ',');
 }
 
 // Begint wel met de naam, maar met een andere uitgang: voor het rapport aan
@@ -183,7 +194,7 @@ function buildIndex(entries) {
 const OPIUM_INDEX = buildIndex([
   ...OPIUM_LIST_I.flatMap((row) => namesOf(row).map((n) => [n, { list: 'I', name: row }])),
   ...OPIUM_LIST_II_ART3.map((n) => [fold(n), { list: 'II', name: n }]),
-  ...OPIUM_ALIASES.map(([from, to, list]) => [fold(from), { list, name: to, alias: true }]),
+  ...OPIUM_ALIASES.map(([from, to, list, kind]) => [fold(from), { list, name: to, alias: true, plant: kind === 'plant' }]),
 ]);
 const REASON_INDEX = buildIndex([
   ...REASON_REQUIRED.map((n) => [fold(n), { name: n }]),
@@ -194,7 +205,7 @@ const ART8_2A_SET = new Set(ART8_2A.map(fold));
 function lookup(index, substance) {
   const s = fold(substance);
   if (!s) return null;
-  for (const [name, info] of index) if (sameSubstance(s, name)) return Object.assign({ substance, matched: name }, info);
+  for (const [name, info] of index) if (info.plant ? samePlant(s, name) : sameSubstance(s, name)) return Object.assign({ substance, matched: name }, info);
   return null;
 }
 

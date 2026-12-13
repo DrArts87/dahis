@@ -2346,7 +2346,13 @@ export class AppController {
     // Ook de naslag op het toestel (besluit 8).
     this.deps.naslagStore.clear();
     this.icpc = null;
-    try { await this.deps.medicineStore.clear(); } catch (err) { /* de pagina wordt herladen */ }
+    // Wacht tot IndexedDB het wissen van de naslag bevestigt; mislukt het,
+    // dan meldt Alles wissen dat (review PR #98, R4).
+    try {
+      await this.deps.medicineStore.clear({ onBlocked: () => this.say('erase.waiting') });
+    } catch (err) {
+      ok = false;
+    }
     this.medicineTable = null;
     if (!ok) {
       this.set({ busy: false, view: 'error', message: { key: 'erase.failed', params: {} } });

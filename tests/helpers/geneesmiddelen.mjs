@@ -53,7 +53,7 @@ export function bigTestCsv(n) {
 // Dezelfde vorm als MedicineStore, in het geheugen (structuredClone zoals
 // IndexedDB).
 export class MemoryMedicineStore {
-  constructor() { this.doc = null; this.failSave = false; this.failLoad = false; }
+  constructor() { this.doc = null; this.failSave = false; this.failLoad = false; this.failClear = false; this.blockClear = false; }
   async load() {
     if (this.failLoad) throw new MedicineError('storage', 'kapot');
     return this.doc ? structuredClone(this.doc) : null;
@@ -62,5 +62,9 @@ export class MemoryMedicineStore {
     if (this.failSave) throw new MedicineError('storage', 'vol');
     this.doc = structuredClone(doc);
   }
-  async clear() { this.doc = null; }
+  async clear({ onBlocked = null } = {}) {
+    if (this.blockClear && onBlocked) onBlocked();
+    if (this.failClear) throw new MedicineError('storage', 'geblokkeerd');
+    this.doc = null;
+  }
 }
