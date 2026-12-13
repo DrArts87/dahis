@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  AGREEMENT_KIND, REQUEST_KIND, STOP_REASONS, STOP_REASON_VERSION, UNITS, UNIT_VERSION, UNIT_OTHER,
+  AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASONS, STOP_REASON_VERSION, UNITS, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor,
   effectivePeriods, treatmentState, currentAgreement,
@@ -144,6 +144,13 @@ test('dosering: frequentie, dagdelen, zo nodig met maximum, halve tabletten', ()
     { 'dose.max_per_day': 'med.error.maxPerDay' }, 'zo nodig zonder maximum');
   assert.deepEqual(dose({ type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 1 }).errors,
     { 'dose.max_per_day': 'med.error.maxPerDay' }, 'maximum kleiner dan één dosis');
+  // Review PR #100, R1: ook bij dagdelen past elke gift binnen het maximum.
+  assert.deepEqual(dose({ type: 'dayparts', morning: 2, unit: 'T', as_needed: true, max_per_day: 1 }).errors,
+    { 'dose.max_per_day': 'med.error.maxPerDay' }, 'dagdeel boven het maximum');
+  assert.deepEqual(dose({ type: 'dayparts', morning: 1, evening: 2, unit: 'T', as_needed: true, max_per_day: 1.5 }).errors,
+    { 'dose.max_per_day': 'med.error.maxPerDay' }, 'één dagdeel van meerdere boven het maximum');
+  assert.ok(dose({ type: 'dayparts', morning: 1, evening: 2, unit: 'T', as_needed: true, max_per_day: 2 }).data, 'gelijk aan het maximum mag');
+  assert.ok(dose({ type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 2 }).data);
   assert.deepEqual(dose({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', max_per_day: 6 }).errors,
     { 'dose.max_per_day': 'med.error.maxNotAsNeeded' });
   assert.deepEqual(dose({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 6 }).data.dose,
@@ -270,6 +277,26 @@ test('V2: geen hoeveelheid bij staken, een eenheid zonder factor of een ongeldig
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 2, per: 'day', unit: 'T' }), 0), null);
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 2, per: 'day', unit: 'T' }), 367), null);
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 2, per: 'day', unit: 'T' }), 1.5), null);
+});
+
+test('review PR #100, R2: geen voorzet die het verstrekkingsverzoek weigert', () => {
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.001, times: 1, per: 'week', unit: 'T' }), 1), null, '0 na weergave');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.001, times: 1, per: 'week', unit: 'T' }), 4), 0.001, 'kleinste uitkomst');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 10000, times: 24, per: 'day', unit: 'T' }), 366), null, 'boven het maximum');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 10000, times: 10, per: 'day', unit: 'T' }), 1), MAX_QUANTITY, 'precies het maximum');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 10000, times: 10, per: 'day', unit: 'T' }), 2), null);
+  // Elke voorzet past in een verstrekkingsverzoek.
+  const request = (quantity) => validateRequest({ patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY, quantity, unit: 'T' });
+  for (const amount of [0.001, 0.5, 1, 2.5, 10000]) {
+    for (const times of [1, 3, 24]) {
+      for (const per of ['day', 'week']) {
+        for (const days of [1, 6, 7, 30, 366]) {
+          const q = quantityFor(d({ type: 'frequency', amount, times, per, unit: 'T' }), days);
+          if (q !== null) assert.ok(request(q).data, [amount, times, per, days, q].join(' '));
+        }
+      }
+    }
+  }
 });
 
 // --- Effectieve periode ------------------------------------------------------------------------

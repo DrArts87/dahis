@@ -390,7 +390,11 @@ function readDose(c, src) {
     out.as_needed = true;
     c.amount(out, src, 'max_per_day', MAX_AMOUNT, { required: true, path: 'dose.max_per_day' });
     if (c.errors['dose.max_per_day'] === ERR.required) c.errors['dose.max_per_day'] = ERR.maxPerDay;
-    if (type === 'frequency' && out.max_per_day !== undefined && out.amount !== undefined && out.max_per_day < out.amount) {
+    // Samenhang van de invoer, geen medisch maximum: één gift (bij dagdelen
+    // elk ingevuld dagdeel) past binnen het eigen maximum per dag (review
+    // PR #100, R1).
+    const gifts = type === 'frequency' ? [out.amount] : DAYPARTS.map((p) => out[p]);
+    if (out.max_per_day !== undefined && gifts.some((g) => g !== undefined && g > out.max_per_day)) {
       c.fail('dose.max_per_day', ERR.maxPerDay);
     }
   } else {
@@ -606,15 +610,18 @@ export function dailyAmount(dose) {
 // in de eenheid van de dosering. null bij staken, zonder dosering, bij een
 // eenheid zonder G-Standaardeenheid of hoeveelheid (de arts vult zelf in), of
 // een ongeldige duur. Alleen bij 'per week' kan de uitkomst een breuk zijn;
-// die wordt op drie decimalen weergegeven.
+// die wordt op drie decimalen weergegeven. Ook null als de uitkomst niet in
+// een verstrekkingsverzoek past (0 na weergave, of meer dan MAX_QUANTITY):
+// dan vult de arts de hoeveelheid zelf in (review PR #100, R2).
 export function quantityFor(dose, days) {
   if (!isObject(dose) || !unitCountable(dose.unit, dose.unit_version)) return null;
   if (!Number.isSafeInteger(days) || days < 1 || days > MAX_DURATION_DAYS) return null;
   const d = dailyMilli(dose);
   if (!d) return null;
   const total = d.num * days;
-  if (total % d.den === 0) return total / d.den / 1000;
-  return Math.round(total / d.den) / 1000;
+  const milli = total % d.den === 0 ? total / d.den : Math.round(total / d.den);
+  if (milli <= 0 || milli > MAX_QUANTITY * 1000) return null;
+  return milli / 1000;
 }
 
 // --- Effectieve periode (P3) ----------------------------------------------------------------
