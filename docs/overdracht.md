@@ -10,9 +10,10 @@ geneesmiddelen in #95, het hele plan in PR #94), taak F0
 ([gegevensmodel medicatie](plans/2026-12-13-f2-gegevensmodel.md), 0.9.1;
 uitgebracht als `v0.9.1`, proef in orde) en de refactorstap
 ([dubbele code samenvoegen](plans/2026-12-13-invoerregels.md), #101, 0.9.2;
-in review).
-Volgende stap: na de merge en de proef van 0.9.2 taak **F3** van fase 3
-(medicatieoverzicht en afspraken, #54), versie 0.9.3. Dit document is het
+PR #102 gemerged, uitgebracht als `v0.9.2`, proef op de telefoon nog te doen).
+Volgende stap: de uitkomst van proef 0.9.2 teruglezen en daarna het plan
+voor de **tweede refactorstap** (vóór F3, zie *Volgende stap*). Daarna taak
+**F3** van fase 3 (medicatieoverzicht en afspraken, #54). Dit document is het
 startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind van elke
 taak.
 
@@ -70,14 +71,15 @@ Fase 1 (fundament, alpha met **alleen testgegevens**). Afgerond:
 | #96 | Toets recepteisen ([plan F0](plans/2026-12-12-f0-recepteisen.md)): [`recept-eisen.md`](compliance/recept-eisen.md) met de geldende wetteksten (Gmw art. 1 pp en 61, Besluit Gmw art. 6, Regeling Gmw art. 6.11 met 23 stoffen, Opiumwetbesluit art. 3 en 8), checklists A en B en besluiten K1–K7; MDR-toets (voorschrijfmodule), #52 V6, projectplan §5 en §6, plan fase 3 bijgewerkt. Alleen documentatie |
 | F1 | Naslag geneesmiddelen, versie 0.9.0 ([plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md)): de app leest het CBG-bestand (`metadata.csv`) zelf en bewaart het in een eigen IndexedDB-database `dahis-naslag` (buiten de kluis en de back-up, besluit N1b); RVH weggelaten; sterkte uit de naam; kenmerken *Opiumwetrecept (art. 3)* en *Reden verplicht (art. 6.11)* uit `app/js/wetlijsten.js` (wettekst; O1–O6); kaart onder *Naslag*, zoeken op het tabblad *Medicatie* (voorheen *Recept*), meting onder *Snelheid meten*. Twee reviewrondes van Codex (R1–R5, besluit B1). Uitgebracht als `v0.9.0`; proef op de OnePlus in orde (openen 0,13 s, zoeken 4,6 ms) |
 | F2 | Gegevensmodel medicatie, versie 0.9.1 ([plan F2](plans/2026-12-13-f2-gegevensmodel.md)), nog zonder scherm: `app/js/medication.js` met de kinds `med_agreement` en `dispense_request` (formaat §6.3, `RECORD_SCHEMAS`), regels per veld, product als momentopname (P1), dosering met eenheden uit NHG-Tabel 25 versie 12 (P5, restgroep `SK` stuk), reden uit NHG-Tabel 54 versie 5 (P6, P7), gebruiksvoorschrift als zin, hoeveelheid niet afgerond (V2), keten via `previous_id` met effectieve periode en toestand (P3, P4); *Dossier vernietigen* zoekt in de opslag zelf en wist elk kind met het `patient_id` (`storedPatientRecordIds`, R1, A2); bewaartermijn en dossierlog tellen de medicatie mee (A1). Uitgebracht als `v0.9.1`; proef in orde |
-| F2b | Dubbele code samenvoegen, versie 0.9.2 ([plan invoerregels](plans/2026-12-13-invoerregels.md), #101, I1–I8): gedeelde invoerregels in `app/js/fields.js`, opslag en gekozen bestanden in `app/js/io.js`, register `PATIENT_DATA`, één opruiming bij vergrendelen, stoppen en wissen (`forgetUnlocked`), één navigatie (`navigate`, `go`, `goSub`), gedeelde schermonderdelen en afbeeldingen, grenzen in teksten uit constanten, gedeelde testgevallen Python/JavaScript; `tests/hergebruik.test.mjs` bewaakt tegen nieuwe kopieën. Nieuwe afspraak: *Hergebruik* in `CLAUDE.md` §2 en §4, en een refactorstap aan het eind van elke fase ([`docs/refactor.md`](refactor.md)) |
+| F2b | Dubbele code samenvoegen, versie 0.9.2 ([plan invoerregels](plans/2026-12-13-invoerregels.md), #101, I1–I8): gedeelde invoerregels in `app/js/fields.js`, opslag en gekozen bestanden in `app/js/io.js`, register `PATIENT_DATA`, één opruiming bij vergrendelen, stoppen en wissen (`forgetUnlocked`), één navigatie (`navigate`, `go`, `goSub`), gedeelde schermonderdelen en afbeeldingen, grenzen in teksten uit constanten, gedeelde testgevallen Python/JavaScript; `tests/hergebruik.test.mjs` bewaakt tegen nieuwe kopieën. Nieuwe afspraak: *Hergebruik* in `CLAUDE.md` §2 en §4, en een refactorstap aan het eind van elke fase ([`docs/refactor.md`](refactor.md)). Review Codex (PR #102, R1, R2): de opruimtest met een vaste lijst vond twee fouten (*Alles wissen* liet back-up en werkstand staan; `halt()` hield een lopende ontgrendeling niet tegen), opgelost in `emptyUnlocked`/`forgetUnlocked`; `eachLatestRecord()` leest records één voor één. Nieuwe harde afspraak *Commentaar* in `CLAUDE.md` §2 (code legt het wat uit, commentaar het waarom; geen PR-nummers of review-ID's in code en testnamen). Uitgebracht als `v0.9.2`; proef nog te doen |
 | #90 | Fix 0.8.4: `maak_testbestand.mjs` en `maak_vectoren.mjs` weigeren een bevroren bestand te overschrijven (`tests/helpers/bevroren.mjs`, #87); *Eerdere versies*, *Dossier log* en *Logboek* zetten scherm en inhoud in één `set()` bij openen, verlaten, herstel na ontgrendelen en `halt()` (#81, review R1, besluit B1); routetests toetsen de vaste regel bij iedere melding (`watchRule`). Uitgebracht als `v0.8.4` (met 0.8.3); proef op de OnePlus (7 stappen) in orde |
 
-**Live**: Pages is ingericht; release `v0.8.4` (codehash
-`1963ad4697cef2aca3fbfebee4252593ba97cfdcdf108345e0ef6226a124adaa`) staat op
-`https://drarts87.github.io/dahis/` (controleer met `sw.js` op de site), met
-0.8.3 erin; proef 0.8.4 op 2026-12-12 in orde (alle 7 stappen). Daarvoor
-`v0.8.2` met 0.8.1 erin; proef 0.8.0 en 0.8.2 in orde ([plan E6](plans/2026-12-09-e6-keten-formaat.md)).
+**Live**: Pages is ingericht; release `v0.9.2` (codehash
+`a412efdaa3766242b560d953a401dc07638f3d814e5564776baac060deb52c9a`) staat op
+`https://drarts87.github.io/dahis/` (controleer met `sw.js` op de site). De
+proef van 0.9.2 (r1–r2, t1–t10) staat op de *Dahis proeflijst*; Claude leest
+de uitkomsten zelf terug (`proeven/0.9.2` in de db van de lijst). Daarvoor
+`v0.9.1` en `v0.9.0`, beide met de proef in orde.
 Daarvoor `v0.7.2` met 0.6.2, 0.7.0 en 0.7.1 erin. De gebruiker heeft 0.7.2 op de OnePlus nagelopen
 via de *Dahis proeflijst*: in orde (uitkomst in het
 [plan E4 en E5](plans/2026-11-29-e4-overzicht.md)). Meting patiënten op de
@@ -249,16 +251,32 @@ F0–F6 krijgt een eigen plan en PR; pas bouwen na akkoord.
    ([plan F1](plans/2026-12-13-f1-naslag-geneesmiddelen.md)); de gebruiker
    laadt `metadata.csv` zelf in; besluiten N1–N4, O1–O6.
 3. **F2, gegevensmodel** (0.9.1): klaar, uitgebracht en getest.
-4. **F2b, dubbele code samenvoegen** (0.9.2, #101): in review.
-   Daarna, vóór F3, een **tweede refactorstap** met een eigen plan
-   ([plan invoerregels](plans/2026-12-13-invoerregels.md), *Vervolg*):
-   `app.js` en `controller.js` opsplitsen, gedeelde testhulpen en kritisch
-   kijken welke tests nodig zijn, `tools/dubbel.py`, de overdracht inkorten,
-   ICPC naar `dahis-naslag` (#97) en gedeelde onderdelen op het canvas.
-5. Daarna F3 overzicht en afspraken (0.9.3, met de datumfout bij de
-   ingangsdatum, I8), F4 recept afdrukken en herhalen (0.9.4), F5 proef met
-   een apotheker, F5b refactorstap ([`docs/refactor.md`](refactor.md),
-   0.9.5) en F6 afronden (0.10.0, `Closes #54`).
+4. **F2b, dubbele code samenvoegen** (0.9.2, #101): klaar en uitgebracht
+   (PR #102); proef op de telefoon nog te doen.
+5. **Tweede refactorstap** (volgende taak, vóór F3), met een eigen plan in
+   `docs/plans/` volgens [`docs/refactor.md`](refactor.md). Omvang uit het
+   [plan invoerregels](plans/2026-12-13-invoerregels.md), *Vervolg* 1–9:
+   1. `app.js` opsplitsen in schermmodules;
+   2. `controller.js` opsplitsen per onderwerp;
+   3. gedeelde testhulpen in `tests/helpers/`, en kritisch nagaan welke
+      tests nodig zijn;
+   4. `tools/dubbel.py` (zoekscripts voor dubbele en dode code);
+   5. de PR-geschiedenis uit dit document naar een eigen document;
+   6. ICPC naar `dahis-naslag` (#97);
+   7. het ontwerpcanvas efficiënter: kop, lint en randen één keer opnemen;
+   8. het advies van de auditor: per PR één samenhangend gebied, elke
+      tussencommit los te testen (ook de `sw.js`-hashes), oud-tegen-nieuw
+      als herhaalbare tests, gebeurtenissen in combinatie testen
+      (bestandskiezer annuleren en naar de achtergrond, vergrendelen
+      tijdens inlezen, `pageshow`), opslag en back-up bij onderbreking;
+   9. commentaar opschonen volgens `CLAUDE.md` §2 *Commentaar*, met betere
+      namen waar nodig (zoals `own()`).
+   Het plan stelt ook de versienummers van F3 en verder opnieuw voor;
+   misschien in meer dan één PR (advies auditor).
+6. Daarna F3 overzicht en afspraken (met de datumfout bij de
+   ingangsdatum, I8), F4 recept afdrukken en herhalen, F5 proef met
+   een apotheker, F5b refactorstap ([`docs/refactor.md`](refactor.md))
+   en F6 afronden (0.10.0, `Closes #54`).
 
 Uit te zoeken door de gebruiker (plan, *Uit te zoeken*):
 - vóór F5: U10 (een apotheker voor de proef).
@@ -286,7 +304,7 @@ Daarnaast, buiten fase 3 (de gebruiker):
 - de aanvulling op het DPIA-besluit voor #25 (concept buiten de repository)
   invullen en ondertekenen.
 
-Open issues (2026-12-12):
+Open issues (2026-12-13):
 [#18](https://github.com/DrArts87/dahis/issues/18) (biometrie, later),
 [#30](https://github.com/DrArts87/dahis/issues/30) (delen via het deelmenu
 mislukt; uitzoeken met de foutnaam),
@@ -295,17 +313,21 @@ apps; restrisico geaccepteerd),
 [#54](https://github.com/DrArts87/dahis/issues/54) (fase 3 volgens
 Medicatieproces 9),
 [#73](https://github.com/DrArts87/dahis/issues/73) (alle patiënten sorteren),
+[#97](https://github.com/DrArts87/dahis/issues/97) (ICPC-tabel naar
+`dahis-naslag`, in de tweede refactorstap),
 [#77](https://github.com/DrArts87/dahis/issues/77) (tekengrootte),
 [#92](https://github.com/DrArts87/dahis/issues/92) (dosering met NHG-Tabel
 25, na fase 3) en
 [#93](https://github.com/DrArts87/dahis/issues/93) (hoeveelheid afronden op
 hele verpakkingen, na fase 3).
 
-Ontwerpcanvas *Dahis – Schermen*: op Productie staan alle schermen van
-0.7.2, met kop en lint uit de app gehaald met een hulpscript (wegwerpprofiel,
-verzonnen gegevens; buiten de repository); alleen de groene schermen
-(opstarten, vergrendeld, al geopend) zijn nagebouwd en ongewijzigd sinds
-0.4.4. De voorstellen van E3, #72 en E4 staan met hun opmerkingsdraden op
+Ontwerpcanvas *Dahis – Schermen*: op Productie staan alle schermen, met
+in de titel de versie waarin ze voor het laatst veranderden (meest 0.9.0;
+*Over deze app* met de kaart Wetlijsten 0.9.2). Ze zijn met kop en lint uit
+de app gehaald met een hulpscript (wegwerpprofiel, verzonnen gegevens;
+buiten de repository); alleen de groene schermen (opstarten, vergrendeld,
+al geopend) zijn nagebouwd en ongewijzigd sinds 0.4.4. Kop en lint staan
+nog in elk scherm apart (punt 7 van de tweede refactorstap). De voorstellen van E3, #72 en E4 staan met hun opmerkingsdraden op
 Archief. Op Voorstellen staan de afdrukvoorbeelden van het recept (fase 3,
 V5; [werkwijze](ui/ontwerpcanvas.md)).
 
@@ -316,16 +338,21 @@ cloudsessie ook met Playwright (stuurscripts niet in de repository).
 
 ## Openstaande beslissingen
 
-- De ICPC-tabel naar de naslag-database `dahis-naslag` verhuizen (voorstel
-  voor een issue).
+- De versienummers van de tweede refactorstap en van F3–F6 (voorstel in het
+  plan van de tweede refactorstap).
+- Of de tweede refactorstap één PR wordt of meerdere (per gebied).
 
 ## Een nieuwe chat starten
 
-Voorbeeld van een eerste bericht voor taak F3 (na de merge van 0.9.2):
+Voorbeeld van een eerste bericht voor de tweede refactorstap:
 
-> Lees `CLAUDE.md` en `docs/overdracht.md`. Zet je branch opnieuw op vanaf
-> `main`. Lees het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md) en het
-> [plan F2](plans/2026-12-13-f2-gegevensmodel.md) en [`docs/refactor.md`](refactor.md)
-> (gedeelde functies). Maak daarna het plan voor
-> taak F3 (medicatieoverzicht en afspraken; eerst op het canvas) en wacht op
-> mijn akkoord.
+> Lees `CLAUDE.md` en `docs/overdracht.md`. Lees de uitkomst van proef 0.9.2
+> op de *Dahis proeflijst* terug en stel issues voor bij een afwijking.
+> Lees daarna [`docs/refactor.md`](refactor.md) en het
+> [plan invoerregels](plans/2026-12-13-invoerregels.md) (*Vervolg* 1–9 en
+> *Review PR #102*). Maak op een `refactor/...`-branch vanaf `main` het plan
+> voor de tweede refactorstap en wacht op mijn akkoord.
+
+Daarna, voor taak F3: lees het [plan fase 3](plans/2026-12-12-fase-3-medicatie.md)
+en het [plan F2](plans/2026-12-13-f2-gegevensmodel.md), maak het plan voor F3
+(medicatieoverzicht en afspraken; eerst op het canvas) en wacht op akkoord.
