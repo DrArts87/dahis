@@ -471,12 +471,19 @@ vh  = SHA-256(aad ‖ iv ‖ ct)                   (versiehash)
 | `med_hypersensitivity` | 1 | app 0.7.0 (fase 2, E3) | Medicatie-overgevoeligheid van één patiënt (NHG: Contra-indicaties en overgevoeligheden), velden uit `app/js/dossier.js`: `patient_id` (id van het `patient`-record), `agent` (middel, groep of stof als tekst, verplicht), `reaction`, `severity` (NHG-Tabel 55: `1`, `2`, `3`), `source`, `start_date` (verplicht), `end_date` (ingevuld = afgesloten), en `attention: true` (attentievlag). Alleen bewaren en tonen: geen medicatiebewaking (MDR) |
 | `other_hypersensitivity` | 1 | app 0.7.0 (fase 2, E3) | Overige overgevoeligheid; als `med_hypersensitivity`. Het veld `source` (Bron) ook hier vanaf app 0.7.1 (#70): optioneel, dus bestaande gegevens blijven geldig |
 | `episode` | 1 | app 0.7.0 (fase 2, E3) | Episode van één patiënt: `patient_id`, `name` (eigen omschrijving, verplicht), `icpc_code` (verplicht; bewuste afwijking van het referentiemodel, dat een naam óf een ICPC vraagt), `icpc_title` en `icpc_version` (de ICPC-titel en de tabelversie van NHG-Tabel 24 op het moment van kiezen, verplicht), `icpc_addition: true` (eigen toevoeging A30–A68, buiten het referentiemodel), `start_date` (verplicht), `onset_date` (begindatum aandoening), `end_date` (ingevuld = afgesloten; heropenen = een nieuwe versie zonder) en `attention: true` |
+| `med_agreement` | 1 | app 0.9.1 (fase 3, F2) | Medicatieafspraak van één patiënt (NHG HIS-Referentiemodel), velden uit `app/js/medication.js`: `patient_id`, `treatment_id` (gelijk voor alle afspraken van één middel), `previous_id` (de afspraak die deze opvolgt; leeg bij de eerste), `episode_id` (verplicht), `product` (momentopname van het middel: `source` `cbg` of `free`, bij `cbg` ook `source_version`, `registration`, `substances`, `atc`, `atc_name`; verder `name` (verplicht), `form`, `route`, `strength`, `opium: true`, `reason_required: true`), `dose` (`type` `frequency` met `amount`, `times`, `per` `day`/`week`, of `dayparts` met `morning`, `noon`, `evening`, `night`; `unit` en `unit_version` uit NHG-Tabel 25 versie 12; optioneel `as_needed: true` met `max_per_day`), `instructions`, `agreement_date` (verplicht, niet in de toekomst), `start_date` (verplicht, hooguit een jaar vooruit), `end_date`, `stopped: true` (staken: geen `dose` en geen `end_date`), `reason_code` en `reason_version` (NHG-Tabel 54 versie 5; verplicht bij een opvolger en bij staken, anders afwezig), `reason_text` (verplicht bij code `17`) en `note`. Aantallen zijn getallen > 0 met hooguit drie decimalen. Een afspraak wordt nooit overschreven door een wijziging: wijzigen en staken zijn een nieuwe afspraak met `previous_id` |
+| `dispense_request` | 1 | app 0.9.1 (fase 3, F2) | Verstrekkingsverzoek (recept) bij een afspraak: `patient_id`, `treatment_id`, `agreement_id`, `request_date` (verplicht, niet in de toekomst), `quantity` (getal > 0, hooguit drie decimalen), `unit` en `unit_version` (NHG-Tabel 25), `duration_days` (1–366) en `pharmacy_note` |
 
-Dossiergegevens (de laatste drie) zijn records met `patient_id` in de
-versleutelde inhoud (raakpunt R1). Datums zijn `jjjj-mm-dd`, niet in de
-toekomst en niet vóór 1900. Vernietigen van een dossier (§13) wist in één
-transactie het `patient`-record en alle records met die `patient_id`; de
-`patient_counter` blijft. De ICPC-tabel zelf staat niet in de kluis of de
+Dossiergegevens (`med_hypersensitivity`, `other_hypersensitivity`,
+`episode`) en medicatie (`med_agreement`, `dispense_request`) zijn records
+met `patient_id` in de versleutelde inhoud (raakpunt R1). Datums zijn
+`jjjj-mm-dd`, niet vóór 1900, en behalve de ingangsdatum en de einddatum van
+een medicatieafspraak niet in de toekomst. Vernietigen van een dossier (§13)
+wist in één transactie het `patient`-record en alle records waarvan een
+versie die `patient_id` heeft, ongeacht kind (vanaf app 0.9.1, plan F2); de
+`patient_counter` blijft. De codes van NHG-Tabel 54 en de eenheden van
+NHG-Tabel 25 staan met tabelversie in het record; de omschrijvingen komen uit
+de app. De ICPC-tabel zelf staat niet in de kluis of de
 back-up: dat is naslag op het toestel (plan E3, `CLAUDE.md` §4). Hetzelfde
 geldt voor de naslag geneesmiddelen (CBG-bestand, plan F1): die staat in een
 eigen IndexedDB-database `dahis-naslag`, los van de database `dahis` van §5,
@@ -877,6 +884,10 @@ van toen.
 - **Bewaarbeleid** (zie `docs/compliance/avg.md`): bewaar de laatste vier
   wekelijkse back-ups en verwijder oudere. Vernietigde gegevens bestaan dan
   hooguit ongeveer vier weken in back-ups.
+- Een dossier vernietigen wist het `patient`-record en elk record waarvan een
+  versie dat `patient_id` heeft, ongeacht kind: ook een kind dat de app niet
+  kent of een nieuwer schema (vanaf app 0.9.1). Een app vóór 0.9.1 zocht
+  alleen de kinds die hij kende.
 - Het auditlog bewaart de `destroy`-regel (alleen het record-id), zodat een
   latere back-up de vernietiging bevat.
 - Terugzetten van een back-up van vóór een vernietiging brengt de vernietigde

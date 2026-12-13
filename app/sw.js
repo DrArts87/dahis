@@ -15,8 +15,8 @@
 'use strict';
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
-const VERSION = '0.9.0';
-const CODE_HASH = 'c6617db471930b5e155772c3339c0cc4e11c4539cac07da3c5cf3e92aae0170b';
+const VERSION = '0.9.1';
+const CODE_HASH = 'b5f2650dc2046160158544bdd3c871d88858fe442206f1a765bafe0d60717db6';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -29,21 +29,22 @@ const FILES = {
   'index.html': 'd6b67dae8bb50078d3af33d3d792094b72db295adeb6526543f78e241de48b03',
   'js/app.js': '47097fb946a93b0cc1c9669a13bbe2b09cb6c72e7dda4a15953c120ce02ca9be',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': 'd30b26c75975dc1edecce16da2d5ee959b1ff3e84d12e7b51e1e51ff80a3dd89',
+  'js/controller.js': 'c3f8a56e64cc3c53da8bf94169f456ca1982275c65ad3d5b37439fc1a7a15318',
   'js/crypto.js': '91f7301568dad03c2cc242f95ad309c4ba9e6516a1dd568af43a2a35d6bc48c1',
   'js/dom.js': 'a36c2a0c15026d7dc78a7011bd1dcde693b5d46164235125e12dc4a2f944a015',
   'js/dossier.js': 'b931ef50f984b2db927405c1ba597d0d5157463106171b1117b49e9023ffcbe8',
   'js/i18n.js': '0558e4cae1a98c22e993077d8d53a67407dc970c2eaa792e28d402a9012acc97',
-  'js/i18n/nl.js': '8e296ae22b3859ddb1b869fe6c34b87828fd93119e5611d126444d9688650cb7',
+  'js/i18n/nl.js': 'bfed5a6d17b9a97d5f1ee21171b08476930189cff8d5de13a497a44288d3320e',
+  'js/medication.js': '3280efbf95539cc249c41e48f79d8f4c48e8a6ad46233023575e2069274f5511',
   'js/medicines.js': '78d30f1e0d8dde3e6ab7fb76500ac1d0ad192177e115acf02fddc57e14c733de',
   'js/naslag.js': '433904e3f3f91a207177c9466ba3be76bff1c09675dad79568c1b33708c7e3aa',
   'js/patient.js': '09584b5014ed7b946bbf28a4fed3f80f2c8df7d999164b99251b5a593cc08fd0',
-  'js/patientstore.js': '81f9bbb82f8e154c207a57cf9a0b8743b96484945e2855e3d4fd7f4e79866e08',
+  'js/patientstore.js': 'bf7d54340b57a1e76bc7955a329cabfa4c8f167422445d20fc5e7624ae6c682d',
   'js/prescriber.js': '782fbe211356a63f2c3f4542455e68376e03a36f919c4b674f53da7a323b1251',
   'js/settings.js': '21880f5f06ea53f9a24784bb19fe1b37c90df2ebec1abb4b28c3482892dffa6e',
   'js/signature.js': '09f103a7dcbdb02a453559f734e352b399142c4e19e4b3a20eaa159faca7e6fd',
   'js/store.js': '8a4b56bc67e108a7201b879a623dea1b86cd147c68cb8e036352a1d472aebfe9',
-  'js/vault.js': '8a340a4a6c539c722f38409690904a62bdf13fe0d8c3c31cd0defa3b7dcac937',
+  'js/vault.js': 'cb454e63cf1fdaecfb937602da8d225808d0e7ee8c02da5f7e46957722f5fa55',
   'js/wetlijsten.js': 'ef44aa8a62bb7643b7ee17d5fd17cd958917bc26248e3206c854ef41b9604367',
   'manifest.webmanifest': 'f40056063d21cbfdf42cbf89d93f8d737f421ca41d3b789f34eab206e8e9a606',
 };

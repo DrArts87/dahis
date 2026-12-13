@@ -51,7 +51,9 @@ import {
   PATIENT_KIND, PATIENT_SCHEMA, PATIENT_COUNTER_KIND, PATIENT_COUNTER_SCHEMA, MAX_PATIENT_NUMBER,
   MULTIPLE_BIRTH, validatePatient, formatNumber, sortKey, displayName, twinKey,
 } from './patient.js';
-import { readAllPatients, readAllDossier, readCounterRecords, safeLastNumber, counterId } from './patientstore.js';
+import {
+  readAllPatients, readAllDossier, readAllMedication, storedPatientRecordIds, readCounterRecords, safeLastNumber, counterId,
+} from './patientstore.js';
 import {
   DOSSIER_KINDS, HYPERSENSITIVITY_KINDS, DOSSIER_SCHEMA, EPISODE_KIND, OVERVIEW_MODES, validateItem, mergeInput, isOpen,
   retentionUntil,
@@ -340,7 +342,7 @@ function sortPatients(list) {
 // Ontsleutelde dossiergegevens uit het geheugen (vergrendelen, wissen, stop).
 const EMPTY_DOSSIER = Object.freeze({
   dossier: [], openItemId: null, itemForm: null, itemErrors: {}, destroyedNumber: null, recentPatients: [], dossierLog: null,
-  versions: null,
+  versions: null, medication: [],
 });
 
 function isEmpty(store) {
@@ -452,6 +454,7 @@ export class AppController {
       patientTwins: [],           // mogelijke meerlingen bij de waarschuwing: [{id, number, name}]
       openPatientId: null,        // geopende patiënt (E2)
       dossier: [],                // [{id, version, kind, data}] van alle patiënten (E3)
+      medication: [],             // [{id, version, kind, data, valid}]: afspraken en verzoeken van alle patiënten (F2)
       openItemId: null,           // geopend dossiergegeven
       itemForm: null,             // {kind, id, mode} van het formulier
       itemErrors: {},             // veld -> tekstsleutel van de fout bij opslaan
@@ -905,6 +908,8 @@ export class AppController {
       this.alive(gen);
       const dossier = await readAllDossier(this.backend.store, session);
       this.alive(gen);
+      const medication = await readAllMedication(this.backend.store, session);
+      this.alive(gen);
       const saved = await this.loadWork(session);
       this.alive(gen);
       // Ook de teller van de patiëntnummers, die anders pas bij Nieuwe patiënt
@@ -953,7 +958,7 @@ export class AppController {
       // regel geldt; afterRestore() leest het daarna in via openAuditLog()
       // (review PR #90, R1; B1).
       if (plan.work.sub === 'audit') this.auditOpen = true;
-      this.set({ dossier, recentPatients, work: plan.work, openPatientId: plan.patientId, openItemId: plan.itemId });
+      this.set({ dossier, medication, recentPatients, work: plan.work, openPatientId: plan.patientId, openItemId: plan.itemId });
       this.session = session;
       this.activity();
       if (session.route === 'recovery') {
@@ -1471,15 +1476,21 @@ export class AppController {
       this.say('destroy.confirmWrong', { number });
       return false;
     }
-    const itemIds = this.state.dossier.filter((it) => it.data.patient_id === id).map((it) => it.id);
     return this.guard(async (gen) => {
-      await this.queue.run(this.session, (store, s, now) => V.destroyRecordsTx(store, s, { ids: [id].concat(itemIds), patientId: id, now }));
+      // Alle records met dit patient_id uit de opslag zelf, ongeacht kind
+      // (plan F2; R1 van plan fase 3), in dezelfde schrijfactie bepaald.
+      let ids = [];
+      await this.queue.run(this.session, async (store, s, now) => {
+        ids = await storedPatientRecordIds(store, s, id);
+        return V.destroyRecordsTx(store, s, { ids, patientId: id, now });
+      });
       this.alive(gen);
-      const gone = new Set(itemIds);
+      const gone = new Set(ids);
       this.pendingCheck = null;
       this.showScreen('dossier', 'destroyed', Object.assign({
         patients: this.state.patients.filter((x) => x.id !== id),
         dossier: this.state.dossier.filter((it) => !gone.has(it.id)),
+        medication: this.state.medication.filter((it) => !gone.has(it.id)),
         openPatientId: null, openItemId: null, itemForm: null, itemErrors: {},
         destroyedNumber: number, lastFullCheckAt: this.session.lastFullCheckAt,
         recentPatients: this.state.recentPatients.filter((x) => x.id !== id),
@@ -1489,9 +1500,11 @@ export class AppController {
 
   // --- Dossieroverzicht, inzage en bewaartermijn (E4) ------------------------------
 
-  // Id's van de geopende patiënt en al zijn dossiergegevens.
+  // Id's van de geopende patiënt, al zijn dossiergegevens en zijn medicatie
+  // (plan F2, A1: telt mee voor de bewaartermijn en het dossierlog).
   patientRecordIds(id) {
-    return [id].concat(this.state.dossier.filter((it) => it.data.patient_id === id).map((it) => it.id));
+    const mine = (it) => it.data.patient_id === id;
+    return [id].concat(this.state.dossier.filter(mine).map((it) => it.id), this.state.medication.filter(mine).map((it) => it.id));
   }
 
   // Bewaren tot ten minste (JJJJ-MM-DD): twintig jaar na de laatste wijziging

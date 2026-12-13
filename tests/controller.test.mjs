@@ -23,6 +23,7 @@ import {
 } from './helpers/kluis.mjs';
 import { NaslagStore } from '../app/js/naslag.js';
 import { MED_KIND, OTHER_KIND, EPISODE_KIND } from '../app/js/dossier.js';
+import { AGREEMENT_KIND, REQUEST_KIND, validateAgreement, validateRequest } from '../app/js/medication.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, MAX_PATIENT_NUMBER } from '../app/js/patient.js';
 
 const PASSWORD = 'correct paard batterij nietje';
@@ -3158,10 +3159,12 @@ test('#83 R1: het schema per kind in de modules is wat de kluis kent', async () 
   const G = await import('../app/js/signature.js');
   const PT = await import('../app/js/patient.js');
   const D = await import('../app/js/dossier.js');
+  const M = await import('../app/js/medication.js');
   assert.deepEqual(Object.assign({}, V.RECORD_SCHEMAS), {
     [S.SETTINGS_KIND]: S.SETTINGS_SCHEMA, [P.PRESCRIBER_KIND]: P.PRESCRIBER_SCHEMA, [G.SIGNATURE_KIND]: G.SIGNATURE_SCHEMA,
     [PT.PATIENT_KIND]: PT.PATIENT_SCHEMA, [PT.PATIENT_COUNTER_KIND]: PT.PATIENT_COUNTER_SCHEMA,
     [D.MED_KIND]: D.DOSSIER_SCHEMA, [D.OTHER_KIND]: D.DOSSIER_SCHEMA, [D.EPISODE_KIND]: D.DOSSIER_SCHEMA,
+    [M.AGREEMENT_KIND]: M.MEDICATION_SCHEMA, [M.REQUEST_KIND]: M.MEDICATION_SCHEMA,
   });
 });
 
@@ -3358,4 +3361,136 @@ test('F1: meting van openen en zoeken op de ingeladen naslag', async () => {
   assert.ok(m.openMs >= 0 && m.searchMs >= 0);
   assert.equal(MEASURE_MEDICINE_QUERIES.length, 20);
   assert.equal(app.state.busy, false);
+});
+
+
+// --- F2: gegevensmodel medicatie (nog zonder scherm) -----------------------------------
+
+const MED_NAME = 'Verzonnenmiddel 250 mg, tabletten';
+
+// Een afspraak en een verzoek voor de geopende patiënt, rechtstreeks in de
+// kluis (de schermen komen in F3). Alleen verzonnen gegevens.
+async function addMedication(app, patientId) {
+  const episodeId = '3e6f8d6b-4a5c-4f9e-9d2b-0a4c5b6f7e8d';
+  const treatmentId = '2d5e7c5a-3f4b-4e8d-8c1a-9f3b4a5e6d7c';
+  const agreement = validateAgreement({
+    patient_id: patientId, treatment_id: treatmentId, episode_id: episodeId,
+    product: { source: 'cbg', source_version: '2026-12-01', registration: 'RVG 00000', name: MED_NAME, substances: ['verzonnenstof'], opium: true },
+    dose: { type: 'frequency', amount: 1, times: 2, per: 'day', unit: 'T' },
+    instructions: 'proefinstructie', agreement_date: '2026-11-25', start_date: '2026-11-25',
+  }, { today: '2026-11-25' }).data;
+  assert.ok(agreement);
+  const agreementId = '6b9c1a9e-7d8f-4c2b-8a5e-2c6e7d8b9a0f';
+  const request = validateRequest({
+    patient_id: patientId, treatment_id: treatmentId, agreement_id: agreementId,
+    request_date: '2026-11-25', quantity: 28, unit: 'T', duration_days: 14,
+  }).data;
+  assert.ok(request);
+  const requestId = '7c0d2b0f-8e9a-4d3c-9b6f-3d7f8e9c0b1a';
+  await app.queue.run(app.session, (store, s, now) => V.putRecordsTx(store, s, { items: [
+    { id: agreementId, kind: AGREEMENT_KIND, data: agreement },
+    { id: requestId, kind: REQUEST_KIND, data: request },
+  ], now }));
+  return { agreementId, requestId };
+}
+
+test('F2: medicatie na ontgrendelen in het geheugen, na vergrendelen weg', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  const { agreementId, requestId } = await addMedication(app, patientId);
+  const again = await relock(dev, app);
+  assert.deepEqual(app.state.medication, [], 'na vergrendelen geen medicatie in de toestand');
+  assert.deepEqual(again.state.medication, []);
+  assert.equal(await again.unlock({ password: PASSWORD }), true);
+  assert.deepEqual(again.state.medication.map((it) => [it.kind, it.id, it.valid, it.data.patient_id]).sort(), [
+    [REQUEST_KIND, requestId, true, patientId], [AGREEMENT_KIND, agreementId, true, patientId],
+  ].sort());
+  assert.equal(again.state.medication.find((it) => it.kind === AGREEMENT_KIND).data.product.name, MED_NAME);
+  assert.equal(await again.eraseAll(ERASE_WORD), true);
+  assert.deepEqual(again.state.medication, [], 'alles wissen');
+});
+
+test('F2: in de opslag en de back-up geen leesbare naam van een middel of dosering', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  await addMedication(app, patientId);
+  await app.queue.run(app.session, (store, s, now) => V.exportTx(store, s, { now }));
+  const file = C.utf8(await V.buildBackupFile(app.backend.store, app.session, { now: dev.clock(), appVersion: '0.9.1' }));
+  for (const text of [JSON.stringify(dev.backend.disk), canon(dev.backend.disk), new TextDecoder().decode(file)]) {
+    for (const word of ['Verzonnenmiddel', 'verzonnenstof', 'proefinstructie', 'RVG 00000', 'maal daags']) assert.ok(!text.includes(word), word);
+  }
+});
+
+test('F2: een nieuwer schema van med_agreement: eerst bijwerken, niets geschreven', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  await app.queue.run(app.session, (store, s, now) => V.putRecordTx(store, s, {
+    kind: AGREEMENT_KIND, data: { patient_id: patientId }, schema: 2, now,
+  }));
+  const again = await relock(dev, app);
+  const before = canon(dev.backend.disk);
+  assert.equal(await again.unlock({ password: PASSWORD }), false);
+  assert.equal(again.state.message.key, 'record.newerSchema');
+  assert.equal(canon(dev.backend.disk), before);
+});
+
+test('F2 (R1): terugzetten → dossier vernietigen laat niets met dat patient_id achter, ook geen onbekend kind', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(EPISODE_KIND, 'new');
+  assert.equal(await app.saveItem({ name: 'Proef', icpc_code: 'R96', start_date: '2026-11-25' }), true);
+  const episodeId = app.state.openItemId;
+  const { agreementId, requestId } = await addMedication(app, patientId);
+  // Een kind dat deze app niet kent, en een nieuwere versie met een nieuwer
+  // schema; plus een record van een andere patiënt dat moet blijven.
+  const otherPatient = '1c4d6b4f-2e3a-4d7c-9b0f-8e2a3f4d5c6b';
+  const unknownId = '8d1e3c1a-9f0b-4e4d-8c7a-4e8a9f0d1c2b';
+  const keepId = '9e2f4d2b-0a1c-4f5e-9d8b-5f9b0a1e2d3c';
+  await app.queue.run(app.session, (store, s, now) => V.putRecordTx(store, s, {
+    id: unknownId, kind: 'test_toekomst', data: { patient_id: patientId, inhoud: 'proef' }, now,
+  }));
+  await app.queue.run(app.session, (store, s, now) => V.putRecordTx(store, s, {
+    id: unknownId, kind: 'test_toekomst', data: { patient_id: patientId }, schema: 7, now,
+  }));
+  await app.queue.run(app.session, (store, s, now) => V.putRecordTx(store, s, {
+    id: keepId, kind: 'test_toekomst', data: { patient_id: otherPatient }, now,
+  }));
+  await app.queue.run(app.session, (store, s, now) => V.exportTx(store, s, { now }));
+  const file = C.utf8(await V.buildBackupFile(app.backend.store, app.session, { now: dev.clock(), appVersion: '0.9.1' }));
+  await app.lock();
+  // Terugzetten op een ander toestel.
+  const other = device();
+  other.backend.disk = V.emptyStore();
+  V.applyTx(other.backend.disk, (await V.restoreTx(file, { password: PASSWORD }, { now: other.clock(), iterations: TEST_ITERATIONS })).tx);
+  const restored = other.controller();
+  await restored.start();
+  assert.equal(await restored.unlock({ password: PASSWORD }), true);
+  assert.equal(restored.state.medication.length, 2);
+  assert.equal(await restored.openPatient(patientId), true);
+  const auditBefore = (await auditContents(other.backend.disk)).length;
+  assert.equal(await restored.destroyDossier(restored.state.patients[0].data.number), true);
+  assert.deepEqual(restored.state.medication, []);
+  const ids = [patientId, episodeId, agreementId, requestId, unknownId];
+  assert.ok(other.backend.disk.records.every((r) => !ids.includes(r.id)), 'alle versies weg');
+  const { session } = await V.unlock(other.backend.disk, { password: PASSWORD });
+  for (const row of other.backend.disk.records) {
+    assert.notEqual(await V.patientIdOfRow(session, row), patientId, 'geen record met dit patient_id: ' + row.kind);
+  }
+  assert.ok(other.backend.disk.records.some((r) => r.id === keepId), 'andere patiënt blijft');
+  const audit = (await auditContents(other.backend.disk)).slice(auditBefore);
+  assert.deepEqual(audit.map((e) => e.action), ['destroy', 'destroy', 'destroy', 'destroy', 'destroy']);
+  assert.deepEqual(audit.map((e) => e.record_id).sort(), ids.slice().sort());
+  assert.ok(audit.every((e) => e.patient_id === patientId && e.vh === null));
+  assert.deepEqual(audit.map((e) => e.kind).sort(), [AGREEMENT_KIND, REQUEST_KIND, EPISODE_KIND, PATIENT_KIND, 'test_toekomst'].sort());
+});
+
+test('F2 (A1): een recept telt mee voor de bewaartermijn en staat in het dossierlog', async () => {
+  const { dev, app, patientId } = await dossierApp();
+  assert.equal(app.retentionDate(), '2046-11-25');
+  dev.now = new Date('2027-05-06T10:00:00.000Z');
+  const { agreementId, requestId } = await addMedication(app, patientId);
+  assert.equal(app.retentionDate(), '2046-11-25', 'nog niet ingelezen');
+  const again = await relock(dev, app);
+  assert.equal(await again.unlock({ password: PASSWORD }), true);
+  assert.equal(await again.openPatient(patientId), true);
+  assert.equal(again.retentionDate(), '2047-05-06', '20 jaar na het recept');
+  assert.equal(await again.openDossierLog(), true);
+  const created = again.state.dossierLog.entries.filter((e) => e.action === 'create').map((e) => e.record_id);
+  assert.ok(created.includes(agreementId) && created.includes(requestId));
 });

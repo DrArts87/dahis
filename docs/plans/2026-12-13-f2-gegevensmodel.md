@@ -1,6 +1,7 @@
 # Plan F2: gegevensmodel medicatie
 
-Status: **concept**, wacht op akkoord gebruiker (P1–P8)
+Status: **akkoord** gebruiker 2026-12-13 (P1–P8, A1, A2; P5 gewijzigd naar
+NHG-Tabel 25, zie *NHG-Tabel 25, eenheden*)
 Datum: 2026-12-13
 Hoort bij: [plan fase 3](2026-12-12-fase-3-medicatie.md) taak F2 (M1, M4,
 M5, M10, U9); issue [#54](https://github.com/DrArts87/dahis/issues/54)
@@ -24,7 +25,7 @@ Basis: `main` op `967b3e4` (F1 uitgebracht als 0.9.0, proef in orde)
 | Wijzigen en staken als nieuwe afspraak, *effectieve periode* | Functie `effectivePeriods`, nooit een oude afspraak overschrijven | P3: hoe de volgorde vastligt |
 | Ingangsdatum in de toekomst | Mag bij `start_date`, niet bij `agreement_date` | P4 |
 | Verstrekkingsverzoek | Kind `dispense_request` | Besloten (M1); velden zie *Gegevensmodel* |
-| Dosering (Tabel 25 of dagdelen) | Eigen structuur plus dagdelen (V1) | P5: eenheden |
+| Dosering (Tabel 25 of dagdelen) | Eigen structuur plus dagdelen (V1); eenheden uit NHG-Tabel 25 | P5: eenheden |
 | Reden van wijzigen of stoppen, **NHG-Tabel 54** | Codes in de app (M5), versie 5 | P6, P7 |
 | Reden van voorschrijven (episode) | `episode_id` verplicht (M5) | Besloten (M5) |
 | Identificatie van het middel (G-Standaard) | Momentopname van het product uit de naslag (M3) | P2: veld voor een ander codestelsel |
@@ -38,6 +39,37 @@ van de gebruiker op 2026-12-13:
   aparte codekolom.
 - **De tabel mag in de repository, in verwerkte vorm**: alleen de gegevens
   (code, omschrijving, toelichting), niet het document of de opmaak.
+
+### NHG-Tabel 25, eenheden (P5, besloten 2026-12-13)
+NHG-Tabel 25 *Gebruiksvoorschrift*, **versie 12**, deel *Eenheden
+gebruiksadvies* (40 eenheden), gelezen in het inkijkexemplaar op
+`referentiemodel.nhg.org`. Per eenheid: de code (mnemonic), de omschrijving,
+de eenheid in de G-Standaard en de hoeveelheid in die eenheid. Besluiten van
+de gebruiker op 2026-12-13:
+
+- De eenheden van de dosering en de hoeveelheid komen uit deze tabel; het
+  record bewaart de code en de tabelversie (zoals Tabel 54), zodat de eenheid
+  al in het stelsel van #92 staat.
+- **De tabel mag in de repository, in verwerkte vorm**: alleen code,
+  omschrijving, G-Standaardeenheid en factor; niet het document of de opmaak,
+  en niet de rest van Tabel 25. Meervoudsvormen ("tabletten") zijn een eigen
+  toevoeging van de app.
+- **Restgroep is `SK` stuk**, met een toelichting. `EH` eenheid is geen
+  restgroep: die verwijst naar de G-Standaardeenheid `E`.
+- Eenheden zonder G-Standaardeenheid of factor (onder meer creme, zalf, gel,
+  lotion, oplossing, shampoo, strooipoeder, spray) zijn te kiezen, maar de
+  app rekent er geen hoeveelheid voor uit; de arts vult die zelf in.
+- De legenda van het inkijkexemplaar noemt `MG` *Microgram*; dat is
+  milligram (de omschrijving van de eenheid `MG` zelf is *milligram*).
+
+### Aanvullingen A1 en A2 (besloten 2026-12-13)
+- **A1.** De bewaartermijn (WGBO 7:454, 20 jaar na de laatste wijziging van
+  het dossier) en het dossierlog van de patiënt tellen de medicatie mee:
+  `patientRecordIds` in `controller.js` neemt afspraken en verzoeken op. Een
+  nieuw recept verschuift de bewaartermijn dus, zoals een nieuwe episode nu.
+- **A2.** De nieuwe functie in `patientstore.js` die in de opslag zelf
+  zoekt, heet `storedPatientRecordIds`, om verwarring met
+  `patientRecordIds` in de controller te voorkomen.
 
 ## In het kort
 F2 legt vast hoe medicatie in de kluis staat, zonder scherm. Er komen twee
@@ -95,8 +127,8 @@ Opiumwetrecept geeft, ook als de naslag later anders is.
 
 | `type` | Velden | Zin (voorbeeld) |
 |---|---|---|
-| `frequency` | `amount`, `unit`, `times`, `per` (`day` of `week`) | 2 maal daags 1 tablet |
-| `dayparts` | `unit`, en `morning`, `noon`, `evening`, `night` (minstens één) | 1-0-1-0 tablet |
+| `frequency` | `amount`, `unit`, `unit_version`, `times`, `per` (`day` of `week`) | 2 maal daags 1 tablet |
+| `dayparts` | `unit`, `unit_version`, en `morning`, `noon`, `evening`, `night` (minstens één) | 1-0-1-0 tablet |
 
 Bij beide optioneel `as_needed: true` met `max_per_day` (verplicht bij
 *zo nodig*). Aantallen zijn getallen > 0 met hooguit drie decimalen
@@ -107,7 +139,7 @@ Bij beide optioneel `as_needed: true` met `max_per_day` (verplicht bij
 |---|---|
 | `patient_id`, `treatment_id`, `agreement_id` | UUID, verplicht |
 | `request_date` | Verplicht, niet in de toekomst |
-| `quantity`, `unit` | Verplicht; getal > 0, eenheid uit P5 |
+| `quantity`, `unit`, `unit_version` | Verplicht; getal > 0, eenheid uit NHG-Tabel 25 (P5) met tabelversie |
 | `duration_days` | Gebruiksduur in dagen, 1–366 |
 | `pharmacy_note` | Toelichting voor de apotheek, ≤ 200 tekens |
 
@@ -130,9 +162,11 @@ zoals `source` in 0.7.1).
 - `STOP_REASONS`: NHG-Tabel 54 versie 5, codes `1`–`17`; de omschrijvingen
   in `i18n/nl.js` (`med.reason.<versie>.<code>`), zodat een latere versie
   ernaast kan.
+- `UNITS`: NHG-Tabel 25 versie 12, eenheden met G-Standaardeenheid en
+  factor; omschrijving en meervoud in `i18n/nl.js` (`med.unit.<versie>.<code>`).
 
 ### Vernietigen (R1 uit het plan fase 3)
-- `patientstore.js` krijgt `patientRecordIds(store, session, patientId)`:
+- `patientstore.js` krijgt `storedPatientRecordIds(store, session, patientId)` (A2):
   alle records waarvan een versie dit `patient_id` heeft, **ongeacht kind**,
   ook een onbekend kind of een nieuwer schema (alleen het `patient_id` wordt
   gelezen). `destroyDossier` gebruikt die lijst in plaats van de lijst in
@@ -147,19 +181,20 @@ zoals `source` in 0.7.1).
 | P2 | Optioneel veld voor een code uit een ander codestelsel (G-Standaard PRK/HPK), nu leeg (M3) | **Nu niet.** Een optioneel veld kan later binnen schema 1 worden toegevoegd (formaat §14), dus het levert nu niets op en is niet te testen tegen echte codes |
 | P3 | Hoe ligt de volgorde van de afspraken vast | Met `previous_id`: elke wijziging of staking wijst naar de afspraak die ze opvolgt. Een afspraak geldt van haar `start_date` tot de dag vóór de `start_date` van haar opvolger, of tot haar `end_date` als die eerder is. Geen gok op datum en tijd, en een correctie (`update`) verandert de keten niet. Alternatief: sorteren op ingangsdatum en afspraakdatum, met het risico van gelijke datums |
 | P4 | Ingangsdatum in de toekomst | Ja, tot een jaar vooruit (het model staat het toe; de grens vangt typefouten). Een opvolger mag niet vóór de ingangsdatum van zijn voorganger beginnen |
-| P5 | Eenheden van dosering en hoeveelheid | Een vaste lijst in de app (stuk, tablet, capsule, zetpil, sachet, pleister, druppel, dosis, puff, ml, g, mg, IE, applicatie), zodat de berekening en de zin kloppen; staat de eenheid er niet bij, dan `stuk` en de toelichting. Uitbreiden kan later zonder nieuw schema |
+| P5 | Eenheden van dosering en hoeveelheid | ~~Een eigen vaste lijst~~ (had geen bron). **Besluit:** de eenheden uit NHG-Tabel 25 versie 12 (*Eenheden gebruiksadvies*), code plus tabelversie in het record, restgroep `SK` stuk; zie *NHG-Tabel 25* hierboven |
 | P6 | Wat bewaart een afspraak van Tabel 54 | Code en tabelversie (`reason_code`, `reason_version`); de omschrijving komt uit de app per versie. Anders dan bij de ICPC (die buiten de repository staat) zit de tabel in de app, dus de titel hoeft niet in het record |
 | P7 | Code 17 *overig* | Toelichting (`reason_text`) verplicht; bij de andere codes optioneel |
 | P8 | Release en proef | 0.9.1 zonder zichtbare wijziging. Voorstel: wel een release (de keten en het vernietigen veranderen), met een korte proef op de telefoon: openen, terugzetten van een back-up, dossier vernietigen. De gebruiker beslist |
 
 ## Taken
 1. `app/js/medication.js`: kinds, velden, `STOP_REASONS`, functies hierboven.
-2. `app/js/i18n/nl.js`: Tabel 54 (versie 5), eenheden, zinnen en
+2. `app/js/i18n/nl.js`: Tabel 54 (versie 5), eenheden (Tabel 25 versie 12), zinnen en
    foutmeldingen; `tests/i18n.test.mjs` blijft slagen.
 3. `vault.js`: `RECORD_SCHEMAS` met `med_agreement: 1`,
    `dispense_request: 1`.
 4. `patientstore.js` en `controller.js`: inlezen, wissen bij vergrendelen,
-   en vernietigen ongeacht kind (R1).
+   en vernietigen ongeacht kind (R1); bewaartermijn en dossierlog tellen de
+   medicatie mee (A1).
 5. `docs/formaat.md` §6.3 (twee rijen, tekst onder de tabel) en §13;
    plan fase 3 (U9 afgehandeld, M5 codes, F2 gebouwd); `docs/overdracht.md`.
 6. Tests, alleen verzonnen gegevens:
@@ -178,6 +213,10 @@ zoals `source` in 0.7.1).
    - een nieuwer schema van `med_agreement` geeft de melding *eerst
      bijwerken*;
    - na vergrendelen geen medicatie in de toestand;
+   - bewaartermijn en dossierlog met een recept dat later is dan de rest
+     van het dossier (A1);
+   - Tabel 25: elke eenheid een tekst; een eenheid zonder factor geeft geen
+     hoeveelheid;
    - in de opslag en de back-up geen leesbare naam van een middel of
      dosering;
    - de bevroren testbestanden blijven ongewijzigd en terug te zetten.

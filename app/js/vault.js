@@ -757,6 +757,7 @@ export async function lastConfirmedBackup(store, session) {
 export const RECORD_SCHEMAS = Object.freeze({
   settings: 1, prescriber: 1, signature: 1, patient: 1, patient_counter: 1,
   med_hypersensitivity: 1, other_hypersensitivity: 1, episode: 1,
+  med_agreement: 1, dispense_request: 1,
 });
 
 export class NewerSchemaError extends Error {
@@ -776,6 +777,15 @@ export function patientIdOf(kind, id, data) {
   if (kind === 'patient') return id;
   const p = data && typeof data === 'object' ? data.patient_id : null;
   return typeof p === 'string' && UUID_RE.test(p) ? p : null;
+}
+
+// Het patient_id van één versie, zonder het schema te controleren: ook van
+// een onbekend kind of een nieuwer schema (vernietigen, plan F2 en R1 van
+// plan fase 3). Alleen het patient_id komt terug; een verwijderde versie
+// geeft null.
+export async function patientIdOfRow(session, row) {
+  const content = await openRecord((await session.subkeys(row.kid)).record, session.epochOf(row.kid), row);
+  return content && !content.deleted ? patientIdOf(row.kind, row.id, content.data) : null;
 }
 
 function versionsOf(store, id) {
