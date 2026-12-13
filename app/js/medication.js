@@ -179,6 +179,8 @@ const ERR = Object.freeze({
   unknown: k('dossier.error.unknown'),
   endBeforeStart: k('dossier.error.endBeforeStart'),
   number: k('med.error.number'),
+  decimalComma: k('med.error.decimalComma'),
+  unitMismatch: k('med.error.unitMismatch'),
   whole: k('med.error.whole'),
   startAhead: k('med.error.startAhead'),
   maxPerDay: k('med.error.maxPerDay'),
@@ -233,16 +235,20 @@ function readUuid(raw) {
   return r;
 }
 
-// Getal > 0 met hooguit drie decimalen (komma of punt), tot `max`.
-// {value: number} (null = leeg) of {error}.
+// Getal > 0 met hooguit drie decimalen, tot `max`. {value: number} (null =
+// leeg) of {error}. Tekst uit een formulier heeft alleen de komma als
+// decimaalteken: een punt wordt geweigerd, zodat "1.000" (duizend als
+// scheidingsteken) nooit stil 1 wordt (review PR #100, rekenpunt 1).
+// Opgeslagen waarden zijn getallen (type number).
 function readAmount(raw, max) {
   if (raw === undefined || raw === null || raw === '') return { value: null };
   let v = raw;
   if (typeof v === 'string') {
-    const s = v.trim().replace(',', '.');
-    if (s === '') return { value: null };
-    if (!/^\d{1,6}(?:\.\d{1,3})?$/.test(s)) return { error: ERR.number };
-    v = Number(s);
+    const t = v.trim();
+    if (t === '') return { value: null };
+    if (t.includes('.')) return { error: ERR.decimalComma };
+    if (!/^\d{1,6}(?:,\d{1,3})?$/.test(t)) return { error: ERR.number };
+    v = Number(t.replace(',', '.'));
   }
   if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > max) return { error: ERR.number };
   if (Math.abs(Math.round(v * 1000) - v * 1000) > 1e-6) return { error: ERR.number };
@@ -497,7 +503,8 @@ export function validateAgreement(input, ctx = {}) {
 // --- Verstrekkingsverzoek -----------------------------------------------------------------
 
 // ctx.today begrenst de datum; ctx.agreement ({id, data}) is de afspraak:
-// zelfde patiënt en behandeling, en niet gestaakt.
+// zelfde patiënt en behandeling, niet gestaakt, en dezelfde eenheid (met
+// tabelversie) als de dosering.
 export function validateRequest(input, ctx = {}) {
   const src = isObject(input) ? input : {};
   const c = new Collector();
@@ -518,6 +525,11 @@ export function validateRequest(input, ctx = {}) {
       c.fail('agreement_id', ERR.agreement);
     } else if (a.data.stopped === true) {
       c.fail('agreement_id', ERR.agreementStopped);
+    } else if (out.unit && isObject(a.data.dose)
+      && (a.data.dose.unit !== out.unit || a.data.dose.unit_version !== out.unit_version)) {
+      // Zelfde eenheid als de dosering, zodat de hoeveelheid en de
+      // berekening over hetzelfde gaan (review PR #100, rekenpunt 2).
+      c.fail('unit', ERR.unitMismatch);
     }
   }
   return c.done(out);
@@ -552,7 +564,10 @@ export function readMedication(kind, data) {
 
 // --- Gebruiksvoorschrift en hoeveelheid -------------------------------------------------------
 
-function formatNumber(n) {
+// Een aantal zoals de app het toont en terugleest: hooguit drie decimalen,
+// komma als decimaalteken, geen scheidingsteken voor duizendtallen. Wat
+// formatAmount geeft, leest readAmount als hetzelfde getal (getest).
+export function formatAmount(n) {
   return String(Math.round(n * 1000) / 1000).replace('.', ',');
 }
 
@@ -565,10 +580,10 @@ export function doseText(dose) {
     const unitName = unitText(dose.unit, dose.unit_version, many(dose.amount));
     if (!unitName) return '';
     text = t(dose.per === 'week' ? k('med.dose.perWeek') : k('med.dose.perDay'), {
-      times: dose.times, amount: formatNumber(dose.amount), unit: unitName,
+      times: dose.times, amount: formatAmount(dose.amount), unit: unitName,
     });
   } else if (dose.type === 'dayparts') {
-    const parts = DAYPARTS.map((p) => (dose[p] ? formatNumber(dose[p]) : '0')).join('-');
+    const parts = DAYPARTS.map((p) => (dose[p] ? formatAmount(dose[p]) : '0')).join('-');
     const unitName = unitText(dose.unit, dose.unit_version, false);
     if (!unitName) return '';
     text = t('med.dose.dayparts', { parts, unit: unitName });
@@ -577,7 +592,7 @@ export function doseText(dose) {
   }
   if (dose.as_needed && dose.max_per_day) {
     return t('med.dose.asNeeded', {
-      dose: text, max: formatNumber(dose.max_per_day), unit: unitText(dose.unit, dose.unit_version, many(dose.max_per_day)),
+      dose: text, max: formatAmount(dose.max_per_day), unit: unitText(dose.unit, dose.unit_version, many(dose.max_per_day)),
     });
   }
   return text;

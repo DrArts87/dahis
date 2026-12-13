@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import {
   AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASONS, STOP_REASON_VERSION, UNITS, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
-  validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor,
+  validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
   effectivePeriods, treatmentState, currentAgreement,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
@@ -135,6 +135,14 @@ test('P4: ingangsdatum mag in de toekomst, tot een jaar vooruit; afspraakdatum n
 
 test('dosering: frequentie, dagdelen, zo nodig met maximum, halve tabletten', () => {
   const dose = (d) => validateAgreement(agreement({ dose: d }));
+  // Review PR #100, rekenpunt 1: alleen de komma als decimaalteken.
+  for (const typed of ['1.000', '1.5', '0.5', '1.000,5']) {
+    assert.deepEqual(dose({ type: 'frequency', amount: typed, times: 1, per: 'day', unit: 'MG' }).errors, { 'dose.amount': 'med.error.decimalComma' }, typed);
+  }
+  assert.equal(dose({ type: 'frequency', amount: '1000', times: 1, per: 'day', unit: 'MG' }).data.dose.amount, 1000);
+  assert.equal(dose({ type: 'frequency', amount: '1 000', times: 1, per: 'day', unit: 'MG' }).errors['dose.amount'], 'med.error.number');
+  assert.equal(dose({ type: 'frequency', amount: 1.5, times: 1, per: 'day', unit: 'MG' }).data.dose.amount, 1.5, 'opgeslagen getal');
+  assert.equal(validateRequest({ quantity: '2.5' }).errors.quantity, 'med.error.decimalComma');
   assert.deepEqual(dose({ type: 'frequency', amount: '0,5', times: '3', per: 'day', unit: 'T' }).data.dose,
     { type: 'frequency', amount: 0.5, times: 3, per: 'day', unit: 'T', unit_version: 12 });
   assert.deepEqual(dose({ type: 'dayparts', morning: 1, evening: '1', noon: '', unit: 'C', amount: 9, times: 9 }).data.dose,
@@ -219,10 +227,13 @@ test('verzoek: velden, eenheid uit Tabel 25 en de afspraak', () => {
     request_date: 'dossier.error.date', quantity: 'med.error.number', unit: 'med.error.unit',
     duration_days: 'med.error.whole', pharmacy_note: 'dossier.error.text',
   });
-  const a = { id: id(1), data: validateAgreement(agreement()).data };
+  const a = { id: id(1), data: validateAgreement(agreement({ dose: Object.assign({}, DOSE, { unit: 'C' }) })).data };
   assert.ok(validateRequest(input, { agreement: a }).data);
   assert.equal(validateRequest(input, { agreement: { id: id(2), data: a.data } }).errors.agreement_id, 'med.error.agreement');
   assert.equal(validateRequest(input, { agreement: { id: id(1), data: Object.assign({}, a.data, { stopped: true }) } }).errors.agreement_id, 'med.error.agreementStopped');
+  // Review PR #100, rekenpunt 2: dezelfde eenheid als de dosering.
+  assert.deepEqual(validateRequest(Object.assign({}, input, { unit: 'T' }), { agreement: a }).errors, { unit: 'med.error.unitMismatch' });
+  assert.ok(validateRequest(Object.assign({}, input, { unit: 'T' })).data, 'zonder afspraak geen vergelijking (inlezen)');
 });
 
 test('inlezen: geldig, onleesbaar met alleen de id\'s, of niet bij een patiënt', () => {
@@ -382,4 +393,59 @@ test('effectieve periode: per behandeling, op ingangsdatum van de eerste afspraa
 
 test('teksten van de dosering hebben alle plaatshouders', () => {
   assert.ok(!t('med.dose.asNeeded', { dose: 'x', max: 1, unit: 'y' }).includes('{'));
+});
+
+// --- Overkoepelend (review PR #100, rekenpunt 3) ------------------------------------------------
+
+const AMOUNTS = [0.001, 0.25, 0.5, 1, 1.5, 2, 12.345, 999.999, 10000];
+
+test('elk getal dat de app toont, leest ze terug als hetzelfde getal', () => {
+  for (const n of AMOUNTS) {
+    const shown = formatAmount(n);
+    assert.ok(!shown.includes('.'), shown);
+    assert.equal(d({ type: 'frequency', amount: shown, times: 1, per: 'day', unit: 'T' }).amount, n, shown);
+  }
+  assert.equal(formatAmount(1000), '1000');
+  assert.equal(formatAmount(0.5), '0,5');
+});
+
+test('elke geldige dosering geeft een zin, in elke eenheid van de tabel', () => {
+  const doses = [];
+  for (const unit of unitCodes()) {
+    doses.push({ type: 'frequency', amount: 1, times: 1, per: 'day', unit });
+    doses.push({ type: 'frequency', amount: 2.5, times: 3, per: 'week', unit });
+    doses.push({ type: 'dayparts', morning: 0.5, night: 2, unit });
+    doses.push({ type: 'frequency', amount: 1, times: 4, per: 'day', unit, as_needed: true, max_per_day: 4 });
+    doses.push({ type: 'dayparts', evening: 1, unit, as_needed: true, max_per_day: 1 });
+  }
+  for (const input of doses) {
+    const dose = d(input);
+    const text = doseText(dose);
+    assert.ok(text && !/[{}[\]]|undefined|NaN/.test(text), JSON.stringify(input) + ' -> ' + text);
+    assert.ok(text.includes(unitText(dose.unit, dose.unit_version, false)) || text.includes(unitText(dose.unit, dose.unit_version, true)), text);
+  }
+});
+
+test('elke voorzet past in een verzoek bij de eigen afspraak, in de eenheid van de dosering', () => {
+  for (const unit of unitCodes()) {
+    for (const dose of [
+      { type: 'frequency', amount: 0.5, times: 3, per: 'day', unit },
+      { type: 'frequency', amount: 1, times: 2, per: 'week', unit },
+      { type: 'dayparts', morning: 1, evening: 1.5, unit },
+      { type: 'frequency', amount: 1, times: 4, per: 'day', unit, as_needed: true, max_per_day: 3 },
+    ]) {
+      const ag = { id: id(1), data: validateAgreement(agreement({ dose })).data };
+      for (const days of [1, 3, 7, 30, 90, 366]) {
+        const q = quantityFor(ag.data.dose, days);
+        if (!unitCountable(unit, 12)) { assert.equal(q, null, unit); continue; }
+        assert.ok(q !== null, unit + ' ' + days);
+        const r = validateRequest({
+          patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY,
+          quantity: formatAmount(q), unit: ag.data.dose.unit, duration_days: days,
+        }, { agreement: ag });
+        assert.ok(r.data, JSON.stringify(dose) + ' ' + days + ' ' + JSON.stringify(r.errors));
+        assert.equal(r.data.quantity, q);
+      }
+    }
+  }
 });

@@ -685,6 +685,8 @@ export default Object.freeze({
   'med.dose.dayparts': '{parts} {unit}',
   'med.dose.asNeeded': 'zo nodig {dose}, maximaal {max} {unit} per dag',
   'med.error.number': 'Vul een getal groter dan 0 in, met hooguit drie decimalen.',
+  'med.error.decimalComma': 'Gebruik een komma voor decimalen en geen punt (dus 1000 of 0,5).',
+  'med.error.unitMismatch': 'De eenheid moet gelijk zijn aan die van de dosering.',
   'med.error.whole': 'Vul een geheel getal in binnen de grenzen.',
   'med.error.startAhead': 'De ingangsdatum ligt meer dan een jaar vooruit.',
   'med.error.maxPerDay': 'Bij zo nodig is een maximum per dag verplicht, niet kleiner dan één keer de dosis.',

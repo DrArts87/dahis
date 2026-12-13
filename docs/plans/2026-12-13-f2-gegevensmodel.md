@@ -71,6 +71,22 @@ de gebruiker op 2026-12-13:
   zoekt, heet `storedPatientRecordIds`, om verwarring met
   `patientRecordIds` in de controller te voorkomen.
 
+### Review PR #100 (2026-12-13)
+- **R1** (verwerkt): bij *zo nodig* past elk ingevuld dagdeel binnen het
+  maximum per dag, zoals één gift bij de frequentie.
+- **R2** (verwerkt): `quantityFor` geeft `null` als de uitkomst 0 is na
+  weergave of groter dan `MAX_QUANTITY`; de arts vult dan zelf in.
+- **Daarnaast**, rekenpunten (akkoord gebruiker 2026-12-13):
+  1. alleen de komma als decimaalteken in een formulier; een punt wordt
+     geweigerd, zodat "1.000" nooit stil 1 wordt;
+  2. de eenheid van een verstrekkingsverzoek is gelijk aan die van de
+     dosering van de afspraak;
+  3. overkoepelende tests: elk getal dat de app toont (`formatAmount`),
+     leest ze terug als hetzelfde getal; elke geldige dosering geeft een
+     zin in elke eenheid; elke voorzet past in een verzoek bij de eigen
+     afspraak. De hoeveelheid in letters (K3) komt in F4 in hetzelfde
+     deel van `medication.js`.
+
 ## In het kort
 F2 legt vast hoe medicatie in de kluis staat, zonder scherm. Er komen twee
 nieuwe soorten records: de **afspraak** met de patiënt (welk middel, welke
