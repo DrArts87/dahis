@@ -1,0 +1,94 @@
+{
+  "_uitleg": "Gedeelde testgevallen voor regels die zowel in Python (tools/) als in JavaScript (app/js/) staan; tests/test_regels.py en tests/regels.test.mjs lezen dit bestand. Alles verzonnen. Een BSN dat de 11-proef haalt staat hier nooit voluit: per voorvoegsel van acht cijfers staat welk laatste cijfer de proef haalt.",
+  "bsn": {
+    "prefixes": [
+      {
+        "prefix": "12345678",
+        "valid_last": [
+          2
+        ]
+      },
+      {
+        "prefix": "87654321",
+        "valid_last": [
+          9
+        ]
+      },
+      {
+        "prefix": "10000000",
+        "valid_last": [
+          9
+        ]
+      },
+      {
+        "prefix": "99999999",
+        "valid_last": [
+          0
+        ]
+      },
+      {
+        "prefix": "31415926",
+        "valid_last": [
+          5
+        ]
+      },
+      {
+        "prefix": "27182818",
+        "valid_last": [
+          3
+        ]
+      },
+      {
+        "prefix": "00000001",
+        "valid_last": [
+          2
+        ]
+      },
+      {
+        "prefix": "55555555",
+        "valid_last": [
+          0
+        ]
+      }
+    ],
+    "invalid": [
+      "000000000",
+      "123456780",
+      "111111111",
+      "987654320"
+    ],
+    "malformed": [
+      "12345678",
+      "1234567890",
+      "12345678a",
+      " 12345678",
+      "1234 5678"
+    ]
+  },
+  "icpc_code": {
+    "valid": [
+      "A01",
+      "Z99",
+      "A01.01",
+      "K86.02",
+      "W78"
+    ],
+    "invalid": [
+      "C01",
+      "E10",
+      "a01",
+      "A1",
+      "A001",
+      "A01.1",
+      "A01.001",
+      "A01.01.01",
+      "-30",
+      " A01",
+      "A01 ",
+      "",
+      "AA1",
+      "01A",
+      "A01."
+    ]
+  }
+}

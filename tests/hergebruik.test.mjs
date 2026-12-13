@@ -1,0 +1,186 @@
+// Bewaking van gedeelde code (plan docs/plans/2026-12-13-invoerregels.md):
+// een regel staat op één plek. Deze tests vallen om als er weer een kopie
+// ontstaat, als een bewuste afwijking verandert of als het register van
+// gegevens, de afbeeldingen of de bestandshulpen uit de pas lopen.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import vm from 'node:vm';
+import { CONTROL } from '../app/js/fields.js';
+import { FILE_CONTROL } from '../app/js/medicines.js';
+import { hex } from '../app/js/crypto.js';
+import { IMAGES } from '../app/js/dom.js';
+import { PATIENT_DATA, PATIENT_DATA_STATES } from '../app/js/patientstore.js';
+import { RECORD_SCHEMAS } from '../app/js/vault.js';
+import {
+  request, deleteDatabase, FileTooLargeError, isTooLarge, readChosenFile, maxUtf8Bytes,
+} from '../app/js/io.js';
+
+const JS_DIR = new URL('../app/js/', import.meta.url);
+const SOURCES = readdirSync(JS_DIR).filter((f) => f.endsWith('.js'))
+  .map((name) => ({ name, text: readFileSync(new URL(name, JS_DIR), 'utf8') }));
+
+// Patroon → het enige bestand waar het mag staan.
+const SINGLE_HOME = [
+  [/^export const CONTROL = |^const CONTROL = /m, 'fields.js'],
+  [/function isCalendarDate\(/, 'fields.js'],
+  [/function fold\(/, 'fields.js'],
+  [/function own\(/, 'fields.js'],
+  [/function (isObject|isDataObject)\(/, 'fields.js'],
+  [/function isPlainObject\(/, 'crypto.js'],
+  [/function (readDate|readText|readAmount|readWhole|readVersion|readRef|readUuid|addDays|formatAmount|formatDate)\(/, 'fields.js'],
+  [/function (request|deleteDatabase|readChosenFile|isTooLarge)\(/, 'io.js'],
+  [/function hex\(/, 'crypto.js'],
+  [/function newMeta\(/, 'vault.js'],
+  [/function emptyUnlocked\(/, 'controller.js'],
+];
+
+test('een gedeelde regel staat in één bestand', () => {
+  for (const [re, home] of SINGLE_HOME) {
+    const found = SOURCES.filter((s) => re.test(s.text)).map((s) => s.name);
+    assert.deepEqual(found, [home], String(re));
+  }
+});
+
+test('geen vaste getallen of formatters naast de gedeelde', () => {
+  for (const s of SOURCES) {
+    assert.ok(!/\{ min: 14 \}/.test(s.text), s.name + ': minimale wachtwoordlengte uit crypto.js');
+    assert.ok(!/new Intl\.NumberFormat\('nl-NL'\)\.format/.test(s.text), s.name + ': count() in app.js');
+    assert.ok(!/const fmt = new Intl\.NumberFormat/.test(s.text), s.name + ': count() in app.js');
+  }
+  const app = SOURCES.find((s) => s.name === 'app.js').text;
+  assert.equal((app.match(/new Intl\.NumberFormat\(/g) || []).length, 2, 'app.js: COUNT_FORMAT en number()');
+  assert.equal((app.match(/type: 'file'/g) || []).length, 1, 'app.js: bestandskiezers via filePicker()');
+  assert.equal((app.match(/new FileReader|\.arrayBuffer\(\)|\.text\(\)/g) || []).length, 0, 'app.js: bestanden via io.js');
+  assert.equal((app.match(/class: 'row-btn'/g) || []).length, 1, 'app.js: regels in een lijst via rowButton()');
+  assert.equal((app.match(/novalidate: true/g) || []).length, 3, 'app.js: form(), editForm() en het voorschrijversformulier (wacht op de handtekening)');
+  assert.equal((app.match(/ui\.lockedMode = /g) || []).length, 1, 'app.js: setLockedMode()');
+  const controller = SOURCES.find((s) => s.name === 'controller.js').text;
+  assert.equal((controller.match(/this\.say\('dossier\.invalid'\)/g) || []).length, 1, 'controller.js: rejectItem()');
+  assert.equal((controller.match(/this\.state\.(patients|dossier)\.find\(/g) || []).length, 2, 'controller.js: patientById() en itemById()');
+  const vault = SOURCES.find((s) => s.name === 'vault.js').text;
+  assert.equal((vault.match(/'Record bestaat niet'/g) || []).length, 1, 'vault.js: existingVersions()');
+});
+
+test('NFC-normalisatie alleen op de gedeelde plekken', () => {
+  const found = SOURCES.filter((s) => /normalize\('NFC'\)/.test(s.text)).map((s) => s.name).sort();
+  // fields.js (velden), crypto.js (wachtwoord, formaat) en naslag.js (alleen
+  // trimmen van ICPC-titels, bewust anders: I3).
+  assert.deepEqual(found, ['crypto.js', 'fields.js', 'naslag.js']);
+});
+
+test('bewust anders (I3): het CBG-bestand mag tab en regeleinde, verder hetzelfde als CONTROL', () => {
+  for (let c = 0; c <= 0x3000; c++) {
+    const ch = String.fromCharCode(c);
+    const expected = ch === '\t' || ch === '\n' ? false : CONTROL.test(ch);
+    assert.equal(FILE_CONTROL.test(ch), expected, 'U+' + c.toString(16));
+  }
+});
+
+test('bewust anders (I3): sw.js heeft een eigen hex(), gelijk aan die van crypto.js', () => {
+  const source = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8');
+  const m = /function hex\(buffer\) \{[\s\S]*?\n\}/.exec(source);
+  assert.ok(m, 'hex() in sw.js');
+  const swHex = vm.runInNewContext('(' + m[0] + ')', { Uint8Array, Array });
+  const bytes = new Uint8Array(256).map((_, i) => i);
+  assert.equal(swHex(bytes.buffer), hex(bytes));
+  assert.equal(swHex(new ArrayBuffer(0)), hex(new Uint8Array(0)));
+});
+
+test('register: elk gegevensdeel bij een patiënt heeft het schema dat de kluis kent', () => {
+  assert.ok(PATIENT_DATA.length > 0);
+  const kinds = PATIENT_DATA.map((e) => e.kind);
+  assert.equal(new Set(kinds).size, kinds.length, 'elk kind één keer');
+  for (const e of PATIENT_DATA) {
+    assert.equal(RECORD_SCHEMAS[e.kind], e.schema, e.kind);
+    assert.equal(typeof e.read, 'function', e.kind);
+    assert.ok(PATIENT_DATA_STATES.includes(e.state), e.kind);
+  }
+  assert.deepEqual([...PATIENT_DATA_STATES], ['dossier', 'medication']);
+});
+
+test('afbeeldingen: elk bestand uit IMAGES bestaat en elk bestand in img/ staat in IMAGES', () => {
+  const files = readdirSync(new URL('../app/img/', import.meta.url)).sort();
+  const named = Object.values(IMAGES).map((p) => p.replace(/^img\//, '')).sort();
+  assert.deepEqual(named, files);
+  const sw = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8');
+  for (const p of Object.values(IMAGES)) assert.ok(sw.includes("'" + p + "'"), p + ' in de service worker');
+});
+
+// --- io.js ------------------------------------------------------------------------------------
+
+function fakeRequest() {
+  const req = {};
+  return req;
+}
+
+test('io.request: succes en fout', async () => {
+  const ok = fakeRequest();
+  const p1 = request(ok);
+  ok.result = 42;
+  ok.onsuccess();
+  assert.equal(await p1, 42);
+  const bad = fakeRequest();
+  const p2 = request(bad);
+  bad.error = new Error('verzonnen fout');
+  bad.onerror();
+  await assert.rejects(p2, /verzonnen fout/);
+});
+
+test('io.deleteDatabase: geblokkeerd is geen fout; een fout gaat via error()', async () => {
+  let last;
+  const idb = { deleteDatabase: (name) => { last = { name }; return last; } };
+  let blocked = 0;
+  const p1 = deleteDatabase(idb, 'proef', { onBlocked: () => { blocked += 1; }, error: (c) => c });
+  assert.equal(last.name, 'proef');
+  last.onblocked();
+  last.onsuccess();
+  await p1;
+  assert.equal(blocked, 1);
+  const p2 = deleteDatabase(idb, 'proef', { error: (c) => new Error('gewrapt: ' + c.name) });
+  last.error = { name: 'UnknownError' };
+  last.onblocked();   // zonder onBlocked: geen fout
+  last.onerror();
+  await assert.rejects(p2, /gewrapt: UnknownError/);
+});
+
+test('io.readChosenFile: grootte eerst, daarna pas inlezen', async () => {
+  let read = 0;
+  const file = (size, text) => ({
+    size,
+    async arrayBuffer() { read += 1; return new TextEncoder().encode(text).buffer; },
+    async text() { read += 1; return text; },
+  });
+  await assert.rejects(readChosenFile(file(11, 'x'), 10), (e) => e instanceof FileTooLargeError);
+  assert.equal(read, 0, 'te groot: niet ingelezen');
+  assert.deepEqual(await readChosenFile(file(3, 'abc'), 10), new Uint8Array([97, 98, 99]));
+  assert.equal(await readChosenFile(file(3, 'abc'), 3, { as: 'text' }), 'abc');
+  assert.equal(isTooLarge({ size: 5 }, 4), true);
+  assert.equal(isTooLarge({}, 4), false);
+});
+
+test('io.maxUtf8Bytes: tekst met zoveel tekens past altijd', () => {
+  const samples = ['a', 'é', '€', '😀', 'ab€😀'];
+  for (const s of samples) {
+    assert.ok(new TextEncoder().encode(s).length <= maxUtf8Bytes(s.length), s);
+  }
+  assert.equal(maxUtf8Bytes(10), 30);
+});
+
+// I7: grenzen in teksten komen uit de constanten; op het scherm verandert niets.
+test('teksten met grenzen: dezelfde tekst als vóór de parameters', async () => {
+  const { t } = await import('../app/js/i18n.js');
+  const { MAX_BACKUP_BYTES } = await import('../app/js/crypto.js');
+  const { EARLIEST_DATE } = await import('../app/js/fields.js');
+  const { RETENTION_YEARS } = await import('../app/js/dossier.js');
+  const limits = { mib: MAX_BACKUP_BYTES / (1024 * 1024), year: EARLIEST_DATE.slice(0, 4) };
+  assert.equal(t('backup.tooLarge', limits), 'Back-up mislukt: het bestand zou groter worden dan 256 MiB.');
+  assert.equal(t('backup.tooBig', limits), 'Dit bestand is groter dan 256 MiB en wordt niet ingelezen.');
+  assert.equal(t('patient.error.date', limits), 'Geen geldige datum (niet in de toekomst, niet vóór 1900).');
+  assert.equal(t('dossier.error.date', limits), 'Geen geldige datum (niet in de toekomst, niet vóór 1900).');
+  assert.equal(t('retention.until', { date: '01-01-2046', years: RETENTION_YEARS }),
+    'Ten minste tot 01-01-2046: 20 jaar na de laatste wijziging (WGBO)');
+  const app = readFileSync(new URL('../app/js/app.js', import.meta.url), 'utf8');
+  assert.match(app, /mib: MAX_BACKUP_BYTES \/ \(1024 \* 1024\)/);
+  assert.match(app, /year: EARLIEST_DATE\.slice\(0, 4\)/);
+});
