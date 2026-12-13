@@ -509,8 +509,9 @@ export function validateAgreement(input, ctx = {}) {
 // --- Verstrekkingsverzoek -----------------------------------------------------------------
 
 // ctx.today begrenst de datum; ctx.agreement ({id, data, valid?}) is de
-// afspraak: zelfde patiënt en behandeling, niet gestaakt, leesbaar met een
-// geldige dosering, en dezelfde eenheid (met tabelversie) als de dosering.
+// afspraak: zelfde patiënt en behandeling, niet gestaakt, zelf geldig volgens
+// validateAgreement (met dosering), en dezelfde eenheid (met tabelversie) als
+// de dosering.
 export function validateRequest(input, ctx = {}) {
   const src = isObject(input) ? input : {};
   const c = new Collector();
@@ -531,16 +532,19 @@ export function validateRequest(input, ctx = {}) {
       c.fail('agreement_id', ERR.agreement);
     } else if (a.data.stopped === true) {
       c.fail('agreement_id', ERR.agreementStopped);
-    } else if (a.valid === false || !isObject(a.data.dose) || !unitOf(a.data.dose.unit, a.data.dose.unit_version)) {
-      // Onleesbare afspraak of zonder geldige dosering: geen verzoek, en dus
-      // ook geen vergelijking van de eenheid die overgeslagen wordt (review
-      // PR #100, R4).
-      c.fail('agreement_id', ERR.agreementUnreadable);
-    } else if (out.unit
-      && (a.data.dose.unit !== out.unit || a.data.dose.unit_version !== out.unit_version)) {
-      // Zelfde eenheid als de dosering, zodat de hoeveelheid en de
-      // berekening over hetzelfde gaan (review PR #100, rekenpunt 2).
-      c.fail('unit', ERR.unitMismatch);
+    } else {
+      // De afspraak moet zelf geldig zijn volgens dezelfde regels als bij het
+      // opslaan (zonder datumgrens), met een volledige dosering; anders geen
+      // verzoek, en dus ook geen eenheidscontrole die overgeslagen wordt
+      // (review PR #100, R4).
+      const checked = a.valid === false ? null : validateAgreement(a.data).data;
+      if (!checked || !checked.dose) {
+        c.fail('agreement_id', ERR.agreementUnreadable);
+      } else if (out.unit && (checked.dose.unit !== out.unit || checked.dose.unit_version !== out.unit_version)) {
+        // Zelfde eenheid als de dosering, zodat de hoeveelheid en de
+        // berekening over hetzelfde gaan (review PR #100, rekenpunt 2).
+        c.fail('unit', ERR.unitMismatch);
+      }
     }
   }
   return c.done(out);

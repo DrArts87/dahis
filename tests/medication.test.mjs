@@ -239,6 +239,12 @@ test('verzoek: velden, eenheid uit Tabel 25 en de afspraak', () => {
   assert.equal(validateRequest(input, { agreement: { id: id(1), data: { patient_id: PATIENT, treatment_id: TREATMENT } } }).errors.agreement_id, 'med.error.agreementUnreadable');
   assert.equal(validateRequest(input, { agreement: { id: id(1), data: Object.assign({}, a.data, { dose: Object.assign({}, a.data.dose, { unit: 'XX' }) }) } }).errors.agreement_id, 'med.error.agreementUnreadable');
   assert.ok(validateRequest(input, { agreement: Object.assign({ valid: true }, a) }).data);
+  // R4 (herreview): de afspraak zelf moet geldig zijn, ook zonder vlag valid.
+  const only = (data) => validateRequest(input, { agreement: { id: id(1), data: Object.assign({ patient_id: PATIENT, treatment_id: TREATMENT }, data) } }).errors.agreement_id;
+  assert.equal(only({ dose: { unit: 'C', unit_version: 12 } }), 'med.error.agreementUnreadable', 'alleen een eenheid');
+  assert.equal(only(Object.assign({}, a.data, { dose: Object.assign({}, a.data.dose, { amount: undefined }) })), 'med.error.agreementUnreadable', 'dosering zonder aantal');
+  assert.equal(only(Object.assign({}, a.data, { product: undefined })), 'med.error.agreementUnreadable', 'zonder product');
+  assert.equal(only(Object.assign({}, a.data, { episode_id: 'x' })), 'med.error.agreementUnreadable', 'ongeldige episode');
   // Review PR #100, rekenpunt 2: dezelfde eenheid als de dosering.
   assert.deepEqual(validateRequest(Object.assign({}, input, { unit: 'T' }), { agreement: a }).errors, { unit: 'med.error.unitMismatch' });
   assert.ok(validateRequest(Object.assign({}, input, { unit: 'T' })).data, 'zonder afspraak geen vergelijking (inlezen)');
