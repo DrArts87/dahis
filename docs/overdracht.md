@@ -154,6 +154,12 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 
    De rest staat in issues: #104 (`tools/dubbel.py`), #105 (canvas), #106
    (commentaar elders). Punt 5 (geschiedenis) is gedaan.
+
+   S is gebouwd en door Claude in de app getest. De weergave naar
+   `app/js/screens/` (S4) is uitgesteld (B3). Ze wordt de volgende
+   refactorstap, samen met #104, #106, het opdelen van `app.js` en
+   `controller.js` en testnamen zonder review-ID's; zie *Volgende
+   refactorstap* in het plan. Het moment wordt nog besloten.
 2. **F3** medicatieoverzicht en afspraken (#54), met de datumfout bij de
    ingangsdatum (I8). Vóór het plan vraagt Claude de gebruiker de
    verwachtingen per gebruikersroute (`CLAUDE.md` §4), bijvoorbeeld welke

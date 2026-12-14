@@ -33,6 +33,9 @@ const SINGLE_HOME = [
   [/function hex\(/, 'crypto.js'],
   [/function newMeta\(/, 'vault.js'],
   [/function emptyUnlocked\(/, 'controller.js'],
+  [/(SCREENS|SECRET_SUBS|PATIENT_SUBS|RESTORE_PARENT|WORK_SUBS) = (Object\.freeze|new Set)\(/, 'screens.js'],
+  [/function (loadedScreen|emptyLoaded)\(/, 'screens.js'],
+  [/async openLoaded\(|leaveLoaded\(sub\) \{/, 'controller.js'],
 ];
 
 test('een gedeelde regel staat in één bestand', () => {
@@ -183,4 +186,11 @@ test('teksten met grenzen: dezelfde tekst als vóór de parameters', async () =>
   const app = readFileSync(new URL('../app/js/app.js', import.meta.url), 'utf8');
   assert.match(app, /mib: MAX_BACKUP_BYTES \/ \(1024 \* 1024\)/);
   assert.match(app, /year: EARLIEST_DATE\.slice\(0, 4\)/);
+});
+
+test('laadschermen: één ingang en één leestoken', () => {
+  const controller = SOURCES.find((s) => s.name === 'controller.js').text;
+  assert.equal((controller.match(/\+\+this\.loadToken/g) || []).length, 1, 'controller.js: alleen openLoaded() geeft een token uit');
+  assert.equal((controller.match(/this\.loadedOpen = sub;/g) || []).length, 1, 'controller.js: alleen openLoaded() opent een laadscherm');
+  assert.ok(!/(audit|dossierLog|versions)Token/.test(controller), 'controller.js: geen eigen token per scherm');
 });

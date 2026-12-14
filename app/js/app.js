@@ -17,6 +17,7 @@ import {
   updateCheckDue,
 } from './controller.js';
 import { SETTINGS, PRESETS, isPreset } from './settings.js';
+import { PATIENT_SUBS, loadedScreen } from './screens.js';
 import { PRESCRIBER_FIELDS, PRESCRIBER_INPUT, formValues } from './prescriber.js';
 import { SignatureError, fromSource, fromFile, drawSignature } from './signature.js';
 import {
@@ -3046,10 +3047,26 @@ function haltedScreen() {
   });
 }
 
+// Weergave van elk laadscherm uit screens.js; een test controleert dat ze
+// er allemaal staan.
+const LOADED_VIEWS = Object.freeze({
+  audit: () => auditScreen(),
+  'dossier-log': () => dossierLogScreen(),
+  versions: () => versionsScreen(),
+});
+
+function loadedView(tab, sub, patient) {
+  const screen = loadedScreen(sub);
+  if (!screen || screen.tab !== tab || (PATIENT_SUBS.has(sub) && !patient)) return null;
+  return LOADED_VIEWS[sub]();
+}
+
 function readyScreen() {
   const { tab, sub } = app.state.work;
   const patient = openPatient();
   if (sub === 'search') return searchScreen();
+  const loaded = loadedView(tab, sub, patient);
+  if (loaded) return loaded;
   if (tab === 'more') {
     if (sub === 'patients') return allPatientsScreen();
     if (sub === 'patient-new') return patientFormScreen('new');
@@ -3059,7 +3076,6 @@ function readyScreen() {
     if (sub === 'data') return dataScreen();
     if (sub === 'backup') return backupScreen();
     if (sub === 'file-check') return fileCheckScreen();
-    if (sub === 'audit') return auditScreen();
     if (sub === 'erase') return eraseScreen(false);
     if (sub === 'about') return aboutScreen();
     if (sub === 'measure') return measureScreen();
@@ -3075,8 +3091,6 @@ function readyScreen() {
   if (sub === 'item-form' && app.state.itemForm) return itemFormScreen();
   if (sub === 'destroy') return destroyScreen();
   if (sub === 'overview') return overviewScreen();
-  if (sub === 'dossier-log') return dossierLogScreen();
-  if (sub === 'versions') return versionsScreen();
   return dossierScreen();
 }
 
