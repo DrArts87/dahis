@@ -45,10 +45,15 @@ wordt gepubliceerd; er gaan nooit gegevens naar GitHub.
 1. **Versienummer** (niet nodig voor de eerste publicatie, `0.1.0`): op een
    branch `python3 tools/release.py --versie X.Y.Z`, via een pull request
    naar `main` en *Squash and merge*.
-2. **Releasetekst en proeflijst**: na de merge geeft Claude de tekst voor
-   de release (titel, versie, codehash van `main`, korte omschrijving) en
-   vraagt om de release te maken (`CLAUDE.md` §3). De stappen staan
-   afvinkbaar op de *Dahis proeflijst* (hieronder).
+2. **Releasetekst en proeflijst** (*na de merge*): na het definitieve
+   akkoord van de gebruiker of de auditor en de merge geeft Claude in één
+   bericht de tekst voor de release (titel, versie, codehash uit
+   `app/sw.js` op `main`, korte omschrijving), het verzoek om de release te
+   maken, en de link naar de afvinkbare *Dahis proeflijst* (hieronder) met
+   de stappen voor de release en de proef op de telefoon. Pas in een
+   volgend bericht werkt Claude het ontwerpcanvas bij (voorstellen naar
+   *Productie*, [ontwerpcanvas](ui/ontwerpcanvas.md) stap 5). Claude maakt
+   zelf geen tags of releases.
 3. **Release maken**: *Releases → Draft a new release*:
    - *Choose a tag*: `vX.Y.Z` (nieuw), *Target*: `main`;
    - titel `vX.Y.Z`; in de notities de codehash (regel `CODE_HASH` in
@@ -81,6 +86,13 @@ repository; Claude vindt de lijst op naam, net als het
 - Claude leest de uitkomsten zelf terug (je hoeft ze niet over te typen),
   legt ze vast in het plan van die stap en stelt issues voor bij een
   afwijking.
+- Claude voert elke proefstap eerst zelf uit in de echte app (wegwerpprofiel,
+  verzonnen gegevens), voor zover dat zonder de telefoon kan. Zo komt er geen
+  stap op de lijst die het scherm onmogelijk maakt (zoals t8 van proef
+  0.9.2: de bestandskiezer biedt een groot bestand niet eens aan). Wat alleen
+  op de telefoon te zien is, staat als zodanig bij de stap.
+- Een proefstap die een gebruikersroute toetst, verwijst naar de
+  *Verwachtingen van de gebruiker* in het plan (`CLAUDE.md` §4).
 - Alleen verzonnen gegevens in de stappen en de opmerkingen; geen namen,
   BSN's of diagnoses (`CLAUDE.md` §1 *Nooit*).
 

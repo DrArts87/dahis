@@ -73,3 +73,23 @@ _Geschreven door Codex (OpenAI). Niet door een mens gecontroleerd vóór plaatsi
   repository.
 - **Geen ontwerpwijzigingen buiten de scope.** Een wens die niet uit deze PR
   volgt, wordt een voorstel voor een issue en geen bevinding.
+
+## Review bij een faseafsluiting
+
+Aan het eind van een fase vraagt de gebruiker een aparte ronde op het plan
+van de faseafsluiting ([`docs/faseafsluiting.md`](docs/faseafsluiting.md),
+stap 3). Die ronde gaat over de **aannames**, niet over de code:
+
+- Toets per aanname in de tabel of de bron klopt. Markeer een aanname die
+  alleen uit het plan van Claude komt.
+- Zoek tests die kunnen slagen terwijl de arts toch een verkeerde uitkomst
+  ziet, en verwachtingen die niet terug te voeren zijn op *Verwachtingen van
+  de gebruiker* (`CLAUDE.md` §4).
+- Noem eigen voorzieningen die meer onderhoud vragen dan bij het besluit
+  voorzien was, en wat eenvoudiger kan zonder verlies van aantoonbaar
+  gedrag.
+
+Gebruik dezelfde vorm als hierboven, met als oordeel per aanname *geldt*,
+*herzien* of *uitzoeken*. Wees bewust kritisch: dezelfde aanname
+overnemen omdat plan en code het eens zijn, is precies wat deze ronde moet
+voorkomen.
