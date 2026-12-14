@@ -8,21 +8,17 @@
 //   Opiumwetrecept (art. 3) en Reden verplicht (art. 6.11) uit de werkzame
 //   stoffen (wetlijsten.js). Afgeleid, niet gegarandeerd: de arts controleert.
 // - MedicineTable: zoeken op productnaam en werkzame stof, in het geheugen.
-// - MedicineStore: een eigen IndexedDB-database 'dahis-naslag', buiten de
-//   kluis en de back-up (besluit N1b). Bevat geen patiëntgegevens. Alles
-//   wissen wist ook deze database.
+// - Het document staat onder de sleutel MEDICATION_KEY in de opslag
+//   'dahis-naslag' (naslag.js), buiten de kluis en de back-up. Bevat geen
+//   patiëntgegevens.
 //
 // Homeopathische middelen (RVH) worden niet opgenomen (besluit N3).
 import { hex } from './crypto.js';
-import { request, deleteDatabase } from './io.js';
 import {
   LISTS_VERSION, fold, opiumMatch, reasonMatch, isArt82a, ART8_2A_MAX_MG, ART8_2A_MAX_PERCENT,
 } from './wetlijsten.js';
 
-export const MEDICINE_DB = 'dahis-naslag';
-export const MEDICINE_DB_VERSION = 1;
-const OBJECT_STORE = 'naslag';
-const DOC_KEY = 'medication';
+export const MEDICATION_KEY = 'medication';
 export const NASLAG_FORMAT_VERSION = 1;
 export const MAX_CSV_CHARS = 64 * 1024 * 1024;
 const MAX_PRODUCTS = 100000;
@@ -37,7 +33,7 @@ export const CBG_COLUMNS = Object.freeze([
   'SMPC_VORIGE_VERSIE', 'SMPC_VORIGE_VORIGE_VERSIE',
 ]);
 const COL = Object.freeze(Object.fromEntries(CBG_COLUMNS.map((c, i) => [c, i])));
-// Bewust anders dan CONTROL in fields.js (plan invoerregels, I3): het
+// Bewust anders dan CONTROL in fields.js: het
 // CBG-bestand wordt per regel gecontroleerd en bevat tabs, die clean() tot
 // een spatie maakt. Alleen tab en regeleinde mogen hier extra; een test
 // legt dat verschil vast.
@@ -95,10 +91,10 @@ export function statusCodes(status) {
 const UNIT = '(microgram|nanogram|mcg|µg|mg|mmol|ml|g|i\\.e\\.|ie|eenheden|e|%)';
 // Een getal begint niet midden in een ander getal. Een punt gevolgd door
 // groepen van precies drie cijfers is een duizendtal ("10.000 eenheden"),
-// behalve na een voorloopnul ("0.125 mg" is een decimaal getal, R5);
+// behalve na een voorloopnul ("0.125 mg" is een decimaal getal);
 // elke andere punt of komma is een decimaalteken ("0.5 mg", "0,5 mg"). Een
 // getal dat daarna nog met een punt of komma doorloopt ("10.000,5"), wordt
-// niet gelezen (review PR #98, R1).
+// niet gelezen.
 const NUMBER = '([1-9]\\d{0,2}(?:\\.\\d{3})+|\\d+(?:[.,]\\d+)?)(?!\\d|[.,]\\d)';
 const NUM = '(?<![\\d.,])' + NUMBER;
 const PER = '(?:\\s*\\/\\s*(?:' + NUMBER + ')?\\s*(ml|g|dosis|l)(?![a-z]))?';
@@ -207,7 +203,7 @@ export function derive(product) {
   p.reason = reasonAssessment(p).reason;
   const subs = p.substances.map(fold);
   p.group = subs.slice().sort().join('+') + '|' + fold(p.form) + '|' + fold(p.strength || '').replace(/\s/g, '');
-  // Ook de ATC-code en -naam, zodat zoeken op de code werkt (review PR #98, R3).
+  // Ook de ATC-code en -naam, zodat zoeken op de code werkt.
   p.find = fold(p.name) + '\n' + subs.join(' ') + '\n' + fold(p.atc) + ' ' + fold(p.atcName);
   return p;
 }
@@ -289,7 +285,7 @@ export function parseCbgCsv(text) {
 export function buildDocument(text, { loadedAt, sha256 }) {
   const parsed = parseCbgCsv(text);
   return {
-    format: 'dahis-naslag', format_version: NASLAG_FORMAT_VERSION, kind: 'medication', source: 'cbg',
+    format: 'dahis-naslag', format_version: NASLAG_FORMAT_VERSION, kind: MEDICATION_KEY, source: 'cbg',
     stand: parsed.stand, sha256: sha256 || null, loaded_at: loadedAt, skipped: parsed.skipped,
     duplicates: parsed.duplicates,
     lists_version: LISTS_VERSION, count: parsed.products.length,
@@ -306,7 +302,7 @@ export function refreshDocument(doc) {
 
 export function validDocument(doc) {
   return Boolean(doc) && doc.format === 'dahis-naslag' && doc.format_version === NASLAG_FORMAT_VERSION
-    && doc.kind === 'medication' && Array.isArray(doc.products) && doc.products.length > 0;
+    && doc.kind === MEDICATION_KEY && Array.isArray(doc.products) && doc.products.length > 0;
 }
 
 // --- Zoeken -----------------------------------------------------------------------------
@@ -348,64 +344,6 @@ export class MedicineTable {
     }
     ranked.sort((a, b) => a[0] - b[0] || (a[1].find < b[1].find ? -1 : a[1].find > b[1].find ? 1 : 0));
     return { total: ranked.length, items: ranked.slice(0, limit).map((r) => r[1]) };
-  }
-}
-
-// --- Opslag (IndexedDB 'dahis-naslag') --------------------------------------------
-
-export class MedicineStore {
-  constructor({ indexedDB = globalThis.indexedDB, name = MEDICINE_DB } = {}) {
-    this.indexedDB = indexedDB || null;
-    this.name = name;   // alleen tests kiezen een andere naam
-  }
-
-  open() {
-    if (!this.indexedDB) return Promise.reject(new MedicineError('storage', 'geen IndexedDB'));
-    return new Promise((resolve, reject) => {
-      const req = this.indexedDB.open(this.name, MEDICINE_DB_VERSION);
-      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(OBJECT_STORE)) req.result.createObjectStore(OBJECT_STORE); };
-      req.onsuccess = () => { const db = req.result; db.onversionchange = () => db.close(); resolve(db); };
-      req.onerror = () => reject(new MedicineError('storage', req.error ? req.error.name : ''));
-      req.onblocked = () => reject(new MedicineError('storage', 'blocked'));
-    });
-  }
-
-  // Het bewaarde document of null. De verbinding gaat meteen weer dicht.
-  async load() {
-    if (!this.indexedDB) return null;
-    const db = await this.open();
-    try {
-      const doc = await request(db.transaction(OBJECT_STORE, 'readonly').objectStore(OBJECT_STORE).get(DOC_KEY));
-      return validDocument(doc) ? doc : null;
-    } finally {
-      db.close();
-    }
-  }
-
-  // Vervangt het document in één transactie; mislukt het, dan blijft het oude.
-  async save(doc) {
-    const db = await this.open();
-    try {
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction(OBJECT_STORE, 'readwrite');
-        tx.objectStore(OBJECT_STORE).put(doc, DOC_KEY);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(new MedicineError('storage', tx.error ? tx.error.name : ''));
-        tx.onabort = () => reject(new MedicineError('storage', tx.error ? tx.error.name : 'abort'));
-      });
-    } finally {
-      db.close();
-    }
-  }
-
-  // Slaagt pas als IndexedDB het wissen bevestigt. Houdt een andere
-  // verbinding de database open, dan meldt onBlocked dat; het verzoek blijft
-  // staan en slaagt zodra die verbinding sluit (review PR #98, R4).
-  async clear({ onBlocked = null } = {}) {
-    if (!this.indexedDB) return;
-    await deleteDatabase(this.indexedDB, this.name, {
-      onBlocked, error: (cause) => new MedicineError('storage', cause ? cause.name : ''),
-    });
   }
 }
 

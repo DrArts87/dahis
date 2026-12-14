@@ -11,14 +11,12 @@ const REFERENCE = /(\/\/|^\s*\/?\*).*?(#\d+|\breview\b|\bPR\b|\b[RPWIEDB]\d+\b)/
 const ALLOWED = Object.freeze({
   'js/app.js': 71,
   'js/benchmark.js': 1,
-  'js/controller.js': 82,
+  'js/controller.js': 81,
   'js/crypto.js': 5,
   'js/dom.js': 5,
   'js/dossier.js': 9,
   'js/fields.js': 5,
-  'js/medication.js': 16,
-  'js/medicines.js': 5,
-  'js/naslag.js': 3,
+  'js/medication.js': 14,
   'js/patient.js': 8,
   'js/patientstore.js': 7,
   'js/prescriber.js': 2,
@@ -26,7 +24,6 @@ const ALLOWED = Object.freeze({
   'js/signature.js': 1,
   'js/store.js': 3,
   'js/vault.js': 15,
-  'js/wetlijsten.js': 2,
   'sw.js': 4,
 });
 

@@ -1,0 +1,20 @@
+export default {"table":54,"version":5,"name":"Reden stoppen of wijzigen van voorschrift","published":"2024-06","source":"NHG-Tabel 54 Reden stoppen of wijzigen van voorschrift, versie 5",
+ "codes": [
+  {"code":"1","text":"overgevoeligheid","note":"bijwerking / allergie / intolerantie"},
+  {"code":"2","text":"contra-indicatie","note":"comorbiditeit (dwz. diagnose)"},
+  {"code":"3","text":"interactie"},
+  {"code":"4","text":"geen of onvoldoende effect"},
+  {"code":"5","text":"te sterk effect","note":"instellen/bijstellen dosering in relatie tot beoogd effect of neveneffect"},
+  {"code":"6","text":"verandering in labwaarde"},
+  {"code":"7","text":"aanpassing toedieningswijze"},
+  {"code":"8","text":"indicatie vervallen"},
+  {"code":"9","text":"ander voorschrijfbeleid","note":"wijzigen medicatie ivm. ander voorschrijfbeleid (bv. 1ste / 2de lijn)"},
+  {"code":"10","text":"wens patiënt"},
+  {"code":"11","text":"leveringstekort"},
+  {"code":"12","text":"correctie","note":"op eerder, foutief voorschrift"},
+  {"code":"13","text":"hervatten beleid vorige voorschrijver","note":"bijvoorbeeld na ontslag uit ziekenhuis, het hervatten van het beleid van de huisarts"},
+  {"code":"14","text":"opname","note":"stoppen of wijzigen bij opname in ziekenhuis of andere instelling"},
+  {"code":"15","text":"geplande procedure","note":"(tijdelijk) stoppen of wijzigen medicatie tbv een geplande procedure"},
+  {"code":"16","text":"loopt in andere medicamenteuze behandeling"},
+  {"code":"17","text":"overig"}
+ ]}

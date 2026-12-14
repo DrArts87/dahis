@@ -129,7 +129,9 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 | `app/js/fields.js` | Gedeelde invoerregels en foutcodes |
 | `app/js/io.js` | IndexedDB-verzoek en database wissen; een gekozen bestand inlezen na de controle van de grootte |
 | `app/js/patient.js`, `prescriber.js`, `dossier.js`, `medication.js`, `patientstore.js` | Velden en regels per gegeven (op `fields.js`); `patientstore.js` met het register `PATIENT_DATA` |
-| `app/js/wetlijsten.js`, `app/js/medicines.js`, `app/js/naslag.js` | Wetlijsten; naslag geneesmiddelen uit het CBG-bestand in IndexedDB `dahis-naslag`; ICPC-naslag (nog in `localStorage`, #97) |
+| `app/js/naslag.js`, `app/naslag/` | De enige ingang voor naslag: meegeleverde NHG-tabellen (4, 25, 42, 54, 55) en wetlijsten, één bestand per tabelversie, bevroren met een SHA-256-test; `NaslagStore` voor IndexedDB `dahis-naslag` |
+| `app/js/icpc.js`, `app/js/medicines.js`, `app/js/wetlijsten.js` | ICPC-lezer (de tabel laadt de gebruiker zelf in); naslag geneesmiddelen uit het CBG-bestand; vergelijken met de wetlijsten |
+| `app/js/screens.js` | Register van de werkschermen en de laadschermen |
 | `app/js/vault.js` | Bewerkingen op de opslag als voorbereide transacties; termijn van de volledige controle; logboek; back-up maken, controleren en terugzetten, lezer per formaatnummer |
 | `app/js/store.js` | IndexedDB (`IdbBackend`, `durability: 'strict'`), `WriteQueue`, Web Lock, opslagstatus |
 | `tools/` | `release.py`, `iconen.py`, `privacy_check.py`, `ci_selectie.py`, `naslag_icpc.py`, `codex_review.py` |

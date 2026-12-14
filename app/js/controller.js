@@ -59,13 +59,17 @@ import {
   DOSSIER_KINDS, HYPERSENSITIVITY_KINDS, DOSSIER_SCHEMA, EPISODE_KIND, OVERVIEW_MODES, validateItem, mergeInput, isOpen,
   retentionUntil,
 } from './dossier.js';
-import { NaslagStore, NaslagError, defaultStorage } from './naslag.js';
+import { NaslagStore, NaslagStoreError } from './naslag.js';
+import {
+  NaslagError, IcpcTable, parseNaslag, ICPC_KEY, icpcDocument, icpcFromDocument, readLegacyIcpc, hasLegacyIcpc,
+  removeLegacyIcpc, defaultStorage,
+} from './icpc.js';
 import { readChosenFile, FileTooLargeError } from './io.js';
 import {
   WORK_SUBS, SECRET_SUBS, PATIENT_SUBS, RESTORE_PARENT, loadedScreen, emptyLoaded,
 } from './screens.js';
 import {
-  MedicineStore, MedicineError, MedicineTable, buildDocument, refreshDocument, sha256Hex,
+  MedicineError, MedicineTable, MEDICATION_KEY, buildDocument, refreshDocument, validDocument, sha256Hex,
 } from './medicines.js';
 
 export const ERASE_WORD = 'WISSEN';
@@ -388,11 +392,11 @@ export class AppController {
       storageStatus,
       requestPersist,
       workStore: null,
-      // Naslag op het toestel (ICPC, besluit 8): localStorage, buiten de kluis.
-      naslagStore: new NaslagStore(defaultStorage()),
-      // Naslag geneesmiddelen (F1, besluit N1b): eigen IndexedDB-database
+      // Naslag op het toestel (ICPC en geneesmiddelen): de IndexedDB-database
       // 'dahis-naslag', buiten de kluis en de back-up.
-      medicineStore: new MedicineStore(),
+      naslagStore: new NaslagStore(),
+      // De plek van de ICPC vóór 0.9.3, om eenmalig over te zetten.
+      legacyStorage: defaultStorage(),
       sha256: (text) => sha256Hex(text),
       // PBKDF2-rondes voor nieuwe wraps en de grens van de KDF-upgrade. De app
       // laat dit altijd op de standaard; alleen tests kiezen minder (#26).
@@ -460,7 +464,8 @@ export class AppController {
       itemForm: null,             // {kind, id, mode} van het formulier
       itemErrors: {},             // veld -> tekstsleutel van de fout bij opslaan
       destroyedNumber: null,      // patiëntnummer van het zojuist vernietigde dossier
-      naslag: null,               // {version, published, count, additions, loadedAt} of null
+      naslag: null,               // ICPC: {version, published, count, additions, loadedAt} of null
+      icpcStatus: 'loading',      // loading | ready | none | error
       medicines: null,            // naslag geneesmiddelen: {stand, count, skipped, loadedAt, sha256} of null (F1)
       medicinesStatus: 'loading', // loading | ready | none | error
       medicineMeasurement: null,  // {count, openMs, searchMs} (Meer → Snelheid meten)
@@ -816,7 +821,7 @@ export class AppController {
       return;
     }
     if (this.queue) this.queue.onCheck = (event) => this.onQueueCheck(event);
-    this.loadNaslag();
+    this.icpcLoading = this.loadIcpc();
     this.medicinesLoading = this.loadMedicines();
     const store = this.backend.store;
     if (isEmpty(store)) {
@@ -1727,14 +1732,43 @@ export class AppController {
 
   // --- Naslag (ICPC, buiten de kluis) -----------------------------------------------
 
-  loadNaslag() {
-    const loaded = this.deps.naslagStore.load();
-    this.applyNaslag(loaded);
+  // Leest de ICPC uit 'dahis-naslag'. Staat hij daar nog niet, maar wel op
+  // de oude plek (localStorage), dan eerst overzetten: controleren,
+  // wegschrijven en pas daarna de oude plek wissen. Lukt het wegschrijven
+  // niet, dan blijft de oude plek in gebruik en volgt bij het volgende
+  // opstarten een nieuwe poging.
+  async loadIcpc() {
+    const store = this.deps.naslagStore;
+    const legacy = this.deps.legacyStorage;
+    let loaded = null;
+    try {
+      loaded = icpcFromDocument(await store.load(ICPC_KEY));
+    } catch (err) {
+      loaded = readLegacyIcpc(legacy);
+      this.applyIcpc(loaded, loaded ? 'ready' : 'error');
+      return;
+    }
+    if (loaded) {
+      removeLegacyIcpc(legacy);
+    } else if (hasLegacyIcpc(legacy)) {
+      const old = readLegacyIcpc(legacy);
+      if (old) {
+        try {
+          await store.save(ICPC_KEY, icpcDocument(old.text, old.loadedAt));
+          removeLegacyIcpc(legacy);
+        } catch (err) {
+          // de oude plek blijft werken
+        }
+        loaded = old;
+      }
+    }
+    this.applyIcpc(loaded, loaded ? 'ready' : 'none');
   }
 
-  applyNaslag(loaded) {
+  applyIcpc(loaded, status) {
     this.icpc = loaded ? loaded.table : null;
     this.set({
+      icpcStatus: status,
       naslag: loaded ? {
         version: loaded.table.version, published: loaded.table.published, count: loaded.table.count,
         additions: loaded.table.additionCount, loadedAt: loaded.loadedAt,
@@ -1742,16 +1776,30 @@ export class AppController {
     });
   }
 
-  // Een gekozen ICPC-bestand inladen (Instellingen → Naslag). Een ongeldig
-  // bestand verandert niets.
-  importNaslag(textValue) {
+  // Een gekozen ICPC-bestand inladen (Meer → Algemeen → Naslag). Een
+  // ongeldig bestand of een mislukte opslag verandert niets.
+  async importNaslag(textValue) {
     if (this.state.view !== 'ready' || this.state.busy) return false;
+    let table;
     try {
-      this.applyNaslag(this.deps.naslagStore.save(textValue, this.now()));
+      table = new IcpcTable(parseNaslag(textValue));
     } catch (err) {
       this.say(err instanceof NaslagError ? 'naslag.invalid' : 'error.unexpected', { name: err.name || 'Error' });
       return false;
     }
+    const loadedAt = this.now();
+    this.set({ busy: true, message: null });
+    try {
+      await this.deps.naslagStore.save(ICPC_KEY, icpcDocument(textValue, loadedAt));
+    } catch (err) {
+      this.set({ busy: false });
+      if (err instanceof NaslagStoreError) this.say('naslag.storage');
+      else this.say('error.unexpected', { name: err.name || 'Error' });
+      return false;
+    }
+    removeLegacyIcpc(this.deps.legacyStorage);
+    this.set({ busy: false });
+    this.applyIcpc({ table, loadedAt }, 'ready');
     this.say('naslag.loaded');
     return true;
   }
@@ -1761,12 +1809,13 @@ export class AppController {
   async loadMedicines() {
     let doc = null;
     try {
-      doc = await this.deps.medicineStore.load();
+      doc = await this.deps.naslagStore.load(MEDICATION_KEY);
+      if (!validDocument(doc)) doc = null;
       if (doc) {
         const fresh = refreshDocument(doc);
         if (fresh !== doc) {
           // Nieuwere wetlijsten: kenmerken opnieuw afgeleid en bewaard.
-          try { await this.deps.medicineStore.save(fresh); } catch (err) { /* volgende keer opnieuw */ }
+          try { await this.deps.naslagStore.save(MEDICATION_KEY, fresh); } catch (err) { /* volgende keer opnieuw */ }
         }
         doc = fresh;
       }
@@ -1796,10 +1845,10 @@ export class AppController {
     try {
       const sha256 = await this.deps.sha256(textValue);
       doc = buildDocument(textValue, { loadedAt: this.now(), sha256 });
-      await this.deps.medicineStore.save(doc);
+      await this.deps.naslagStore.save(MEDICATION_KEY, doc);
     } catch (err) {
       this.set({ busy: false });
-      if (err instanceof MedicineError) {
+      if (err instanceof MedicineError || err instanceof NaslagStoreError) {
         this.say(MEDICINE_ERROR_TEXT[err.code + 'Error'] || 'medicines.invalid', { detail: err.detail });
       } else {
         this.say('error.unexpected', { name: err.name || 'Error' });
@@ -1823,7 +1872,7 @@ export class AppController {
     try {
       const timer = this.deps.timer;
       const t0 = timer();
-      const doc = refreshDocument(await this.deps.medicineStore.load());
+      const doc = refreshDocument(await this.deps.naslagStore.load(MEDICATION_KEY));
       const table = new MedicineTable(doc);
       const t1 = timer();
       for (const q of MEASURE_MEDICINE_QUERIES) table.search(q);
@@ -2282,13 +2331,13 @@ export class AppController {
     this.storage = null;
     this.erasing = false;
     try { await this.deps.workStore.clear(); } catch (err) { /* de database is al gewist */ }
-    // Ook de naslag op het toestel (besluit 8).
-    this.deps.naslagStore.clear();
+    // Ook de naslag op het toestel, met de oude plek van de ICPC.
+    removeLegacyIcpc(this.deps.legacyStorage);
     this.icpc = null;
     // Wacht tot IndexedDB het wissen van de naslag bevestigt; mislukt het,
-    // dan meldt Alles wissen dat (review PR #98, R4).
+    // dan meldt Alles wissen dat.
     try {
-      await this.deps.medicineStore.clear({ onBlocked: () => this.say('erase.waiting') });
+      await this.deps.naslagStore.clear({ onBlocked: () => this.say('erase.waiting') });
     } catch (err) {
       ok = false;
     }

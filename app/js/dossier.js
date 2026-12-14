@@ -13,6 +13,7 @@
 //
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1);
 // geen inhoud van NHG-Tabel 24 (CLAUDE.md §4, inzage alleen onder fair use).
+import { codes } from './naslag.js';
 import {
   own, isDataObject, checkSpec, readRef, readStored, storedValue, mergeForm, textRule, dateRule, isCalendarDate,
   VERSION_TEXT_RE,
@@ -29,7 +30,7 @@ export const HYPERSENSITIVITY_KINDS = Object.freeze([MED_KIND, OTHER_KIND]);
 export const DOSSIER_SCHEMA = 1;
 
 // NHG-Tabel 55 (ernst overgevoeligheidsreactie).
-export const SEVERITIES = Object.freeze(['1', '2', '3']);
+export const SEVERITIES = Object.freeze(codes('severity'));
 
 export const ICPC_CODE_RE = /^[ABDFHKLNPRSTUWXYZ]\d{2}(?:\.\d{2})?$/;
 

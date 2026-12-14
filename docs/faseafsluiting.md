@@ -36,6 +36,9 @@ ziet. De eerste refactorstap was het
 | Opruimen bij vergrendelen, stoppen en wissen | `forgetUnlocked` en `emptyUnlocked` in `controller.js` |
 | Opzoeken en weigeren in de controller | `patientById`, `itemById`, `rejectItem`, `readSingle`, `reloadAndCheck` in `controller.js` |
 | Gegevens bij een patiënt (kinds, schema, lezer) | het register `PATIENT_DATA` in `app/js/patientstore.js` |
+| Laadschermen (tabblad, inhoud, leesfunctie, scherm eronder) en alle werkschermen | de registers `LOADED_SCREENS` en `SCREENS` in `app/js/screens.js`; de weergave in `LOADED_VIEWS` in `app.js` |
+| NHG-tabellen en wetlijsten (codes, omschrijvingen, versies) | `app/naslag/*.js`, alleen via `app/js/naslag.js` (`table`, `codes`, `entry`, `text`) |
+| Opslag van de ingeladen naslag (ICPC, geneesmiddelen) | `NaslagStore` in `app/js/naslag.js`, een document per soort |
 | Grenzen in teksten | constanten als parameter in de tekst (`TEXT_LIMITS` in `app.js`) |
 | Regels in Python én JavaScript | gedeelde testgevallen in `tests/fixtures/regels.json` |
 

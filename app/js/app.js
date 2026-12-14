@@ -10,7 +10,7 @@ import { MIN_PASSWORD_LENGTH, MAX_BACKUP_BYTES } from './crypto.js';
 import { EARLIEST_DATE } from './fields.js';
 import { readChosenFile, maxUtf8Bytes } from './io.js';
 import { MAX_CSV_CHARS } from './medicines.js';
-import { MAX_NASLAG_BYTES } from './naslag.js';
+import { MAX_NASLAG_BYTES } from './icpc.js';
 import { LISTS_VERSION, LISTS_SOURCES } from './wetlijsten.js';
 import {
   AppController, ERASE_WORD, MEASURE_ITERATIONS, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, MEASURE_PATIENTS, backupDue,
@@ -18,6 +18,7 @@ import {
 } from './controller.js';
 import { SETTINGS, PRESETS, isPreset } from './settings.js';
 import { PATIENT_SUBS, loadedScreen } from './screens.js';
+import { text as naslagText } from './naslag.js';
 import { PRESCRIBER_FIELDS, PRESCRIBER_INPUT, formValues } from './prescriber.js';
 import { SignatureError, fromSource, fromFile, drawSignature } from './signature.js';
 import {
@@ -1275,10 +1276,11 @@ const PATIENT_HINT = {
   initials: k('patient.hint.initials'), name_usage: k('patient.hint.name_usage'), sex: k('patient.hint.sex'),
   bsn: k('patient.hint.bsn'), relation: k('patient.hint.relation'),
 };
-const USAGE_LABEL = {
-  N: k('patient.usage.N'), E: k('patient.usage.E'), EN: k('patient.usage.EN'), NE: k('patient.usage.NE'), P: k('patient.usage.P'),
-};
-const SEX_LABEL = { O: k('patient.sex.O'), M: k('patient.sex.M'), V: k('patient.sex.V'), N: k('patient.sex.N') };
+// Omschrijving uit een NHG-tabel (naslag.js), met een hoofdletter als label.
+function codeLabel(kind, code) {
+  const s = naslagText(kind, code);
+  return s === null ? '' : s.charAt(0).toUpperCase() + s.slice(1);
+}
 const PATIENT_ERRORS = [
   k('patient.error.required'), k('patient.error.text'), k('patient.error.choice'), k('patient.error.initials'),
   k('patient.error.date'), k('patient.error.bsn'), k('patient.error.postcode'), k('patient.error.phone'),
@@ -1346,8 +1348,8 @@ function patientInput(name, start, errors) {
   let input;
   if (name === 'name_usage' || name === 'sex') {
     const options = name === 'name_usage'
-      ? NAME_USAGES.map((c) => [c, t(USAGE_LABEL[c])])
-      : [['', t('patient.sex.none')]].concat(SEXES.map((c) => [c, t(SEX_LABEL[c])]));
+      ? NAME_USAGES.map((c) => [c, codeLabel('name_usage', c)])
+      : [['', t('patient.sex.none')]].concat(SEXES.map((c) => [c, codeLabel('sex', c)]));
     const cur = patientField(name, start) || (name === 'name_usage' ? 'N' : '');
     input = el('select', {
       id, name: id, 'aria-invalid': err ? 'true' : null, 'aria-describedby': described,
@@ -1474,7 +1476,9 @@ function patientFormScreen(mode) {
 
 const SEX_SYMBOL = { M: '\u2642\uFE0E', V: '\u2640\uFE0E', N: '\u26A7\uFE0E' };   // N: transgendersymbool (besluit 2026-11-28)
 const KIND_LABEL = { [MED_KIND]: k('dossier.kind.med'), [OTHER_KIND]: k('dossier.kind.other') };
-const SEVERITY_LABEL = { '': k('dossier.severity.none'), 1: k('dossier.severity.1'), 2: k('dossier.severity.2'), 3: k('dossier.severity.3') };
+function severityLabel(code) {
+  return code ? codeLabel('severity', code) : t('dossier.severity.none');
+}
 const DOSSIER_ERRORS = [
   k('dossier.error.required'), k('dossier.error.text'), k('dossier.error.choice'), k('dossier.error.date'),
   k('dossier.error.icpc'), k('dossier.error.icpcUnknown'), k('dossier.error.endBeforeStart'), k('dossier.error.unknown'),
@@ -1484,7 +1488,7 @@ function patientLine(d) {
   const sex = d.sex && SEX_SYMBOL[d.sex] ? d.sex : null;
   return [
     el('span', { class: 'sex', 'aria-hidden': 'true' }, sex ? SEX_SYMBOL[sex] : '?'),
-    el('span', { class: 'sr-only' }, t('patient.field.sex') + ' ' + t(d.sex ? SEX_LABEL[d.sex] : k('patient.sex.none')).toLowerCase() + ', '),
+    el('span', { class: 'sr-only' }, t('patient.field.sex') + ' ' + (d.sex ? codeLabel('sex', d.sex) : t('patient.sex.none')).toLowerCase() + ', '),
     el('strong', {}, displayName(d)),
     ' · ' + [formatDate(d.birth_date), d.number].filter(Boolean).join(' · '),
   ];
@@ -1525,7 +1529,7 @@ function sinceText(d) {
 
 function hypDetail(it) {
   const d = it.data;
-  return [t(KIND_LABEL[it.kind]), d.reaction, d.severity ? t(SEVERITY_LABEL[d.severity]).toLowerCase() : null, sinceText(d)]
+  return [t(KIND_LABEL[it.kind]), d.reaction, d.severity ? severityLabel(d.severity).toLowerCase() : null, sinceText(d)]
     .filter(Boolean).join(' · ');
 }
 
@@ -1616,13 +1620,13 @@ function patientDataScreen() {
   add(k('patient.field.number'), d.number);
   add('patient.field.family_name', [d.family_prefix, d.family_name].filter(Boolean).join(' '));
   add('patient.field.partner_name', [d.partner_prefix, d.partner_name].filter(Boolean).join(' '));
-  add('patient.field.name_usage', d.name_usage ? t(USAGE_LABEL[d.name_usage]) : '');
+  add('patient.field.name_usage', d.name_usage ? codeLabel('name_usage', d.name_usage) : '');
   add('patient.field.pseudonym', d.pseudonym);
   add('patient.field.given_names', d.given_names);
   add('patient.field.initials', d.initials);
   add('patient.field.call_name', d.call_name);
   add('patient.field.birth_date', formatDate(d.birth_date));
-  add('patient.field.sex', d.sex ? t(SEX_LABEL[d.sex]) : '');
+  add('patient.field.sex', d.sex ? codeLabel('sex', d.sex) : '');
   add('patient.multipleBirth', d[MULTIPLE_BIRTH] ? t('common.yes') : '');
   add('patient.field.relation', d.relation ? t(RELATION_LABEL[d.relation]) : '');
   add('patient.field.bsn', d.bsn);
@@ -1665,7 +1669,7 @@ function itemScreen() {
       [k('dossier.kind'), t(KIND_LABEL[it.kind])],
       [it.kind === MED_KIND ? k('dossier.field.agent') : k('dossier.field.agentOther'), d.agent],
       [k('dossier.field.reaction'), d.reaction],
-      [k('dossier.field.severity'), d.severity ? t(SEVERITY_LABEL[d.severity]) : ''],
+      [k('dossier.field.severity'), d.severity ? severityLabel(d.severity) : ''],
       [k('dossier.field.source'), d.source],
       [k('dossier.field.start_date_hyp'), formatDate(d.start_date)],
       [k('dossier.field.end_date'), formatDate(d.end_date)],
@@ -1750,7 +1754,7 @@ function versionRows(kind, d) {
     [k('dossier.kind'), KIND_LABEL[kind] ? t(KIND_LABEL[kind]) : ''],
     [kind === MED_KIND ? k('dossier.field.agent') : k('dossier.field.agentOther'), d.agent || ''],
     [k('dossier.field.reaction'), d.reaction || ''],
-    [k('dossier.field.severity'), d.severity ? t(SEVERITY_LABEL[d.severity]) : ''],
+    [k('dossier.field.severity'), d.severity ? severityLabel(d.severity) : ''],
     [k('dossier.field.source'), d.source || ''],
     [k('dossier.field.start_date_hyp'), date(d.start_date)],
     [k('dossier.field.end_date'), date(d.end_date)],
@@ -1853,7 +1857,7 @@ function severityInput(start, errors) {
       [''].concat(SEVERITIES).map((v) => el('button', {
         type: 'button', class: cur === v ? 'choice on' : 'choice', 'aria-pressed': cur === v ? 'true' : 'false',
         onclick: () => { app.setWorkField('it-severity', v); render(); },
-      }, t(SEVERITY_LABEL[v])))),
+      }, severityLabel(v)))),
     el('p', { class: errors.severity ? 'hint error' : 'hint', id: 'it-severity-hint' }, errors.severity ? dossierError(errors.severity) : t('dossier.severityHint')));
 }
 
@@ -1896,7 +1900,9 @@ function itemFormScreen() {
     if (!ok) focusFirstError();
   };
   let body;
-  if (isEpisode && mode === 'new' && !app.state.naslag) {
+  if (isEpisode && mode === 'new' && !app.state.naslag && app.state.icpcStatus === 'loading') {
+    body = el('p', { role: 'status' }, t('common.busy'));
+  } else if (isEpisode && mode === 'new' && !app.state.naslag) {
     body = el('section', { class: 'note warn' },
       el('p', { class: 'strong' }, t('dossier.noIcpcTitle')),
       el('p', {}, t('dossier.noIcpcText')),
@@ -2064,7 +2070,7 @@ function overviewRow(it, mode) {
         .filter(Boolean).join(' · '),
     ]
     : [
-      [t(KIND_LABEL[it.kind]), has('reaction') ? d.reaction : null, has('severity') ? t(SEVERITY_LABEL[d.severity]).toLowerCase() : null,
+      [t(KIND_LABEL[it.kind]), has('reaction') ? d.reaction : null, has('severity') ? severityLabel(d.severity).toLowerCase() : null,
         has('source') ? t('dossier.field.source') + ': ' + d.source : null].filter(Boolean).join(' · '),
       [date('dossier.field.start_date_hyp', 'start_date'), date('dossier.field.end_date', 'end_date')].filter(Boolean).join(' · '),
     ];
@@ -2096,13 +2102,13 @@ function personalRows(d, mode) {
     number: () => d.number,
     family_name: () => join(d.family_prefix, d.family_name),
     partner_name: () => join(d.partner_prefix, d.partner_name),
-    name_usage: () => (d.name_usage ? t(USAGE_LABEL[d.name_usage]) : ''),
+    name_usage: () => (d.name_usage ? codeLabel('name_usage', d.name_usage) : ''),
     pseudonym: () => d.pseudonym,
     given_names: () => d.given_names,
     initials: () => d.initials,
     call_name: () => d.call_name,
     birth_date: () => formatDate(d.birth_date),
-    sex: () => (d.sex ? t(SEX_LABEL[d.sex]) : ''),
+    sex: () => (d.sex ? codeLabel('sex', d.sex) : ''),
     multiple_birth: () => (d[MULTIPLE_BIRTH] ? t('common.yes') : ''),
     relation: () => (d.relation ? t(RELATION_LABEL[d.relation]) : ''),
     bsn: () => d.bsn,
@@ -2373,15 +2379,24 @@ async function pickNaslagFile(file) {
   app.importNaslag(textValue);
 }
 
+function icpcStatus(n) {
+  if (n) {
+    return [
+      el('p', {}, t('naslag.loadedVersion', { version: n.version, published: publishedText(n.published) || '–', count: count(n.count), additions: count(n.additions) })),
+      n.loadedAt ? el('p', { class: 'hint' }, t('naslag.loadedAt', { date: dateTime(n.loadedAt) })) : null,
+    ];
+  }
+  if (app.state.icpcStatus === 'loading') return el('p', { role: 'status' }, t('common.busy'));
+  if (app.state.icpcStatus === 'error') return el('p', { class: 'note warn' }, t('naslag.readFailed'));
+  return el('p', {}, t('naslag.none'));
+}
+
 function naslagCard() {
   const n = app.state.naslag;
   return referenceCard({
     id: 'naslag-file', icon: 'i-book', title: t('naslag.icpc'), accept: '.json,application/json',
     loaded: Boolean(n), choose: t('naslag.choose'), other: t('naslag.other'), onFile: pickNaslagFile,
-    status: n ? [
-      el('p', {}, t('naslag.loadedVersion', { version: n.version, published: publishedText(n.published) || '–', count: count(n.count), additions: count(n.additions) })),
-      n.loadedAt ? el('p', { class: 'hint' }, t('naslag.loadedAt', { date: dateTime(n.loadedAt) })) : null,
-    ] : el('p', {}, t('naslag.none')),
+    status: icpcStatus(n),
     hints: [t('naslag.note')],
   });
 }

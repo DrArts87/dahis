@@ -15,8 +15,8 @@
 'use strict';
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
-const VERSION = '0.9.2';
-const CODE_HASH = '2c4d4ccb8e541aaf935246f572612dd2bc6b68ebb6c492aeec51e02c64e07250';
+const VERSION = '0.9.3';
+const CODE_HASH = '2c835c38b91efaa19f9a35d25de393ad005dd748207db57ad62a3825dc23981c';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -27,20 +27,21 @@ const FILES = {
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
   'index.html': '4cd8cfaca12e801a2d7ad780f821764cdd4cf8db9f63602d54d20f2118c65468',
-  'js/app.js': '336fdec8cef1908cda26bea38ca847cc692866c8925bfbe3fd739caaf54df923',
+  'js/app.js': 'd085f21b8a9ad589bf19037a99e7fae08e4de89553175c47c21ac1f9419a36ca',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': '12a8d37718e98e6a973e68802507781cb5f45f3cc62807743c76e9f0551ca632',
+  'js/controller.js': '894eed850de0bb095db2c1174eff28cc0f2c043fc4aa6fc0b4194fba077fad5a',
   'js/crypto.js': '7aa21ad9a38dfcf7b1406d23874205cb157be3d2ccd6601f7f0a27faa64865fe',
   'js/dom.js': '8bcda80a0c15a8172b4d9961007ad9a9fd4731f367f78c773ac49788bd05d2bc',
-  'js/dossier.js': 'c3fa0248d04af2b3a15d32d46ddf157340a30339a5723fd0457d80f8ae2306a4',
+  'js/dossier.js': '4415c51c7a67c987820aa9b3d7379db0a0642215d08da5f87e65bbdadf9557dd',
   'js/fields.js': 'eaf6488605b3794b27bb5baf0706ee1915de5682cf53ee1e634f58691c3f5f93',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
-  'js/i18n/nl.js': 'eee1e46a572fb1d4adab0f7ced06dc733cd0557f3a2978eb9947fd75f6148b6c',
+  'js/i18n/nl.js': '3e0444a800b486e5041446fb42b470691b5bd3bc6cf5b3fb9a8372a1df29d0e8',
+  'js/icpc.js': '0321a833e5632de0b7992661c5671970ddc26551d9fc6cdeab32b3c10c65b6b1',
   'js/io.js': 'f71efd45f150c864ce8957d099f0ae51e46f41b22acb2241e035e1fce20c8e73',
-  'js/medication.js': 'ca3c3c9e5125a530bced53d96219c485e27966ae5915d0eb33d6296e7c1873fb',
-  'js/medicines.js': 'd15710a4b45bfa1ea296c11999f91f8f843d1e8f022d6a3f1cda52f5ce20a2c2',
-  'js/naslag.js': '56d165d7acfb93bcdbbbb6dcce534857e3d1b17b00269f8325f24f6e1e5133c4',
-  'js/patient.js': '9ac387b7c401356c1c6c191cc543a176fc23be5f2785a1617f7618c8aea65943',
+  'js/medication.js': '22aa6a5f6807435a7acdcbc7f11996bc4d009477b339faadb6806e3b23be2498',
+  'js/medicines.js': '25efd98402ec643215d3a9f4cd10633ddaec6d7bbdd7f00a1973bb7721b04f2b',
+  'js/naslag.js': '3f91cbf8cbb387f82d9224cff8e665d092b053cfac1a36131afe64cbde180cbd',
+  'js/patient.js': '6694c0dde84fa93b113dfb94ee5e030ca07ab40c497464a94dec9206235955ed',
   'js/patientstore.js': 'e74cce028fccc3d07c5d4609c832c8a15c544094adbd5b312fdc942b0b38a718',
   'js/prescriber.js': 'd65fe7d622e75fe59ae03cb118181fb77233087d16ea239d65956917773c446f',
   'js/screens.js': 'dd0d2a5754b64a9f85dfb8b5d4a5463bfe8a6619cf1a924251934d577f2dbc51',
@@ -48,8 +49,14 @@ const FILES = {
   'js/signature.js': 'a0d2348f43f2b92c129e31f6fa86d1470266ab7dd0bdd5de4ec3784bc7931304',
   'js/store.js': '468345787c0d2c44ef9c5e22259ef730ca86b0f03a53121f78ccdd8343237422',
   'js/vault.js': '01503068f23c5e4c7a4d32c84393fab44a89ffa17fd29520dfee282eae1cc1b1',
-  'js/wetlijsten.js': 'b8ec0ad4cee1a7f71545cdd30d05d2f4ceacb61bf66c55407124cf97cb672ed8',
+  'js/wetlijsten.js': '1d4c3c6f07df39ba1aa72f3294b8bef009c04378ab046ac8dc19fec723cc92d3',
   'manifest.webmanifest': 'f40056063d21cbfdf42cbf89d93f8d737f421ca41d3b789f34eab206e8e9a606',
+  'naslag/nhg-04-v5.js': '068bd0fd2be2c90b76fa3998d8d7adba9bf23eec4db6f28ce1052a72f61a19e9',
+  'naslag/nhg-25-v12.js': '809b716f7a328b02a85a98b9a45eaf389758b60504bf9b5c9f32ee816ce0ae16',
+  'naslag/nhg-42-v5.js': '74d2ea0e219bac77a60db93743563c7c40bb88af4323c582912010eaebfb1fcc',
+  'naslag/nhg-54-v5.js': '1d8623143a2a099d9203d4112c197874a1f784a2c41e27112b86230333b2823d',
+  'naslag/nhg-55-v1.js': '4c090e918925fb4f6ae2d0daf6bef7bcbad271cb60b9e45c99232721efbc526c',
+  'naslag/wetlijsten-v2.js': 'e494b3383e4a7d98a9e440583999e37aa9a91978b4c9e5e98002fad53b84f06e',
 };
 // EINDE RELEASE
 

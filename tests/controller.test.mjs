@@ -14,14 +14,15 @@ import {
 } from '../app/js/controller.js';
 import { buildDocument } from '../app/js/medicines.js';
 import { LISTS_VERSION } from '../app/js/wetlijsten.js';
-import { TEST_PRODUCTS, testCsv, MemoryMedicineStore } from './helpers/geneesmiddelen.mjs';
+import { TEST_PRODUCTS, testCsv } from './helpers/geneesmiddelen.mjs';
+import { MemoryNaslagStore } from './helpers/naslag.mjs';
 import { measureChecks } from '../app/js/benchmark.js';
 import { SETTINGS_KIND } from '../app/js/settings.js';
 import {
   TEST_ITERATIONS, REAL_ITERATIONS, TEST_PRESCRIBER, TEST_SIGNATURE, makeTestSignature, TEST_PATIENT, TEST_BSN_FAILING,
   testNaslagText, MemoryStorage,
 } from './helpers/kluis.mjs';
-import { NaslagStore } from '../app/js/naslag.js';
+import { icpcDocument, ICPC_KEY, LEGACY_ICPC_KEY } from '../app/js/icpc.js';
 import { MED_KIND, OTHER_KIND, EPISODE_KIND } from '../app/js/dossier.js';
 import { AGREEMENT_KIND, REQUEST_KIND, validateAgreement, validateRequest } from '../app/js/medication.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, MAX_PATIENT_NUMBER } from '../app/js/patient.js';
@@ -48,6 +49,8 @@ function device(iterations = TEST_ITERATIONS) {
     closes: 0,
     deletes: 0,
     open: false,
+    naslag: new MemoryNaslagStore(),
+    storage: new MemoryStorage(),
   };
   dev.clock = () => new Date(dev.now);
   dev.controller = (extra = {}) => new AppController(Object.assign({
@@ -64,6 +67,8 @@ function device(iterations = TEST_ITERATIONS) {
     deleteDatabase: async () => { dev.deletes += 1; dev.backend = new MemoryBackend(); },
     reload: () => { dev.reloads += 1; },
     clock: dev.clock,
+    naslagStore: dev.naslag,
+    legacyStorage: dev.storage,
     kdfIterations: dev.iterations,
     requestPersist: async () => true,
     storageStatus: async () => ({ supported: true, persisted: true, usage: 1024, quota: 1e9 }),
@@ -2129,11 +2134,10 @@ test('herreview PR #59, R2: een oude bevestiging na het wissen van de waarschuwi
 async function dossierApp({ naslag = true } = {}) {
   const dev = device();
   await onboard(dev);
-  dev.storage = new MemoryStorage();
-  const store = new NaslagStore(dev.storage);
-  if (naslag) store.save(testNaslagText(), T0.getTime());
-  const app = dev.controller({ naslagStore: store });
+  if (naslag) dev.naslag.docs.set(ICPC_KEY, icpcDocument(testNaslagText(), T0.getTime()));
+  const app = dev.controller();
   await app.start();
+  await app.icpcLoading;
   await app.unlock({ password: PASSWORD });
   assert.equal(await app.createPatient(TEST_PATIENT), true);
   assert.equal(await app.openPatient(app.state.patients[0].id), true);
@@ -2223,9 +2227,9 @@ test('E3: zonder ingeladen ICPC-tabel geen nieuwe episode (besluit 11); inladen 
   assert.equal(await app.saveItem({ name: 'Proef', icpc_code: 'R96', start_date: '2026-11-25' }), false);
   assert.equal(app.state.message.key, 'dossier.noIcpc');
   assert.equal(canon(dev.backend.disk), before);
-  assert.equal(app.importNaslag('{"kapot": true}'), false);
+  assert.equal(await app.importNaslag('{"kapot": true}'), false);
   assert.equal(app.state.message.key, 'naslag.invalid');
-  assert.equal(app.importNaslag(testNaslagText()), true);
+  assert.equal(await app.importNaslag(testNaslagText()), true);
   assert.equal(app.state.naslag.version, 99);
   assert.equal(app.state.naslag.count, 5);
   assert.equal(app.state.naslag.additions, 1);
@@ -2242,8 +2246,9 @@ test('E3: dossier blijft na vergrendelen bewaard en is na ontgrendelen weer in h
   assert.deepEqual(app.state.dossier, []);
   assert.equal(app.state.openItemId, null);
   dev.open = false;
-  const again = dev.controller({ naslagStore: new NaslagStore(dev.storage) });
+  const again = dev.controller();
   await again.start();
+  await again.icpcLoading;
   assert.equal(again.state.naslag.version, 99, 'de naslag overleeft vergrendelen');
   await again.unlock({ password: PASSWORD });
   assert.equal(again.state.dossier.length, 1);
@@ -2281,9 +2286,11 @@ test('E3: dossier vernietigen: alle records weg, teller blijft, nummer niet opni
 
 test('E3: alles wissen wist ook de naslag op het toestel', async () => {
   const { dev, app } = await dossierApp();
-  assert.ok(dev.storage.map.size > 0);
+  dev.storage.setItem(LEGACY_ICPC_KEY, 'oude plek');
+  assert.ok(dev.naslag.docs.size > 0);
   assert.equal(await app.eraseAll(ERASE_WORD), true);
-  assert.equal(dev.storage.map.size, 0);
+  assert.equal(dev.naslag.docs.size, 0);
+  assert.equal(dev.storage.map.size, 0, 'ook de oude plek');
   assert.deepEqual(app.state.dossier, []);
 });
 
@@ -2299,6 +2306,100 @@ test('E3: een gegeven van een andere patiënt is niet te openen of te wijzigen',
   app.showItem(itemId);
   assert.notEqual(app.state.work.sub, 'item');
   assert.equal(app.state.openItemId, null);
+});
+
+// --- ICPC in de naslag-database --------------------------------------------------------------
+
+function legacyIcpc(dev, loadedAt = 1234) {
+  dev.storage.setItem(LEGACY_ICPC_KEY, JSON.stringify({ loaded_at: loadedAt, text: testNaslagText() }));
+}
+
+async function startedApp(dev) {
+  const app = dev.controller();
+  assert.equal(app.state.icpcStatus, 'loading');
+  await app.start();
+  await app.icpcLoading;
+  return app;
+}
+
+test('ICPC verhuizen: van de oude plek naar de naslag-database, daarna is de oude plek weg', async () => {
+  const dev = device();
+  await onboard(dev);
+  legacyIcpc(dev);
+  const app = await startedApp(dev);
+  assert.equal(app.state.icpcStatus, 'ready');
+  assert.deepEqual([app.state.naslag.version, app.state.naslag.loadedAt], [99, 1234]);
+  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
+  assert.equal(dev.naslag.docs.get(ICPC_KEY).text, testNaslagText());
+  assert.equal(dev.naslag.docs.get(ICPC_KEY).loaded_at, 1234, 'de datum van inladen blijft');
+  await app.lock();
+  dev.open = false;
+  const again = await startedApp(dev);
+  assert.equal(again.state.naslag.version, 99, 'na herstarten uit de naslag-database');
+});
+
+test('ICPC verhuizen: mislukt het wegschrijven, dan blijft de oude plek werken en volgt een nieuwe poging', async () => {
+  const dev = device();
+  await onboard(dev);
+  legacyIcpc(dev);
+  dev.naslag.failSave = true;
+  const app = await startedApp(dev);
+  assert.equal(app.state.icpcStatus, 'ready');
+  assert.equal(app.state.naslag.version, 99);
+  assert.notEqual(dev.storage.getItem(LEGACY_ICPC_KEY), null, 'de oude plek blijft');
+  assert.equal(dev.naslag.docs.size, 0);
+  await app.lock();
+  dev.open = false;
+  dev.naslag.failSave = false;
+  await startedApp(dev);
+  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
+  assert.equal(dev.naslag.docs.has(ICPC_KEY), true);
+});
+
+test('ICPC: de naslag-database gaat voor; een oude kopie wordt gewist, een beschadigde blijft ongebruikt', async () => {
+  const dev = device();
+  await onboard(dev);
+  dev.naslag.docs.set(ICPC_KEY, icpcDocument(testNaslagText({ version: 100 }), 5));
+  legacyIcpc(dev);
+  let app = await startedApp(dev);
+  assert.equal(app.state.naslag.version, 100);
+  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
+  await app.lock();
+  dev.open = false;
+  dev.naslag.docs.clear();
+  dev.storage.setItem(LEGACY_ICPC_KEY, '{"text": "kapot"}');
+  app = await startedApp(dev);
+  assert.deepEqual([app.state.icpcStatus, app.state.naslag], ['none', null]);
+  assert.equal(dev.naslag.docs.size, 0, 'niets ongeldigs overgezet');
+});
+
+test('ICPC: leesfout van de naslag-database: de oude plek als die er is, anders status error', async () => {
+  const dev = device();
+  await onboard(dev);
+  dev.naslag.failLoad = true;
+  let app = await startedApp(dev);
+  assert.deepEqual([app.state.icpcStatus, app.state.naslag], ['error', null]);
+  await app.lock();
+  dev.open = false;
+  legacyIcpc(dev);
+  app = await startedApp(dev);
+  assert.equal(app.state.icpcStatus, 'ready');
+  assert.notEqual(dev.storage.getItem(LEGACY_ICPC_KEY), null);
+});
+
+test('ICPC inladen: in de naslag-database en de oude plek weg; mislukt opslaan, dan verandert niets', async () => {
+  const { dev, app } = await dossierApp({ naslag: false });
+  legacyIcpc(dev);
+  dev.naslag.failSave = true;
+  assert.equal(await app.importNaslag(testNaslagText()), false);
+  assert.equal(app.state.message.key, 'naslag.storage');
+  assert.deepEqual([app.state.naslag, app.state.busy], [null, false]);
+  assert.notEqual(dev.storage.getItem(LEGACY_ICPC_KEY), null);
+  dev.naslag.failSave = false;
+  assert.equal(await app.importNaslag(testNaslagText()), true);
+  assert.equal(app.state.icpcStatus, 'ready');
+  assert.equal(dev.naslag.docs.get(ICPC_KEY).loaded_at, T0.getTime());
+  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
 });
 
 // --- Review PR #65 -------------------------------------------------------------------------------
@@ -2326,7 +2427,7 @@ test('review PR #65, R2: bewaarde ICPC-titel en versie blijven; opnieuw kiezen n
   newer.version = 100;
   newer.entries = newer.entries.map(([c, tl]) => (c === 'R96' ? [c, 'Hernoemde proefklacht'] : [c, tl]));
   newer.additions = [];
-  assert.equal(app.importNaslag(JSON.stringify(newer)), true);
+  assert.equal(await app.importNaslag(JSON.stringify(newer)), true);
   // Alleen de tekst corrigeren: het bewaarde paar blijft.
   app.showItemForm(EPISODE_KIND, 'correct');
   assert.equal(await app.saveItem({ name: 'Verbeterde proefomschrijving', icpc_code: 'R96', icpc_reselect: false }), true);
@@ -3239,10 +3340,10 @@ test('#83 R3: dossier vernietigen: elke regel destroy heeft de patient_id', asyn
 
 // --- F1: naslag geneesmiddelen (buiten de kluis) --------------------------------------
 
-async function medicinesApp(medicineStore = new MemoryMedicineStore()) {
+async function medicinesApp(medicineStore = new MemoryNaslagStore()) {
   const dev = device();
   await onboard(dev);
-  const app = dev.controller({ medicineStore });
+  const app = dev.controller({ naslagStore: medicineStore });
   await app.start();
   await app.medicinesLoading;
   await app.unlock({ password: PASSWORD });
@@ -3269,7 +3370,7 @@ test('F1: CBG-bestand inladen, zoeken; niet in de kluis', async () => {
   assert.equal(medicineStore.doc.count, TEST_PRODUCTS.length - 1);
   // Bij een volgende start uit de naslag-database gelezen.
   dev.open = false;
-  const again = dev.controller({ medicineStore });
+  const again = dev.controller({ naslagStore: medicineStore });
   await again.start();
   await again.medicinesLoading;
   assert.equal(again.state.medicinesStatus, 'ready');
@@ -3298,15 +3399,15 @@ test('F1: ongeldig bestand of mislukte opslag verandert niets', async () => {
 test('F1: inladen alleen ontgrendeld', async () => {
   const dev = device();
   await onboard(dev);
-  const store = new MemoryMedicineStore();
-  const app = dev.controller({ medicineStore: store });
+  const store = new MemoryNaslagStore();
+  const app = dev.controller({ naslagStore: store });
   await app.start();
   assert.equal(await app.importMedicines(testCsv()), false);
   assert.equal(store.doc, null);
 });
 
 test('F1: leesfout van de naslag geeft status error, de app werkt verder', async () => {
-  const store = new MemoryMedicineStore();
+  const store = new MemoryNaslagStore();
   store.failLoad = true;
   const { app } = await medicinesApp(store);
   assert.equal(app.state.medicinesStatus, 'error');
@@ -3317,7 +3418,7 @@ test('F1: leesfout van de naslag geeft status error, de app werkt verder', async
 });
 
 test('F1: oudere wetlijsten worden bij het opstarten opnieuw afgeleid en bewaard', async () => {
-  const store = new MemoryMedicineStore();
+  const store = new MemoryNaslagStore();
   const fresh = buildDocument(testCsv(), { loadedAt: 1, sha256: null });
   store.doc = Object.assign({}, fresh, { lists_version: 0, products: fresh.products.map((p) => Object.assign({}, p, { opium: false })) });
   const { app } = await medicinesApp(store);
@@ -3568,7 +3669,7 @@ const KEPT = Object.freeze([
   'view', 'step', 'busy', 'message', 'failedUnlocks', 'settings', 'groups', 'pbkdfMs', 'storage', 'haltCode',
   'lastFullCheckAt', 'lastCheckMs', 'checking', 'haltCheck', 'measurements', 'checkMeasurements',
   'patientMeasurements', 'backupMeasurements', 'lastBackupAt', 'backupConfirmedAt', 'fileCheck', 'awayNotice',
-  'naslag', 'medicines', 'medicinesStatus', 'medicineMeasurement',
+  'naslag', 'icpcStatus', 'medicines', 'medicinesStatus', 'medicineMeasurement',
 ]);
 
 function assertCleared(app, label) {

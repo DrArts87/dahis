@@ -12,6 +12,8 @@ import { hex } from '../app/js/crypto.js';
 import { IMAGES } from '../app/js/dom.js';
 import { PATIENT_DATA, PATIENT_DATA_STATES } from '../app/js/patientstore.js';
 import { RECORD_SCHEMAS } from '../app/js/vault.js';
+import { SHIPPED_KINDS, versions, table, codes } from '../app/js/naslag.js';
+import nl from '../app/js/i18n/nl.js';
 import {
   request, deleteDatabase, FileTooLargeError, isTooLarge, readChosenFile, maxUtf8Bytes,
 } from '../app/js/io.js';
@@ -36,6 +38,7 @@ const SINGLE_HOME = [
   [/(SCREENS|SECRET_SUBS|PATIENT_SUBS|RESTORE_PARENT|WORK_SUBS) = (Object\.freeze|new Set)\(/, 'screens.js'],
   [/function (loadedScreen|emptyLoaded)\(/, 'screens.js'],
   [/async openLoaded\(|leaveLoaded\(sub\) \{/, 'controller.js'],
+  [/class NaslagStore\b|from '\.\.\/naslag\//, 'naslag.js'],
 ];
 
 test('een gedeelde regel staat in één bestand', () => {
@@ -67,9 +70,9 @@ test('geen vaste getallen of formatters naast de gedeelde', () => {
 
 test('NFC-normalisatie alleen op de gedeelde plekken', () => {
   const found = SOURCES.filter((s) => /normalize\('NFC'\)/.test(s.text)).map((s) => s.name).sort();
-  // fields.js (velden), crypto.js (wachtwoord, formaat) en naslag.js (alleen
-  // trimmen van ICPC-titels, bewust anders: I3).
-  assert.deepEqual(found, ['crypto.js', 'fields.js', 'naslag.js']);
+  // fields.js (velden), crypto.js (wachtwoord, formaat) en icpc.js (alleen
+  // trimmen van ICPC-titels, bewust anders).
+  assert.deepEqual(found, ['crypto.js', 'fields.js', 'icpc.js']);
 });
 
 test('bewust anders (I3): het CBG-bestand mag tab en regeleinde, verder hetzelfde als CONTROL', () => {
@@ -193,4 +196,20 @@ test('laadschermen: één ingang en één leestoken', () => {
   assert.equal((controller.match(/\+\+this\.loadToken/g) || []).length, 1, 'controller.js: alleen openLoaded() geeft een token uit');
   assert.equal((controller.match(/this\.loadedOpen = sub;/g) || []).length, 1, 'controller.js: alleen openLoaded() opent een laadscherm');
   assert.ok(!/(audit|dossierLog|versions)Token/.test(controller), 'controller.js: geen eigen token per scherm');
+});
+
+test('NHG-tabellen: codes en omschrijvingen alleen in app/naslag/, via naslag.js', () => {
+  for (const kind of SHIPPED_KINDS) {
+    for (const v of versions(kind)) {
+      if (!table(kind, v).table) continue;
+      const literal = '[' + codes(kind, v).map((c) => "'" + c + "'").join(', ') + ']';
+      for (const src of SOURCES) assert.ok(!src.text.includes(literal), src.name + ': codes van ' + kind);
+    }
+  }
+  // Omschrijvingen per code hoorden vroeger in nl.js onder deze sleutels.
+  const TABLE_KEYS = /^(med\.unit\.|med\.reason\.|patient\.usage\.|patient\.sex\.[OMVN]$|dossier\.severity\.[123]$)/;
+  assert.deepEqual(Object.keys(nl).filter((key) => TABLE_KEYS.test(key)), []);
+  for (const src of SOURCES) {
+    assert.ok(!/'(med\.unit|med\.reason|patient\.usage)\./.test(src.text), src.name + ': omschrijving via naslag.js');
+  }
 });

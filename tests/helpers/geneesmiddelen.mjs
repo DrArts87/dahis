@@ -2,7 +2,7 @@
 // geneesmiddelen (F1). Productnamen, houders en nummers zijn verzonnen; de
 // werkzame stoffen zijn namen uit de openbare wetteksten (Opiumwet, Regeling
 // Gmw art. 6.11) zodat de kenmerken te toetsen zijn.
-import { CBG_COLUMNS, MedicineError } from '../../app/js/medicines.js';
+import { CBG_COLUMNS } from '../../app/js/medicines.js';
 
 // [nummer, soort, naam, vorm, weg, atc, stoffen, hulpstoffen, afleverstatus, monitoring, datum]
 export const TEST_PRODUCTS = Object.freeze([
@@ -52,19 +52,3 @@ export function bigTestCsv(n) {
 
 // Dezelfde vorm als MedicineStore, in het geheugen (structuredClone zoals
 // IndexedDB).
-export class MemoryMedicineStore {
-  constructor() { this.doc = null; this.failSave = false; this.failLoad = false; this.failClear = false; this.blockClear = false; }
-  async load() {
-    if (this.failLoad) throw new MedicineError('storage', 'kapot');
-    return this.doc ? structuredClone(this.doc) : null;
-  }
-  async save(doc) {
-    if (this.failSave) throw new MedicineError('storage', 'vol');
-    this.doc = structuredClone(doc);
-  }
-  async clear({ onBlocked = null } = {}) {
-    if (this.blockClear && onBlocked) onBlocked();
-    if (this.failClear) throw new MedicineError('storage', 'geblokkeerd');
-    this.doc = null;
-  }
-}
