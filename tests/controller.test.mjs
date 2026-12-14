@@ -25,6 +25,7 @@ import { NaslagStore } from '../app/js/naslag.js';
 import { MED_KIND, OTHER_KIND, EPISODE_KIND } from '../app/js/dossier.js';
 import { AGREEMENT_KIND, REQUEST_KIND, validateAgreement, validateRequest } from '../app/js/medication.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, MAX_PATIENT_NUMBER } from '../app/js/patient.js';
+import { LOADED_SCREENS, SCREENS, WORK_SUBS as REGISTER_SUBS } from '../app/js/screens.js';
 
 const PASSWORD = 'correct paard batterij nietje';
 const PASSWORD2 = 'een heel ander wachtwoord 2';
@@ -3669,4 +3670,173 @@ test('eachLatestRecord geeft elk record door zodra het ontsleuteld is', async ()
   assert.ok(seenAt[0] < seenAt[2], 'het eerste record komt vóór het ontsleutelen van het laatste');
   const { patients } = await readAllPatients(app.backend.store, session);
   assert.deepEqual(patients.map((p) => p.id), ids, 'dezelfde records als het inlezen na ontgrendelen');
+});
+
+// --- Laadschermen uit het register (screens.js) -----------------------------------------------
+// Eén set routes voor elk laadscherm. Een nieuw laadscherm in het register
+// moet hier een doel krijgen; daarna gelden alle routes vanzelf.
+const LOADED_TARGETS = Object.freeze({ 'dossier-log': [null], versions: ['patient', 'item'], audit: [null] });
+const LOADED_READS = Object.freeze(['loadDossierLog', 'readVersions', 'loadAuditPage']);
+
+function loadedRule(app, label, { loading = false } = {}) {
+  const sub = app.state.work.sub;
+  for (const [name, screen] of Object.entries(LOADED_SCREENS)) {
+    const set = app.state[screen.state] !== null;
+    if (sub !== name) assert.equal(set, false, label + ': ' + screen.state + ' op scherm ' + sub);
+    else if (!loading && screen.initial(app, null) === null) assert.equal(set, true, label + ': ' + name + ' geladen');
+  }
+  assert.equal(app.loadedOpen, LOADED_SCREENS[sub] ? sub : null, label + ': loadedOpen op scherm ' + sub);
+}
+
+function gateReads(app) {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const originals = LOADED_READS.map((m) => [m, app[m]]);
+  for (const [m, fn] of originals) app[m] = async (...args) => { await gate; return fn.apply(app, args); };
+  return () => { release(); for (const [m] of originals) delete app[m]; };
+}
+
+async function loadedApp() {
+  const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(MED_KIND, 'new');
+  assert.equal(await app.saveItem(HYP_INPUT), true);
+  return { dev, app, patientId, itemId: app.state.openItemId };
+}
+
+function toParent(app, itemId, sub, target) {
+  app.state.openItemId = itemId;
+  const parent = LOADED_SCREENS[sub].parent(app, target);
+  app.showScreen(parent.tab, parent.sub);
+  return parent;
+}
+
+test('register: laadschermen staan in SCREENS en hebben een doel in de tests', () => {
+  assert.deepEqual(Object.keys(LOADED_TARGETS).sort(), Object.keys(LOADED_SCREENS).sort());
+  assert.deepEqual([...REGISTER_SUBS], Object.keys(SCREENS));
+  for (const [name, screen] of Object.entries(LOADED_SCREENS)) {
+    assert.ok(SCREENS[name], name + ' in SCREENS');
+    assert.ok(!('restore' in SCREENS[name]), name + ': herstel via het register van laadschermen');
+    assert.equal(typeof screen.read, 'function', name);
+    if (!screen.reopen) assert.equal(typeof screen.parentAfterUnlock, 'function', name);
+  }
+});
+
+test('register: elk laadscherm heeft een weergave in app.js', () => {
+  const source = readFileSync(new URL('../app/js/app.js', import.meta.url), 'utf8');
+  const views = /const LOADED_VIEWS = Object\.freeze\(\{([\s\S]*?)\n\}\);/.exec(source);
+  assert.ok(views, 'LOADED_VIEWS in app.js');
+  const names = [...views[1].matchAll(/^\s*'?([\w-]+)'?:/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(names, Object.keys(LOADED_SCREENS).sort());
+});
+
+test('laadschermen: openen, weigeren via showScreen, terugknop, loepje, bezig en verlaten tijdens laden', async () => {
+  const { app, itemId } = await loadedApp();
+  const check = watchRule(app, (a, label) => loadedRule(a, label, { loading: true }));
+  for (const [sub, targets] of Object.entries(LOADED_TARGETS)) {
+    const screen = LOADED_SCREENS[sub];
+    for (const target of targets) {
+      const label = sub + (target ? ' (' + target + ')' : '');
+      const parent = toParent(app, itemId, sub, target);
+      assert.equal(await app.openLoaded(sub, target), true, label + ': openen');
+      loadedRule(app, label + ': open');
+      assert.equal(app.state.work.sub, sub);
+      assert.deepEqual(app.currentScreen(), { tab: screen.tab, sub, versions: target }, label + ': currentScreen');
+
+      app.showScreen(parent.tab, parent.sub);
+      loadedRule(app, label + ': terugknop');
+      app.showScreen(screen.tab, sub);
+      assert.equal(app.state.work.sub, parent.sub, label + ': showScreen weigert');
+
+      await app.openLoaded(sub, target);
+      const here = app.currentScreen();
+      app.showSub('search');
+      loadedRule(app, label + ': loepje');
+      assert.equal(await app.returnTo(here), true, label + ': terug');
+      loadedRule(app, label + ': terug');
+      assert.equal(app.state.work.sub, sub);
+
+      toParent(app, itemId, sub, target);
+      app.state.busy = true;
+      assert.equal(await app.openLoaded(sub, target), false, label + ': bezig');
+      assert.equal(app.state.work.sub, parent.sub);
+      app.state.busy = false;
+
+      for (const leave of [() => app.showScreen(parent.tab, parent.sub), () => app.showSub('search'), () => app.showScreen('soep', null)]) {
+        toParent(app, itemId, sub, target);
+        const release = gateReads(app);
+        const pending = app.openLoaded(sub, target);
+        loadedRule(app, label + ': laden', { loading: true });
+        leave();
+        const chosen = { tab: app.state.work.tab, sub: app.state.work.sub };
+        release();
+        assert.equal(await pending, false, label + ': late uitkomst');
+        loadedRule(app, label + ': na verlaten');
+        assert.deepEqual({ tab: app.state.work.tab, sub: app.state.work.sub }, chosen, label + ': gekozen scherm blijft');
+      }
+    }
+  }
+  check();
+});
+
+test('laadschermen: na vergrendelen en ontgrendelen opnieuw geladen of het scherm eronder', async () => {
+  for (const [sub, targets] of Object.entries(LOADED_TARGETS)) {
+    for (const target of targets) {
+      const label = sub + (target ? ' (' + target + ')' : '');
+      const { dev, app, itemId } = await loadedApp();
+      toParent(app, itemId, sub, target);
+      assert.equal(await app.openLoaded(sub, target), true, label);
+      const again = await relock(dev, app);
+      loadedRule(app, label + ': vergrendeld');
+      const check = watchRule(again, (a, l) => loadedRule(a, l, { loading: true }));
+      assert.equal(await again.unlock({ password: PASSWORD }), true, label);
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+      const screen = LOADED_SCREENS[sub];
+      const expected = screen.reopen ? sub : screen.parentAfterUnlock({ item: target === 'item' });
+      assert.equal(again.state.work.sub, expected, label + ': scherm na ontgrendelen');
+      loadedRule(again, label + ': ontgrendeld');
+      await again.lock();
+      check();
+    }
+  }
+});
+
+test('laadschermen: vergrendelen, pagina sluiten, even weg en de bestandskiezer terwijl het scherm leest', async () => {
+  for (const [sub, targets] of Object.entries(LOADED_TARGETS)) {
+    for (const target of targets) {
+      const label = sub + (target ? ' (' + target + ')' : '');
+      for (const [how, interrupt] of [['vergrendelen', (app) => app.lock()], ['pagina sluiten', (app) => app.pageClosed()]]) {
+        const { app, itemId } = await loadedApp();
+        toParent(app, itemId, sub, target);
+        const release = gateReads(app);
+        const pending = app.openLoaded(sub, target);
+        const locking = interrupt(app);
+        release();
+        assert.equal(await pending, false, label + ', ' + how);
+        await locking;
+        assert.equal(app.state.view, 'locking', label + ', ' + how + ': daarna herladen');
+        assert.equal(app.loadedOpen, null, label + ', ' + how);
+        for (const screen of Object.values(LOADED_SCREENS)) assert.equal(app.state[screen.state], null, label + ', ' + how + ': ' + screen.state);
+      }
+
+      const { app, itemId } = await loadedApp();
+      toParent(app, itemId, sub, target);
+      const release = gateReads(app);
+      const pending = app.openLoaded(sub, target);
+      app.hidden();
+      app.visible();
+      release();
+      assert.equal(await pending, true, label + ': even weg tijdens laden');
+      loadedRule(app, label + ': even weg tijdens laden');
+
+      app.showScreen('more', 'general');
+      assert.equal(app.armPicker(), true);
+      toParent(app, itemId, sub, target);
+      assert.equal(await app.openLoaded(sub, target), true, label + ': na de kiezer');
+      app.hidden();
+      assert.equal(app.awayLimit, app.state.settings['lock.awayMinutes'] * MIN, label + ': geen uitzondering voor de kiezer');
+      app.visible();
+      loadedRule(app, label + ': terug na de kiezer');
+      await app.lock();
+    }
+  }
 });

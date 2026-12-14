@@ -16,7 +16,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.2';
-const CODE_HASH = 'a412efdaa3766242b560d953a401dc07638f3d814e5564776baac060deb52c9a';
+const CODE_HASH = '2c4d4ccb8e541aaf935246f572612dd2bc6b68ebb6c492aeec51e02c64e07250';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -27,9 +27,9 @@ const FILES = {
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
   'index.html': '4cd8cfaca12e801a2d7ad780f821764cdd4cf8db9f63602d54d20f2118c65468',
-  'js/app.js': '24460b8ff25656e9d72214837071f7ba1fcf7c36cbcf4a668c79c56871cd0e6b',
+  'js/app.js': '336fdec8cef1908cda26bea38ca847cc692866c8925bfbe3fd739caaf54df923',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': '1c8a961206a189624114d6686aad9abded876d5b3a962a98a6ac5a931376e2c6',
+  'js/controller.js': '12a8d37718e98e6a973e68802507781cb5f45f3cc62807743c76e9f0551ca632',
   'js/crypto.js': '7aa21ad9a38dfcf7b1406d23874205cb157be3d2ccd6601f7f0a27faa64865fe',
   'js/dom.js': '8bcda80a0c15a8172b4d9961007ad9a9fd4731f367f78c773ac49788bd05d2bc',
   'js/dossier.js': 'c3fa0248d04af2b3a15d32d46ddf157340a30339a5723fd0457d80f8ae2306a4',
@@ -43,6 +43,7 @@ const FILES = {
   'js/patient.js': '9ac387b7c401356c1c6c191cc543a176fc23be5f2785a1617f7618c8aea65943',
   'js/patientstore.js': 'e74cce028fccc3d07c5d4609c832c8a15c544094adbd5b312fdc942b0b38a718',
   'js/prescriber.js': 'd65fe7d622e75fe59ae03cb118181fb77233087d16ea239d65956917773c446f',
+  'js/screens.js': 'dd0d2a5754b64a9f85dfb8b5d4a5463bfe8a6619cf1a924251934d577f2dbc51',
   'js/settings.js': '21880f5f06ea53f9a24784bb19fe1b37c90df2ebec1abb4b28c3482892dffa6e',
   'js/signature.js': 'a0d2348f43f2b92c129e31f6fa86d1470266ab7dd0bdd5de4ec3784bc7931304',
   'js/store.js': '468345787c0d2c44ef9c5e22259ef730ca86b0f03a53121f78ccdd8343237422',

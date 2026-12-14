@@ -145,6 +145,61 @@ Bewust apart: de *werkstand* (§5.4, scherm en id's bij vergrendelen) blijft
 een eigen formaatregel. Het register levert alleen welke schermen er
 bestaan; het opgeslagen formaat verandert niet.
 
+### Verslag S (stap 2.5 van de faseafsluiting)
+**Wat een nieuw laadscherm nu raakt.** Vóór S waren dat 16 plekken (zie de
+nulmeting). Nu zijn het er drie in de code en één in de tests:
+
+| # | Plek | Waar |
+|---|---|---|
+| 1 | Een regel in `SCREENS` en een in `LOADED_SCREENS` (tabblad, veld, scherm eronder, leesfunctie, gedrag na ontgrendelen) | `app/js/screens.js` |
+| 2 | De weergave in `LOADED_VIEWS` | `app/js/app.js` |
+| 3 | De leesfunctie, die met `loadCurrent()` controleert of haar uitkomst nog telt | `app/js/controller.js` |
+| 4 | Het doel van het scherm in `LOADED_TARGETS`; ontbreekt het, dan valt de test om | `tests/controller.test.mjs` |
+
+Daarna lopen alle routes vanzelf mee: openen, `showScreen` weigert, terugknop,
+loepje en terug, bezig, verlaten tijdens het laden, vergrendelen en
+ontgrendelen, pagina sluiten, even weg en de bestandskiezer.
+
+**Opgeruimd:**
+- drie tellers (`auditToken`, `dossierLogToken`, `versionsToken`) en `auditOpen` worden één `loadToken` en `loadedOpen`;
+- de losse open- en sluitfuncties per scherm, `enterLoaded`, `versionsParent` en de takken per scherm in `returnTo`, `afterRestore`, `leaveLoaded` en `planRestore`;
+- `LOADED_SUBS`, `PATIENT_SUBS`, `SECRET_SUBS`, `RESTORE_PARENT` en `WORK_SUBS` komen nu uit één register; `hergebruik.test.mjs` bewaakt dat.
+
+**Gevonden en verholpen:** `readVersions` las het doel uit de toestand zonder
+eerst te kijken of het scherm nog open stond. Bij een late aanroep gaf dat een
+fout in plaats van niets. De nieuwe test *verlaten tijdens laden* vond dit.
+
+**S4 uitgesteld (B3).** De weergave van de drie schermen staat nog in
+`app.js`, nu via `LOADED_VIEWS`. Ze verhuist niet naar `app/js/screens/`,
+want ze gebruikt ruim tien hulpen die alleen in `app.js` staan (`page`,
+`patientHeader`, `backLink`, `versionCard`, `logList` …). Dat wordt de
+volgende refactorstap; zie *Volgende refactorstap* hieronder.
+
+**Commentaar.** `tests/commentaar.test.mjs` telt de verwijzingen naar PR's,
+issues en reviews per bestand en laat alleen afnemen. Nieuwe bestanden
+hebben er nul; in de geraakte code zijn er drie verdwenen.
+
+**Bewust apart gebleven:**
+- het *formaat* van de werkstand;
+- `moreDossierLog` en `moreAuditLog` (*meer laden*), die alleen bij hun eigen scherm horen;
+- de vorm `{ tab, sub, versions }` van `currentScreen()`, omdat de bestaande tests die vastleggen.
+
+### Volgende refactorstap (B3, inhoud nog vast te stellen)
+Voorstel van acties die bij S4 passen. Er komt een eigen plan met de vaste
+blokken, en het moment wordt nog besloten.
+
+| # | Actie | Waarom het erbij past |
+|---|---|---|
+| V1 | Eerst `tools/dubbel.py` (#104) als meetinstrument | Kopieën en dode code vinden vóór het verplaatsen, en na afloop meten |
+| V2 | Gedeelde schermhulpen (`page`, kop, `backLink`, `rowButton`, `logList` …) uit `app.js` naar een eigen module | Voorwaarde voor S4; elk volgend scherm gebruikt ze |
+| V3 | De weergave van de laadschermen naar `app/js/screens/` (S4) | Dan staat een laadscherm met register, weergave en leesfunctie compleet bij elkaar |
+| V4 | `app.js` en `controller.js` langs dezelfde lijn opdelen per domein (patiënt, dossier, medicatie, meer) | Ze zijn het grootst (circa 3200 en 2300 regels); gemeten aan wat later eenvoudiger wordt, niet aan het aantal regels |
+| V5 | De dunne openfuncties (`openVersions`, `openDossierLog`, `openAuditLog`) vervangen door `openLoaded` vanuit de weergave | Eén ingang ook in `app.js` |
+| V6 | Commentaar opschonen (#106): de uitzonderingslijst van `tests/commentaar.test.mjs` naar nul, bij elk verplaatst bestand meteen | Een verplaatst bestand is het moment om het op te schonen |
+| V7 | Testnamen zonder PR- en review-ID's (nu ruim 80 namen) en de controle uitbreiden naar `tests/` | Dezelfde afspraak (`CLAUDE.md` §2) geldt voor tests |
+
+Past er niet bij: #105 (ontwerpcanvas), want dat raakt de code niet.
+
 ## N. Naslag op één plek (PR 2, release 0.9.3; `Closes #97`)
 
 ### Indeling
@@ -237,3 +292,4 @@ Bewust apart:
 | Blok 4 | De verwachting van de gebruiker, letterlijk opgenomen |
 | Volgorde | Eerst S, dan N; versies zoals hierboven |
 | PR #107 | Wordt gemerged nadat Claude het heeft bijgewerkt op B1 |
+| B3 | S4 (weergave naar `app/js/screens/`) gaat niet mee in S, maar wordt de volgende refactorstap, met de acties die erbij passen (2026-12-14) |
