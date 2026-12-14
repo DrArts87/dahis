@@ -3676,24 +3676,28 @@ test('eachLatestRecord geeft elk record door zodra het ontsleuteld is', async ()
 // Eén set routes voor elk laadscherm. Een nieuw laadscherm in het register
 // moet hier een doel krijgen; daarna gelden alle routes vanzelf.
 const LOADED_TARGETS = Object.freeze({ 'dossier-log': [null], versions: ['patient', 'item'], audit: [null] });
-const LOADED_READS = Object.freeze(['loadDossierLog', 'readVersions', 'loadAuditPage']);
 
 function loadedRule(app, label, { loading = false } = {}) {
   const sub = app.state.work.sub;
   for (const [name, screen] of Object.entries(LOADED_SCREENS)) {
-    const set = app.state[screen.state] !== null;
-    if (sub !== name) assert.equal(set, false, label + ': ' + screen.state + ' op scherm ' + sub);
-    else if (!loading && screen.initial(app, null) === null) assert.equal(set, true, label + ': ' + name + ' geladen');
+    const value = app.state[screen.state];
+    if (sub !== name) assert.equal(value, null, label + ': ' + screen.state + ' op scherm ' + sub);
+    else if (!loading) {
+      assert.notEqual(value, null, label + ': ' + name + ' geladen');
+      // Ook een scherm dat met een gevulde begintoestand opent, moet na het lezen anders zijn.
+      assert.notDeepEqual(value, screen.initial(app, screen.target(app.state)), label + ': ' + name + ' ingelezen');
+    }
   }
   assert.equal(app.loadedOpen, LOADED_SCREENS[sub] ? sub : null, label + ': loadedOpen op scherm ' + sub);
 }
 
+// Houdt de leesactie vast binnen guard(), zoals in de app: busy staat dan al aan.
 function gateReads(app) {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
-  const originals = LOADED_READS.map((m) => [m, app[m]]);
-  for (const [m, fn] of originals) app[m] = async (...args) => { await gate; return fn.apply(app, args); };
-  return () => { release(); for (const [m] of originals) delete app[m]; };
+  const original = app.guard;
+  app.guard = (fn, options) => original.call(app, async (gen) => { await gate; return fn(gen); }, options);
+  return () => { release(); delete app.guard; };
 }
 
 async function loadedApp() {
@@ -3739,6 +3743,10 @@ test('laadschermen: openen, weigeren via showScreen, terugknop, loepje, bezig en
       const parent = toParent(app, itemId, sub, target);
       assert.equal(await app.openLoaded(sub, target), true, label + ': openen');
       loadedRule(app, label + ': open');
+      if (sub === 'versions') {
+        assert.equal(app.state.versions.target, target, label + ': doel');
+        assert.equal(app.state.versions.id, target === 'item' ? itemId : app.state.openPatientId, label + ': record');
+      }
       assert.equal(app.state.work.sub, sub);
       assert.deepEqual(app.currentScreen(), { tab: screen.tab, sub, versions: target }, label + ': currentScreen');
 
@@ -3765,6 +3773,7 @@ test('laadschermen: openen, weigeren via showScreen, terugknop, loepje, bezig en
         toParent(app, itemId, sub, target);
         const release = gateReads(app);
         const pending = app.openLoaded(sub, target);
+        assert.equal(app.state.busy, true, label + ': bezig tijdens laden');
         loadedRule(app, label + ': laden', { loading: true });
         leave();
         const chosen = { tab: app.state.work.tab, sub: app.state.work.sub };
@@ -3818,16 +3827,21 @@ test('laadschermen: vergrendelen, pagina sluiten, even weg en de bestandskiezer 
         for (const screen of Object.values(LOADED_SCREENS)) assert.equal(app.state[screen.state], null, label + ', ' + how + ': ' + screen.state);
       }
 
-      const { app, itemId } = await loadedApp();
+      let { app, itemId } = await loadedApp();
       toParent(app, itemId, sub, target);
       const release = gateReads(app);
       const pending = app.openLoaded(sub, target);
+      assert.equal(app.state.busy, true, label + ': bezig tijdens laden');
       app.hidden();
+      assert.equal(app.state.view, 'locking', label + ': even weg tijdens laden vergrendelt meteen');
       app.visible();
       release();
-      assert.equal(await pending, true, label + ': even weg tijdens laden');
-      loadedRule(app, label + ': even weg tijdens laden');
+      assert.equal(await pending, false, label + ': late uitkomst na even weg');
+      assert.equal(app.state.view, 'locking', label + ': niets teruggezet');
+      assert.equal(app.loadedOpen, null, label + ': even weg');
+      for (const screen of Object.values(LOADED_SCREENS)) assert.equal(app.state[screen.state], null, label + ', even weg: ' + screen.state);
 
+      ({ app, itemId } = await loadedApp());
       app.showScreen('more', 'general');
       assert.equal(app.armPicker(), true);
       toParent(app, itemId, sub, target);
