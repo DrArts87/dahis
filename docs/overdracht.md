@@ -1,6 +1,6 @@
 # Overdracht: stand van zaken
 
-Bijgewerkt: 2026-12-13. Dit document is de enige plek voor de actuele stand
+Bijgewerkt: 2026-12-14. Dit document is de enige plek voor de actuele stand
 en het startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind
 van elke taak. Wat er eerder is gebouwd, staat in de
 [geschiedenis](geschiedenis.md); de afspraken staan in
@@ -13,13 +13,13 @@ van elke taak. Wat er eerder is gebouwd, staat in de
 | 1 Fundament ([plan](plans/2026-11-25-fase-1-fundament.md)) | Klaar: **alpha geaccepteerd** (2026-11-26, 0.3.1) |
 | Vervolgstappen A–D2 ([vervolgplan](plans/2026-11-26-vervolgplan.md)) | Klaar |
 | 2 Patiëntenbestand (E0–E6, [plan](plans/2026-11-26-fase-2-patientenbestand.md)) | Klaar; formaat 1 **vastgesteld** (2026-12-12) |
-| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1) en de eerste refactorstap (0.9.2, #101) klaar, uitgebracht en getest |
+| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), de eerste refactorstap (0.9.2, #101) en de tweede refactorstap (0.9.3, #108 en #110) klaar, uitgebracht en getest |
 
-**Live**: release `v0.9.2` (codehash
-`a412efdaa3766242b560d953a401dc07638f3d814e5564776baac060deb52c9a`) op
-`https://drarts87.github.io/dahis/`. Proef 0.9.2 op de OnePlus: 11 van 12
-stappen in orde. Stap t8 was niet uit te voeren, omdat de kiezer zo'n
-bestand niet aanbiedt; dat is geen fout van de app.
+**Live**: release `v0.9.3` (codehash
+`2c835c38b91efaa19f9a35d25de393ad005dd748207db57ad62a3825dc23981c`) op
+`https://drarts87.github.io/dahis/`. Proef 0.9.3 op de OnePlus: 9 van 9
+stappen in orde. De ingeladen ICPC-tabel is met de update overgezet naar
+`dahis-naslag`.
 
 **Gegevens**: nog steeds **alleen testgegevens**, plus de eigen gegevens van
 de voorschrijver (sinds 0.5.0). Echte dossiers pas als
@@ -140,28 +140,24 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 
 ## Volgende stap
 
-1. **Tweede refactorstap** (vóór F3), volgens het
-   [plan schermtoestand en naslag](plans/2026-12-14-refactor-schermtoestand-naslag.md)
-   (akkoord 2026-12-14), in twee PR's:
-   - **S, de schermtoestand op één plek** (D4): een register van de
-     schermen die hun inhoud zelf inlezen. Een nieuw laadscherm raakt dan
-     drie plekken in plaats van zestien. Ook een controle op verwijzingen
-     naar reviews in de code. Uit *Vervolg* in het
-     [plan invoerregels](plans/2026-12-13-invoerregels.md) gaan punt 1, 2, 8
-     en 9 mee voor dat gebied. Geen release; Claude test S zelf in de app.
-   - **N, de naslag op één plek** (B1, 2026-12-14): de NHG-tabellen 4, 25,
-     42, 54 en 55 en de wetlijsten als meegeleverde tabelbestanden in
-     `app/naslag/`, toegang via één module `naslag`, en de ICPC naar
-     `dahis-naslag` (#97, punt 6 van *Vervolg*). Daarna één release, 0.9.3.
+1. **Derde refactorstap**: de acties V1–V8 onder *Volgende refactorstap* in
+   het [plan schermtoestand en naslag](plans/2026-12-14-refactor-schermtoestand-naslag.md).
+   - V1 is `tools/dubbel.py` (#104).
+   - V2 en V3: de schermhulpen en de weergave van de laadschermen naar
+     `app/js/screens/` (B3).
+   - V4: `app.js` en `controller.js` opdelen per domein.
+   - V5–V7: één ingang voor de laadschermen in `app.js`, het commentaar
+     opschonen (#106) en testnamen zonder review-ID's.
+   - V8: de eenmalige overzetting van de ICPC weghalen (#111). De proef van
+     0.9.3 is daarvoor geslaagd.
 
-   De rest staat in issues: #104 (`tools/dubbel.py`), #105 (canvas), #106
-   (commentaar elders). Punt 5 (geschiedenis) is gedaan.
+   Eerst komt een eigen plan met de vaste blokken. Of deze stap vóór of na
+   F3 komt, is nog niet besloten.
 
-   S is gebouwd en door Claude in de app getest. De weergave naar
-   `app/js/screens/` (S4) is uitgesteld (B3). Ze wordt de volgende
-   refactorstap, samen met #104, #106, het opdelen van `app.js` en
-   `controller.js` en testnamen zonder review-ID's; zie *Volgende
-   refactorstap* in het plan. Het moment wordt nog besloten.
+   De tweede refactorstap is klaar (0.9.3):
+   - S: de laadschermen staan in één register (`app/js/screens.js`);
+   - N: de meegeleverde NHG-tabellen en wetlijsten staan in `app/naslag/`,
+     met de ICPC en de geneesmiddelen in `dahis-naslag` (#97).
 2. **F3** medicatieoverzicht en afspraken (#54), met de datumfout bij de
    ingangsdatum (I8). Vóór het plan vraagt Claude de gebruiker de
    verwachtingen per gebruikersroute (`CLAUDE.md` §4), bijvoorbeeld welke
@@ -178,20 +174,25 @@ De afdrukvoorbeelden van het recept (V5) staan op het canvas onder
 Voorstellen.
 
 Terugkerend en buiten fase 3:
-- Jaarlijks (Claude, op verzoek): de wetlijsten in `app/js/wetlijsten.js`
+- Jaarlijks (Claude, op verzoek): de wetlijsten (`app/naslag/wetlijsten-v2.js`)
   nalopen tegen de geldende Opiumwet, het Opiumwetbesluit en de Regeling
-  Geneesmiddelenwet; bij een wijziging `LISTS_VERSION` ophogen.
+  Geneesmiddelenwet. Bij een wijziging komt er een nieuw bestand
+  (`wetlijsten-v3.js`) en wordt `CURRENT` in `app/js/naslag.js` opgehoogd.
+- NHG-Tabel 4 versie 6 overnemen zodra de inhoud in te zien is (#109).
 - De gebruiker: eerste hersteltest volgens de
   [herstelprocedure](compliance/herstelprocedure.md) §6 (januari 2027 of
   eerder; in de agenda), en de aanvulling op het DPIA-besluit voor #25
   (concept buiten de repository) invullen en ondertekenen.
 
-Open issues (2026-12-13): #18 (biometrie, later), #30 (delen via het
-deelmenu), #33 (Recente apps, restrisico geaccepteerd), #54 (fase 3), #73
-(alle patiënten sorteren), #77 (tekengrootte), #92 (dosering met NHG-Tabel
-25, na fase 3), #93 (hele verpakkingen, na fase 3), #97 (ICPC naar
-`dahis-naslag`, in de tweede refactorstap), #104 (`tools/dubbel.py`), #105 (canvas: kop, lint en randen
-één keer), #106 (commentaar buiten de schermtoestand).
+Open issues (2026-12-14):
+- #18 (biometrie, later), #30 (delen via het deelmenu), #33 (Recente apps,
+  restrisico geaccepteerd);
+- #54 (fase 3), #73 (alle patiënten sorteren), #77 (tekengrootte);
+- #92 (dosering met NHG-Tabel 25, na fase 3), #93 (hele verpakkingen, na
+  fase 3);
+- #104 (`tools/dubbel.py`, V1), #105 (canvas: kop, lint en randen één
+  keer), #106 (commentaar, V6), #109 (NHG-Tabel 4 versie 6), #111
+  (overzetting van de ICPC weghalen, V8).
 
 Ontwerpcanvas: op Productie staan alle schermen, met in de titel de versie
 waarin ze voor het laatst veranderden. Ze zijn met een hulpscript uit de app
@@ -200,8 +201,9 @@ lint staan nog in elk scherm apart (#105).
 
 ## Openstaande beslissingen
 
-Geen. De versienummers zijn besloten (2026-12-14): tweede refactorstap
-0.9.3 (S en N samen), F3 0.9.4, F4 0.9.5, F5b 0.9.6, F6 0.10.0.
+- Wanneer de derde refactorstap komt: vóór of na F3. De versies zijn
+  besloten voor F3 0.9.4, F4 0.9.5, F5b 0.9.6 en F6 0.10.0. Komt de
+  refactorstap vóór F3 met een eigen release, dan schuiven die nummers op.
 
 ## Lessen
 
