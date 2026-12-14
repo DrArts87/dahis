@@ -138,17 +138,22 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 
 ## Volgende stap
 
-1. **Tweede refactorstap** (vóór F3): eigen plan op een `refactor/...`-branch.
-   De stap is versmald tot **de schermtoestand op één plek** (besluit
-   2026-12-13, D4): welke patiënt, inhoud en laadstatus bij het actieve
-   scherm horen. Uit *Vervolg* in het
-   [plan invoerregels](plans/2026-12-13-invoerregels.md) gaan punt 1, 2, 8
-   en 9 mee voor dat gebied, met een nulmeting (hoeveel plekken een nieuw
-   laadscherm nu moet raken) en een controle op verwijzingen naar reviews in
-   de code. De rest staat in issues: #104 (`tools/dubbel.py`), #105
-   (canvas), #106 (commentaar elders), #97 (ICPC). Punt 5 (geschiedenis) is
-   gedaan. Het plan stelt de versienummers van deze stap en van F3 en verder
-   opnieuw voor.
+1. **Tweede refactorstap** (vóór F3), volgens het
+   [plan schermtoestand en naslag](plans/2026-12-14-refactor-schermtoestand-naslag.md)
+   (akkoord 2026-12-14), in twee PR's:
+   - **S, de schermtoestand op één plek** (D4): een register van de
+     schermen die hun inhoud zelf inlezen. Een nieuw laadscherm raakt dan
+     drie plekken in plaats van zestien. Ook een controle op verwijzingen
+     naar reviews in de code. Uit *Vervolg* in het
+     [plan invoerregels](plans/2026-12-13-invoerregels.md) gaan punt 1, 2, 8
+     en 9 mee voor dat gebied. Geen release; Claude test S zelf in de app.
+   - **N, de naslag op één plek** (B1, 2026-12-14): de NHG-tabellen 4, 25,
+     42, 54 en 55 en de wetlijsten als meegeleverde tabelbestanden in
+     `app/naslag/`, toegang via één module `naslag`, en de ICPC naar
+     `dahis-naslag` (#97, punt 6 van *Vervolg*). Daarna één release, 0.9.3.
+
+   De rest staat in issues: #104 (`tools/dubbel.py`), #105 (canvas), #106
+   (commentaar elders). Punt 5 (geschiedenis) is gedaan.
 2. **F3** medicatieoverzicht en afspraken (#54), met de datumfout bij de
    ingangsdatum (I8). Vóór het plan vraagt Claude de gebruiker de
    verwachtingen per gebruikersroute (`CLAUDE.md` §4), bijvoorbeeld welke
@@ -177,7 +182,7 @@ Open issues (2026-12-13): #18 (biometrie, later), #30 (delen via het
 deelmenu), #33 (Recente apps, restrisico geaccepteerd), #54 (fase 3), #73
 (alle patiënten sorteren), #77 (tekengrootte), #92 (dosering met NHG-Tabel
 25, na fase 3), #93 (hele verpakkingen, na fase 3), #97 (ICPC naar
-`dahis-naslag`), #104 (`tools/dubbel.py`), #105 (canvas: kop, lint en randen
+`dahis-naslag`, in de tweede refactorstap), #104 (`tools/dubbel.py`), #105 (canvas: kop, lint en randen
 één keer), #106 (commentaar buiten de schermtoestand).
 
 Ontwerpcanvas: op Productie staan alle schermen, met in de titel de versie
@@ -187,8 +192,8 @@ lint staan nog in elk scherm apart (#105).
 
 ## Openstaande beslissingen
 
-- De versienummers van de tweede refactorstap en van F3–F6 (voorstel in het
-  plan van de tweede refactorstap).
+Geen. De versienummers zijn besloten (2026-12-14): tweede refactorstap
+0.9.3 (S en N samen), F3 0.9.4, F4 0.9.5, F5b 0.9.6, F6 0.10.0.
 
 ## Lessen
 

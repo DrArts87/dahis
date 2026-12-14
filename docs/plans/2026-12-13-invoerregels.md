@@ -257,8 +257,10 @@ Na deze PR volgt een tweede refactorstap, met een eigen plan:
 
 Uitwerking (besluit gebruiker 2026-12-13, na de herbeoordeling door de
 auditor): de tweede refactorstap is versmald tot de schermtoestand (punt 1,
-2, 8 en 9 voor dat gebied). Punt 4 is #104, punt 6 is #97, punt 7 is #105,
-punt 9 buiten de schermtoestand is #106. Punt 3 valt onder *tests saneren*
+2, 8 en 9 voor dat gebied). Punt 4 is #104, punt 7 is #105, punt 9 buiten
+de schermtoestand is #106. Punt 6 (#97) gaat op besluit van de gebruiker van
+2026-12-14 (B1) toch mee, samen met de NHG-tabellen en de wetlijsten als
+tabelbestanden ([plan schermtoestand en naslag](2026-12-14-refactor-schermtoestand-naslag.md)). Punt 3 valt onder *tests saneren*
 in de [faseafsluiting](../faseafsluiting.md). Punt 5 is gedaan
 ([geschiedenis](../geschiedenis.md)).
 
