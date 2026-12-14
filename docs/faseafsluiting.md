@@ -1,0 +1,141 @@
+# Faseafsluiting
+
+Aan het eind van elke fase, vóór de afronding ervan, volgt één
+faseafsluiting. Ook na een grote module kan de gebruiker er een vragen. Die
+bestaat uit vier onderdelen, in deze volgorde:
+
+1. **Tests saneren**: de tests zelf nalopen, als eerste en aparte commit.
+2. **Refactorstap**: dubbele en overlappende code samenvoegen, met
+   hetzelfde gedrag.
+3. **Aannames herbeoordelen**: de uitgangspunten met de meeste gevolgen
+   voor de gebruiker opnieuw toetsen.
+4. **Reflectie**: wat de fase heeft opgeleverd voor Dahis, voor het
+   leerdoel en voor de werkwijze (`CLAUDE.md` §8).
+
+Alles komt in één plan, `docs/plans/JJJJ-MM-DD-faseafsluiting-<fase>.md`.
+Het plan wordt pas uitgevoerd na akkoord. Het mag over meer dan één PR
+verdeeld worden, met per PR één samenhangend gebied.
+
+Waarom: een regel die op twee plekken staat, loopt uiteen zodra er één
+plek wordt aangepast. Tests die alleen groeien, worden traag en
+onoverzichtelijk. Aannames die alleen uit het eigen plan komen, kunnen
+plan, code en review samen doorstaan terwijl de arts toch iets verkeerds
+ziet. De eerste refactorstap was het
+[plan invoerregels](plans/2026-12-13-invoerregels.md) (0.9.2).
+
+## Waar de gedeelde code staat
+
+| Wat | Waar |
+|---|---|
+| Invoerregels: tekens, tekst, datum, verwijzing, getallen, veldtabellen, formulierwaarden | `app/js/fields.js` |
+| IndexedDB-verzoeken, database wissen, gekozen bestanden inlezen met een grenscontrole | `app/js/io.js` |
+| DOM-hulpen, afbeeldingen (`IMAGES`, `picture`) | `app/js/dom.js` |
+| Formuliervelden, hints en fouten, bestandskiezers, nieuw wachtwoord, logboeklijst, getallen, naslagkaart | `app/js/app.js` (`formInput`, `hintFor`, `knownError`, `workValue`, `focusFirstError`, `editForm`, `rowButton`, `filePicker`, `newPasswordFields`, `secretModeToggle`, `setLockedMode`, `logList`, `count`, `referenceCard`) |
+| Schermwissels | `go` en `goSub` in `app.js`, `navigate` en `showScreen` in `controller.js` |
+| De app uit en in beeld | `appOutOfView` en `appInView` in `app.js` |
+| Opruimen bij vergrendelen, stoppen en wissen | `forgetUnlocked` en `emptyUnlocked` in `controller.js` |
+| Opzoeken en weigeren in de controller | `patientById`, `itemById`, `rejectItem`, `readSingle`, `reloadAndCheck` in `controller.js` |
+| Gegevens bij een patiënt (kinds, schema, lezer) | het register `PATIENT_DATA` in `app/js/patientstore.js` |
+| Grenzen in teksten | constanten als parameter in de tekst (`TEXT_LIMITS` in `app.js`) |
+| Regels in Python én JavaScript | gedeelde testgevallen in `tests/fixtures/regels.json` |
+
+`tests/hergebruik.test.mjs` bewaakt dit: een tweede kopie van een gedeelde
+regel laat die test omvallen.
+
+## 1. Tests saneren
+
+Loop alle tests na en leg per test die verandert of verdwijnt de reden
+vast in het plan:
+
+- **Dubbel getest**: hetzelfde gedrag op twee niveaus, zonder dat de
+  tweede test iets extra's vangt. Noem bij het weghalen welke test het
+  gedrag blijft dekken.
+- **Implementatie in plaats van gedrag**: een test die faalt bij een
+  verbouwing terwijl de gebruiker niets anders ziet. Broncodetests (zoals
+  in `hergebruik.test.mjs`) mogen een bewust verschil tussen domeinen niet
+  blokkeren.
+- **Verouderd**: tests voor gedrag dat niet meer bestaat.
+- **Traag**: meet de duur per bestand (`node --test`) en kijk of een
+  testkluis, kleinere invoer of een gedeelde opzet volstaat.
+- **Opbouw**: herhaalde opzet naar `tests/helpers/`; testnamen zonder
+  PR-nummers of review-ID's (`CLAUDE.md` §2 *Commentaar*).
+- **Gaten**: belangrijke gebruikersroutes uit *Verwachtingen van de
+  gebruiker* (`CLAUDE.md` §4) zonder test.
+
+Niet saneren zonder apart besluit: de bevroren testbestanden,
+`vectoren.json` en de tests op formaat en back-up (contract met bestaande
+gegevens, `CLAUDE.md` §5).
+
+De sanering is een **eigen commit, vóór de refactor**. Daarna geldt weer:
+tijdens de refactor blijven de bestaande tests ongewijzigd.
+
+## 2. Refactorstap
+
+1. **Inventaris.** Zoek naar functies en patronen die op meer plekken
+   staan: dezelfde naam, dezelfde regex, dezelfde opbouw van een scherm of
+   formulier, hetzelfde getal in code en tekst, hetzelfde gedrag bij een
+   statuswissel (vergrendelen, verbergen, terugkomen) of schermwissel.
+   Kijk ook naar Python en JavaScript naast elkaar. Herhaal de zoektocht
+   na het samenvoegen, tot een ronde niets meer oplevert dat een helper
+   waard is. Loop ook het commentaar na (`CLAUDE.md` §2 *Commentaar*), en
+   toets per scherm of sessieroute of een lezer vanaf de aanroep kan
+   voorspellen wat er gebeurt.
+2. **Samenvoegen of apart laten.** Voeg alleen samen als het antwoord op
+   deze vraag *ja* is: *als de regel in het ene domein verandert, moet het
+   andere domein dan om dezelfde inhoudelijke reden mee veranderen?* Een
+   kalenderdatum controleren is gedeeld; of een datum in de toekomst mag,
+   hangt van het veld af. Wat bewust apart blijft, staat in het plan met
+   de reden en een test die het verschil vastlegt.
+3. **Bouwen** per groep, met na elke groep de tests. Elke tussencommit is
+   los te testen, ook de hashes in `app/sw.js`.
+   - Bestaande tests blijven ongewijzigd; er komen alleen tests bij.
+   - Nieuwe gedeelde functies krijgen eigen tests en een regel in
+     `tests/hergebruik.test.mjs`.
+4. **Gedrag gelijk aantonen.**
+   - Vergelijk de oude modules (een worktree van `main`) met de nieuwe op
+     duizenden verzonnen invoerwaarden, bij voorkeur als herhaalbare test.
+   - Leg de schermen van oud en nieuw vast (Playwright, vaste klok en vaste
+     willekeur) en vergelijk ze.
+   - Elk verschil staat in de PR, met de reden.
+5. **Verslag**: welke toekomstige wijziging eenvoudiger wordt en hoe dat te
+   zien is (bijvoorbeeld het aantal plekken dat een nieuw scherm moet
+   raken, vóór en na). Daarnaast de opgeruimde kopieën, wat bewust apart
+   bleef, en `git diff --stat main` voor `app/` en `tools/` (tests apart).
+   Het aantal regels alleen zegt weinig.
+6. **Release** met een eigen versie en de proef op de telefoon, zoals elke
+   wijziging in `app/`.
+
+## 3. Aannames herbeoordelen
+
+Een gewone review toetst of de wijziging klopt met het plan, niet of het
+plan zelf klopt. Kies daarom de drie tot vijf aannames met de grootste
+gevolgen voor de gebruiker en zet ze in een tabel:
+
+| Aanname | Bron | Gevolg als het niet klopt | Besluit gebruiker |
+|---|---|---|---|
+| bijvoorbeeld: een ingangsdatum mag tot een jaar vooruit | gebruiker, wet of andere bron, of **alleen het plan** | wat de arts dan verkeerd ziet | geldt / herzien / uitzoeken |
+
+Hulpvragen:
+- Welke eerdere keuze zou met de huidige kennis anders uitvallen?
+- Welke verwachting komt uitsluitend uit het implementatieplan?
+- Welke tests kunnen slagen terwijl de arts toch een verkeerde uitkomst ziet?
+- Welke eigen voorziening vraagt meer onderhoud dan bij het besluit voorzien?
+- Welk onderdeel kan eenvoudiger zonder verlies van aantoonbaar gedrag?
+
+De auditor beoordeelt deze tabel in een aparte ronde (`AGENTS.md`,
+*Review bij een faseafsluiting*): de aannames, niet de code.
+
+## 4. Reflectie
+
+Kies de vragen die voor deze fase iets opleveren:
+- Wat kan de gebruiker nu zelf uitleggen of uitvoeren?
+- Wat is er geleerd over plannen, GitHub en het afbakenen van werk?
+- Welke aanname van Claude of de auditor bleek onjuist, en hoe kwam dat aan
+  het licht?
+- Welke afspraak hielp, en welke kostte vooral tijd? Moet er een vervallen?
+- Welke werkwijze is bruikbaar voor een team, en wat verandert er als
+  meerdere mensen samenwerken?
+
+De drie tot vijf belangrijkste lessen gaan naar *Lessen* in de
+[overdracht](overdracht.md). Een afspraak die niets meer oplevert, stelt
+Claude voor om te schrappen.

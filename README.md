@@ -6,7 +6,9 @@ voorschrijfmodule voor papieren recepten. Draait als PWA op de telefoon;
 alle gegevens blijven versleuteld op het toestel. Browser op de laptop en
 synchronisatie via Home Assistant zijn toekomstwensen.
 
-**Status:** in ontwerp. Zie [het projectplan](docs/plans/2026-11-25-projectplan.md).
+**Status:** alpha, alleen met testgegevens. Fase 1 (fundament) en fase 2
+(patiëntenbestand) zijn klaar; fase 3 (medicatie en recepten) is bezig. De
+actuele stand staat in [de overdracht](docs/overdracht.md).
 
 De code is openbaar in te zien, maar er is (nog) geen licentie: alle
 rechten voorbehouden.
@@ -27,6 +29,8 @@ geen doseeradvies en controleert geen interacties; de arts blijft
 verantwoordelijk voor elk recept. Gebruik door anderen is op eigen risico.
 
 ## Documentatie
+- [Overdracht: actuele stand](docs/overdracht.md)
+- [Werkafspraken](CLAUDE.md)
 - [Projectplan](docs/plans/2026-11-25-projectplan.md)
 - [AVG](docs/compliance/avg.md)
 - [NEN 7510 / 7513](docs/compliance/nen7510.md)
