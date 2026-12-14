@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseCbgCsv, buildDocument, refreshDocument, validDocument, MedicineTable, MedicineError, parseStrength,
-  doseMgOf, opiumAssessment, cbgDate, statusCodes, sha256Hex, CBG_COLUMNS, MedicineStore, derive,
+  doseMgOf, opiumAssessment, cbgDate, statusCodes, sha256Hex, CBG_COLUMNS, derive,
 } from '../app/js/medicines.js';
 import { LISTS_VERSION } from '../app/js/wetlijsten.js';
-import { TEST_PRODUCTS, testCsv, testCsvRow, MemoryMedicineStore } from './helpers/geneesmiddelen.mjs';
+import { TEST_PRODUCTS, testCsv, testCsvRow } from './helpers/geneesmiddelen.mjs';
 
 function doc() {
   return buildDocument(testCsv(), { loadedAt: 1234, sha256: 'ab' });
@@ -197,50 +197,4 @@ test('groep: zelfde stof, vorm en sterkte', () => {
 test('SHA-256 van het bestand', async () => {
   assert.equal(await sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   assert.equal(await sha256Hex('abc', null), null);
-});
-
-test('opslag zonder IndexedDB: niets bewaard, geen fout bij laden of wissen', async () => {
-  const s = new MedicineStore({ indexedDB: null });
-  assert.equal(await s.load(), null);
-  await s.clear();
-  await assert.rejects(() => s.save(doc()), MedicineError);
-});
-
-// Nagebootst deleteDatabase-verzoek: de test bepaalt wanneer IndexedDB
-// blokkeert, slaagt of faalt.
-function fakeIndexedDB() {
-  const fake = { requests: [] };
-  fake.deleteDatabase = (name) => { const req = { name }; fake.requests.push(req); return req; };
-  return fake;
-}
-
-test('wissen slaagt pas als IndexedDB het bevestigt, ook na blokkeren (review PR #98, R4)', async () => {
-  const idb = fakeIndexedDB();
-  const s = new MedicineStore({ indexedDB: idb, name: 'proef-naslag' });
-  let blocked = 0;
-  let done = false;
-  const clearing = s.clear({ onBlocked: () => { blocked += 1; } }).then(() => { done = true; });
-  const req = idb.requests[0];
-  assert.equal(req.name, 'proef-naslag');
-  req.onblocked();
-  await new Promise((r) => setTimeout(r, 10));
-  assert.equal(blocked, 1);
-  assert.equal(done, false, 'geblokkeerd is nog niet gewist');
-  req.onsuccess();
-  await clearing;
-  assert.equal(done, true);
-  // Een fout wordt doorgegeven.
-  const failing = s.clear();
-  idb.requests[1].error = { name: 'UnknownError' };
-  idb.requests[1].onerror();
-  await assert.rejects(failing, (err) => err instanceof MedicineError && err.code === 'storage');
-});
-
-test('opslag in het geheugen: bewaren en terugladen', async () => {
-  const s = new MemoryMedicineStore();
-  await s.save(doc());
-  const back = await s.load();
-  assert.equal(back.products.length, TEST_PRODUCTS.length - 1);
-  await s.clear();
-  assert.equal(await s.load(), null);
 });

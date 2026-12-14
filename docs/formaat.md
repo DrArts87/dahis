@@ -482,12 +482,18 @@ een medicatieafspraak niet in de toekomst. Vernietigen van een dossier (§13)
 wist in één transactie het `patient`-record en alle records waarvan een
 versie die `patient_id` heeft, ongeacht kind (vanaf app 0.9.1, plan F2); de
 `patient_counter` blijft. De codes van NHG-Tabel 54 en de eenheden van
-NHG-Tabel 25 staan met tabelversie in het record; de omschrijvingen komen uit
-de app. De ICPC-tabel zelf staat niet in de kluis of de
-back-up: dat is naslag op het toestel (plan E3, `CLAUDE.md` §4). Hetzelfde
-geldt voor de naslag geneesmiddelen (CBG-bestand, plan F1): die staat in een
-eigen IndexedDB-database `dahis-naslag`, los van de database `dahis` van §5,
-zonder patiëntgegevens, en hoort niet bij formaat 1.
+NHG-Tabel 25 staan met tabelversie in het record. Van NHG-Tabel 4, 42 en 55
+bewaart het record alleen de code. De omschrijvingen komen uit de
+meegeleverde tabelbestanden in `app/naslag/` (één bestand per tabelversie,
+via `app/js/naslag.js`, vanaf app 0.9.3); een versie waarnaar een record kan
+verwijzen, blijft meegeleverd. De ICPC-tabel zelf en de naslag
+geneesmiddelen (CBG-bestand) staan niet in de kluis of de back-up: dat is
+naslag op het toestel (`CLAUDE.md` §4). Beide staan in een eigen
+IndexedDB-database `dahis-naslag`, los van de database `dahis` van §5, één
+document per soort (`icpc`, `medication`), zonder patiëntgegevens, en horen
+niet bij formaat 1. Tot app 0.9.3 stond de ICPC in `localStorage`
+(`dahis.naslag.icpc`); de app zet die eenmalig over en wist dan de oude
+plek.
 
 Tests gebruiken `test_*`.
 

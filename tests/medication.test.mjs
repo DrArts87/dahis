@@ -3,14 +3,15 @@
 // effectieve periode. Alleen verzonnen gegevens (CLAUDE.md §1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import {
-  AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASONS, STOP_REASON_VERSION, UNITS, UNIT_VERSION, UNIT_OTHER,
+  AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
   effectivePeriods, treatmentState, currentAgreement,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
+import { entry } from '../app/js/naslag.js';
 import { readItem, EPISODE_KIND } from '../app/js/dossier.js';
 import { patientIdOf } from '../app/js/vault.js';
 import { uuidOf } from '../app/js/crypto.js';
@@ -44,9 +45,9 @@ test('NHG-Tabel 54 versie 5: codes 1 tot en met 17, elk met een tekst; de sorter
   assert.equal(STOP_REASON_VERSION, 5);
   assert.deepEqual(reasonCodes(), Array.from({ length: 17 }, (_, i) => String(i + 1)));
   for (const code of reasonCodes()) {
-    const entry = STOP_REASONS[5][code];
-    assert.ok(hasText(entry.text), code);
-    if (entry.note) assert.ok(hasText(entry.note), code + ' toelichting');
+    const e = entry('stop_reason', code, 5);
+    assert.ok(e.text, code);
+    if ('note' in e) assert.ok(e.note, code + ' toelichting');
   }
   assert.equal(reasonText('17', 5), 'overig');
   assert.equal(reasonText('18', 5), null);
@@ -59,8 +60,8 @@ test('NHG-Tabel 25 versie 12: 40 eenheden, elk met een tekst; restgroep stuk', (
   const codes = unitCodes();
   assert.equal(codes.length, 40);
   for (const code of codes) {
-    const u = UNITS[12][code];
-    assert.ok(hasText(u.one) && hasText(u.many), code);
+    const u = entry('unit', code, 12);
+    assert.ok(u.text && u.many, code);
     assert.ok(u.gstd === null || /^[A-Z]{1,2}$/.test(u.gstd), code);
   }
   assert.equal(UNIT_OTHER, 'SK');
@@ -75,8 +76,10 @@ test('NHG-Tabel 25 versie 12: 40 eenheden, elk met een tekst; restgroep stuk', (
 });
 
 test('geen document of opmaak van het NHG in de repository: alleen de gegevens', () => {
-  const src = readFileSync(new URL('../app/js/medication.js', import.meta.url), 'utf8');
-  assert.ok(!/Inkijkexemplaar|©/.test(src));
+  const dir = new URL('../app/naslag/', import.meta.url);
+  const files = [new URL('../app/js/medication.js', import.meta.url)]
+    .concat(readdirSync(dir).map((f) => new URL(f, dir)));
+  for (const file of files) assert.ok(!/inkijkexemplaar|©/i.test(readFileSync(file, 'utf8')), String(file));
 });
 
 // --- Medicatieafspraak ------------------------------------------------------------------------

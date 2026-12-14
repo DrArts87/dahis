@@ -19,6 +19,7 @@
 // besluit V2), nooit de dosis: geen doseeradvies of medicatiebewaking (MDR).
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1).
 import { t } from './i18n.js';
+import { CURRENT, codes, entry, text as naslagText } from './naslag.js';
 import {
   own, isDataObject as isObject, readText, readDate, readRef, readAmount, readWhole, readVersion, addDays, formatAmount,
 } from './fields.js';
@@ -33,129 +34,45 @@ export const MEDICATION_SCHEMA = 1;
 
 const k = (key) => key;
 
-// --- NHG-Tabel 54 -------------------------------------------------------------------
+// --- NHG-Tabel 54 en 25 (naslag.js) -----------------------------------------------
 
-export const STOP_REASON_VERSION = 5;
-// Code 17 'overig' vraagt een toelichting (besluit P7).
+export const STOP_REASON_VERSION = CURRENT.stop_reason;
+// Code 17 'overig' vraagt een toelichting.
 export const STOP_REASON_OTHER = '17';
-
-// Per tabelversie: code -> {text, note}; `note` is de toelichting uit de tabel.
-export const STOP_REASONS = Object.freeze({
-  5: Object.freeze({
-    1: Object.freeze({ text: k('med.reason.5.1'), note: k('med.reason.5.1.note') }),
-    2: Object.freeze({ text: k('med.reason.5.2'), note: k('med.reason.5.2.note') }),
-    3: Object.freeze({ text: k('med.reason.5.3') }),
-    4: Object.freeze({ text: k('med.reason.5.4') }),
-    5: Object.freeze({ text: k('med.reason.5.5'), note: k('med.reason.5.5.note') }),
-    6: Object.freeze({ text: k('med.reason.5.6') }),
-    7: Object.freeze({ text: k('med.reason.5.7') }),
-    8: Object.freeze({ text: k('med.reason.5.8') }),
-    9: Object.freeze({ text: k('med.reason.5.9'), note: k('med.reason.5.9.note') }),
-    10: Object.freeze({ text: k('med.reason.5.10') }),
-    11: Object.freeze({ text: k('med.reason.5.11') }),
-    12: Object.freeze({ text: k('med.reason.5.12'), note: k('med.reason.5.12.note') }),
-    13: Object.freeze({ text: k('med.reason.5.13'), note: k('med.reason.5.13.note') }),
-    14: Object.freeze({ text: k('med.reason.5.14'), note: k('med.reason.5.14.note') }),
-    15: Object.freeze({ text: k('med.reason.5.15'), note: k('med.reason.5.15.note') }),
-    16: Object.freeze({ text: k('med.reason.5.16') }),
-    17: Object.freeze({ text: k('med.reason.5.17') }),
-  }),
-});
 
 // Codes van een tabelversie, in de volgorde van de tabel.
 export function reasonCodes(version = STOP_REASON_VERSION) {
-  const table = STOP_REASONS[version];
-  return table ? Object.keys(table).sort((a, b) => Number(a) - Number(b)) : [];
+  return codes('stop_reason', version);
 }
 
 // Omschrijving van een code (in de tabelversie van het record), of null.
 export function reasonText(code, version) {
-  const table = STOP_REASONS[version];
-  const entry = table && Object.prototype.hasOwnProperty.call(table, code) ? table[code] : null;
-  return entry ? t(entry.text) : null;
+  return naslagText('stop_reason', code, version);
 }
 
-// --- NHG-Tabel 25, eenheden ----------------------------------------------------------
-
-export const UNIT_VERSION = 12;
-// Restgroep (besluit P5): een eenheid die er niet bij staat, wordt `SK` stuk
+export const UNIT_VERSION = CURRENT.unit;
+// Restgroep: een eenheid die er niet bij staat, wordt `SK` stuk
 // met een toelichting.
 export const UNIT_OTHER = 'SK';
 
-// code: [eenheid G-Standaard, hoeveelheid in die eenheid, tekst, meervoud].
-// Zonder G-Standaardeenheid of hoeveelheid (null) rekent de app geen
-// hoeveelheid uit. Meervoud is een eigen toevoeging (niet uit de tabel).
-function unit(gstd, factor, one, many) {
-  return Object.freeze({ gstd, factor, one, many: many || one });
-}
-
-export const UNITS = Object.freeze({
-  12: Object.freeze({
-    AM: unit('ST', 1, k('med.unit.12.AM'), k('med.unit.12.AM.many')),
-    AV: unit('DO', 1, k('med.unit.12.AV'), k('med.unit.12.AV.many')),
-    BR: unit('ST', 1, k('med.unit.12.BR'), k('med.unit.12.BR.many')),
-    C: unit('ST', 1, k('med.unit.12.C'), k('med.unit.12.C.many')),
-    CM: unit('CM', 1, k('med.unit.12.CM')),
-    CR: unit(null, null, k('med.unit.12.CR')),
-    DO: unit('DO', 1, k('med.unit.12.DO'), k('med.unit.12.DO.many')),
-    D: unit('ST', 1, k('med.unit.12.D'), k('med.unit.12.D.many')),
-    DR: unit('DR', 1, k('med.unit.12.DR'), k('med.unit.12.DR.many')),
-    EH: unit('E', 1, k('med.unit.12.EH'), k('med.unit.12.EH.many')),
-    FT: unit('G', 0.5, k('med.unit.12.FT'), k('med.unit.12.FT.many')),
-    GZ: unit('ST', 1, k('med.unit.12.GZ'), k('med.unit.12.GZ.many')),
-    GE: unit(null, null, k('med.unit.12.GE')),
-    GR: unit('G', 1, k('med.unit.12.GR')),
-    I: unit('DO', 1, k('med.unit.12.I'), k('med.unit.12.I.many')),
-    IJ: unit('ST', 1, k('med.unit.12.IJ'), k('med.unit.12.IJ.many')),
-    IU: unit('ST', 1, k('med.unit.12.IU'), k('med.unit.12.IU.many')),
-    KW: unit('ST', 1, k('med.unit.12.KW')),
-    KL: unit('ST', 1, k('med.unit.12.KL'), k('med.unit.12.KL.many')),
-    KO: unit('ST', 1, k('med.unit.12.KO'), k('med.unit.12.KO.many')),
-    LO: unit(null, null, k('med.unit.12.LO')),
-    UG: unit('UG', 1, k('med.unit.12.UG')),
-    MG: unit('MG', 1, k('med.unit.12.MG')),
-    ML: unit('ML', 1, k('med.unit.12.ML')),
-    OG: unit('DR', 1, k('med.unit.12.OG'), k('med.unit.12.OG.many')),
-    O: unit(null, null, k('med.unit.12.O')),
-    OV: unit('ST', 1, k('med.unit.12.OV'), k('med.unit.12.OV.many')),
-    PL: unit('ST', 1, k('med.unit.12.PL'), k('med.unit.12.PL.many')),
-    PB: unit('DO', 1, k('med.unit.12.PB'), k('med.unit.12.PB.many')),
-    PF: unit('DO', 1, k('med.unit.12.PF'), k('med.unit.12.PF.many')),
-    SA: unit('ST', 1, k('med.unit.12.SA'), k('med.unit.12.SA.many')),
-    SH: unit(null, null, k('med.unit.12.SH')),
-    SP: unit('DO', null, k('med.unit.12.SP')),
-    CS: unit(null, null, k('med.unit.12.CS')),
-    SK: unit('ST', 1, k('med.unit.12.SK'), k('med.unit.12.SK.many')),
-    T: unit('ST', 1, k('med.unit.12.T'), k('med.unit.12.T.many')),
-    VU: unit('DO', 1, k('med.unit.12.VU'), k('med.unit.12.VU.many')),
-    Z: unit('ST', 1, k('med.unit.12.Z'), k('med.unit.12.Z.many')),
-    ZA: unit(null, null, k('med.unit.12.ZA')),
-    S: unit('ST', 1, k('med.unit.12.S'), k('med.unit.12.S.many')),
-  }),
-});
-
-function unitOf(code, version) {
-  const table = UNITS[version];
-  return table && typeof code === 'string' && Object.prototype.hasOwnProperty.call(table, code) ? table[code] : null;
-}
-
 // Codes van een tabelversie, op omschrijving (zoals de tabel).
 export function unitCodes(version = UNIT_VERSION) {
-  const table = UNITS[version];
-  if (!table) return [];
-  return Object.keys(table).sort((a, b) => t(table[a].one).localeCompare(t(table[b].one), 'nl'));
+  const list = codes('unit', version);
+  return list.sort((a, b) => unitText(a, version).localeCompare(unitText(b, version), 'nl'));
 }
 
-// Tekst van een eenheid; `many` voor het meervoud.
+// Tekst van een eenheid; `many` voor het meervoud (een eigen toevoeging, niet
+// uit de tabel).
 export function unitText(code, version, many = false) {
-  const u = unitOf(code, version);
-  return u ? t(many ? u.many : u.one) : null;
+  const u = entry('unit', code, version);
+  return u ? (many ? u.many : u.text) : null;
 }
 
-// Rekent de app met deze eenheid (G-Standaardeenheid en hoeveelheid bekend)?
+// Rekent de app met deze eenheid? Zonder G-Standaardeenheid of hoeveelheid
+// in de tabel rekent de app geen hoeveelheid uit.
 export function unitCountable(code, version) {
-  const u = unitOf(code, version);
-  return !!(u && u.gstd && u.factor);
+  const u = entry('unit', code, version);
+  return Boolean(u && u.gstd && u.factor);
 }
 
 // --- Velden ---------------------------------------------------------------------------
@@ -241,7 +158,7 @@ class Collector {
     const version = given === undefined || given === null || given === '' ? UNIT_VERSION : readVersion(given);
     if (code.error) { this.fail(path, ERR.unit); return; }
     if (code.value === '') { this.fail(path, ERR.required); return; }
-    if (version === null || !unitOf(code.value, version)) { this.fail(path, ERR.unit); return; }
+    if (version === null || !entry('unit', code.value, version)) { this.fail(path, ERR.unit); return; }
     out.unit = code.value;
     out.unit_version = version;
   }
@@ -389,7 +306,7 @@ export function validateAgreement(input, ctx = {}) {
     if (needsReason) c.fail('reason_code', ERR.reasonRequired);
   } else if (!needsReason) {
     c.fail('reason_code', ERR.reasonNotAllowed);
-  } else if (version === null || !STOP_REASONS[version] || !Object.prototype.hasOwnProperty.call(STOP_REASONS[version], code.value)) {
+  } else if (version === null || !entry('stop_reason', code.value, version)) {
     c.fail('reason_code', ERR.choice);
   } else {
     out.reason_code = code.value;

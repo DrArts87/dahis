@@ -244,6 +244,34 @@ Bewust apart:
 - De grenzen (`ICPC_CODE_RE`, `RETENTION_YEARS`, formaatgrenzen): contract
   met bestaande gegevens.
 
+### Verslag N
+**Wat er nu op één plek staat:**
+- de omschrijvingen van NHG-Tabel 4, 25, 42, 54 en 55 en de wettelijke lijsten in `app/naslag/`, één bestand per tabelversie;
+- de toegang tot die bestanden via `app/js/naslag.js`;
+- de opslag van de ingeladen ICPC en geneesmiddelen in `NaslagStore`.
+
+103 sleutels zijn uit `nl.js` verdwenen. `patient.js`, `dossier.js` en `medication.js` vragen hun codes op bij `naslag.js`, en `hergebruik.test.mjs` bewaakt dat er geen kopie terugkomt.
+
+**Afwijkingen van het plan:**
+- De bestandsnamen dragen ook bij Tabel 4, 42 en 55 de versie (`nhg-04-v5.js`, `nhg-42-v5.js`, `nhg-55-v1.js`), net als bij Tabel 25 en 54 (R2): een nieuwe versie is een nieuw bestand.
+- `NaslagStore` staat in `naslag.js` zelf. `medicines.js` houdt de controle van het document (`validDocument`), de controller kiest de sleutel.
+- De omschrijvingen staan zoals in de tabel van het NHG (geslacht en ernst met een kleine letter). Het scherm zet als label een hoofdletter vooraan (`codeLabel` in `app.js`), zodat de teksten op het scherm gelijk blijven.
+- De bronvermelding noemt de tabel en versie, zonder het woord *inkijkexemplaar*. De bestaande test (geen NHG-document of -opmaak in de repository) loopt nu ook over `app/naslag/`.
+
+**Gevonden bij het opzoeken (R1):** het NHG meldt dat versie 6 van NHG-Tabel 4 (geslacht) op 30-11-2026 is uitgebracht, met een wijziging na 21 jaar. Het openbare inkijkexemplaar is nog van versie 5, dus de wijziging is niet te zien. Dahis gebruikt versie 5. De gebruiker legt vast wat er in versie 6 veranderd is; daarna volgt een eigen bestand `nhg-04-v6.js`.
+
+**ICPC (#97):**
+- Bij het opstarten zet de app de tabel van localStorage over naar `dahis-naslag`: eerst controleren, dan wegschrijven, pas daarna de oude plek wissen. Lukt het wegschrijven niet, dan blijft de oude plek werken.
+- Een oude kopie naast een geldige tabel in `dahis-naslag` wordt gewist.
+- Het inlezen is asynchroon (`icpcStatus`). Het formulier van een nieuwe episode toont *bezig* tot de tabel er is.
+
+**Zelf getest in de echte app.** Wegwerpprofiel, verzonnen tabel, service worker uit; de HTTP-cache geleegd voor de nieuwe versie.
+- In 0.9.2 (`main`): onboarding, ICPC-tabel inladen (in localStorage) en een patiënt met een episode op R96.
+- Daarna in hetzelfde profiel 0.9.3. Al vóór het ontgrendelen staat de tabel in `dahis-naslag`, de oude plek is leeg en de datum van inladen is behouden.
+- De bestaande episode toont R96, en een nieuwe episode op R96 lukt.
+- Keuzelijsten en weergave van geslacht, naamgebruik en ernst zijn in beide versies letterlijk gelijk.
+- Na herladen komt de tabel uit `dahis-naslag`. *Alles wissen* wist de tabel, de geneesmiddelen en een oude kopie in localStorage.
+
 ## Risico's
 | Risico | Maatregel |
 |---|---|

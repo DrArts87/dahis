@@ -11,8 +11,11 @@ import {
   acquireLock, openStorage, storageStatus,
 } from '../app/js/store.js';
 import * as S from '../app/js/signature.js';
-import { MedicineStore, MedicineTable, buildDocument } from '../app/js/medicines.js';
+import { MedicineTable, buildDocument, MEDICATION_KEY } from '../app/js/medicines.js';
+import { NaslagStore } from '../app/js/naslag.js';
+import { ICPC_KEY, icpcDocument, icpcFromDocument } from '../app/js/icpc.js';
 import { testCsv, TEST_PRODUCTS } from './helpers/geneesmiddelen.mjs';
+import { testNaslagText } from './helpers/icpc.mjs';
 
 const PASSWORD = 'correct paard batterij nietje';
 const PASSWORD2 = 'een heel ander wachtwoord 2';
@@ -551,20 +554,22 @@ test('handtekening: tonen op een canvas zonder <img> (CSP blijft img-src self)',
   assert(!(await S.drawSignature(view, { type: 'image/png' })), 'ongeldige inhoud niet getekend');
 });
 
-test('naslag geneesmiddelen: eigen database, bewaren, vervangen en wissen (F1)', async () => {
+test('naslag: één database, een document per soort; bewaren, vervangen en alles wissen', async () => {
   const name = dbName('naslag');
-  const store = new MedicineStore({ name });
-  assert(await store.load() === null, 'leeg bij het begin');
+  const store = new NaslagStore({ name });
+  assert(await store.load(MEDICATION_KEY) === null, 'leeg bij het begin');
   const doc = buildDocument(testCsv(), { loadedAt: T0.getTime(), sha256: 'ab' });
-  await store.save(doc);
-  const back = await store.load();
+  await store.save(MEDICATION_KEY, doc);
+  await store.save(ICPC_KEY, icpcDocument(testNaslagText(), T0.getTime()));
+  const back = await store.load(MEDICATION_KEY);
   assert(back.products.length === TEST_PRODUCTS.length - 1, 'alle producten terug');
   const table = new MedicineTable(back);
   assert(table.search('oxycodon').items[0].opium === true, 'kenmerk bewaard');
-  await store.save(buildDocument(testCsv({ rows: TEST_PRODUCTS.slice(0, 2) }), { loadedAt: 2, sha256: null }));
-  assert((await store.load()).products.length === 2, 'vervangen');
+  await store.save(MEDICATION_KEY, buildDocument(testCsv({ rows: TEST_PRODUCTS.slice(0, 2) }), { loadedAt: 2, sha256: null }));
+  assert((await store.load(MEDICATION_KEY)).products.length === 2, 'vervangen');
+  assert(icpcFromDocument(await store.load(ICPC_KEY)).table.version === 99, 'de ICPC blijft staan');
   await store.clear();
-  assert(await store.load() === null, 'gewist');
+  assert(await store.load(MEDICATION_KEY) === null && await store.load(ICPC_KEY) === null, 'alles gewist');
   await store.clear();
 });
 

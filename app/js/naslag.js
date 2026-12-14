@@ -1,149 +1,157 @@
-// Naslag op het toestel: de ICPC-tabel (NHG-Tabel 24) die de gebruiker zelf
-// inlaadt (plan E3, R6 herzien; CLAUDE.md §4: inzage alleen onder fair use).
+// De naslag: de enige ingang voor tabellen die niet in de kluis horen.
 //
-// De tabel staat nooit in de repository, op de Pages-site of in tests; de app
-// bevat alleen deze lezer. Het bestand staat in localStorage (besluit 8),
-// buiten de kluis en de back-up: het bevat geen patiëntgegevens. Alles wissen
-// wist het ook.
+// - Meegeleverd (app/naslag/*.js): NHG-tabellen en de wettelijke lijsten,
+//   één bestand per tabelversie. De service worker controleert ze met de
+//   rest van de app-code. Een oude versie blijft staan, want records
+//   bewaren de versie waarin hun code is vastgelegd.
+// - Ingeladen door de gebruiker: de ICPC (icpc.js) en de geneesmiddelen
+//   van het CBG (medicines.js), in de IndexedDB-database 'dahis-naslag',
+//   één document per soort. Buiten de kluis en de back-up; geen
+//   patiëntgegevens. Alles wissen wist de hele database.
 //
-// Formaat 1 (docs/plans/2026-11-28-e3-dossier.md, Naslagbestand):
-// {format: "dahis-naslag", format_version: 1, kind: "icpc", table_number: 24,
-//  version, published?, source?, entries: [[code, titel], …],
-//  additions?: [[code, titel], …], additions_note?}
+// Een tabelbestand is een JavaScript-module met alleen data: na
+// `export default ` staat geldige JSON. De CSP staat geen fetch en geen
+// JSON-modules toe; zo kan ook Python (tools/, tests/) het bestand lezen.
 
-import { ICPC_CODE_RE } from './dossier.js';
-import { CONTROL, fold } from './fields.js';
+import { request, deleteDatabase } from './io.js';
+import sex5 from '../naslag/nhg-04-v5.js';
+import nameUsage5 from '../naslag/nhg-42-v5.js';
+import severity1 from '../naslag/nhg-55-v1.js';
+import unit12 from '../naslag/nhg-25-v12.js';
+import stopReason5 from '../naslag/nhg-54-v5.js';
+import lists2 from '../naslag/wetlijsten-v2.js';
 
-export const NASLAG_KEY = 'dahis.naslag.icpc';
-export const MAX_NASLAG_BYTES = 1024 * 1024;
-const MAX_ENTRIES = 5000;
-const MAX_ADDITIONS = 500;
-const MAX_TITLE = 200;
-
-export class NaslagError extends Error {
-  constructor(message) { super(message); this.name = 'NaslagError'; }
-}
-
-function fail(message) {
-  throw new NaslagError(message);
-}
-
-function readList(list, seen, max, name) {
-  if (list === undefined && name === 'additions') return [];
-  if (!Array.isArray(list) || list.length > max) fail('Ongeldige lijst: ' + name);
-  const out = [];
-  for (const row of list) {
-    if (!Array.isArray(row) || row.length !== 2) fail('Ongeldige regel');
-    const [code, title] = row;
-    if (typeof code !== 'string' || !ICPC_CODE_RE.test(code)) fail('Ongeldige code');
-    if (typeof title !== 'string') fail('Ongeldige titel');
-    // Een titel uit een ingelezen tabel is geen invoer: alleen trimmen, geen
-    // dubbele spaties samenvoegen (plan invoerregels, I3).
-    const t = title.normalize('NFC').trim();
-    if (!t || t.length > MAX_TITLE || CONTROL.test(t)) fail('Ongeldige titel');
-    if (seen.has(code)) fail('Dubbele code');
-    seen.add(code);
-    out.push([code, t]);
+function deepFreeze(value) {
+  if (value && typeof value === 'object') {
+    for (const v of Object.values(value)) deepFreeze(v);
+    Object.freeze(value);
   }
-  return out;
+  return value;
 }
 
-// Strikt inlezen; een bestand dat niet klopt wordt geweigerd (NaslagError).
-export function parseNaslag(textValue) {
-  if (typeof textValue !== 'string' || textValue.length === 0 || textValue.length > MAX_NASLAG_BYTES) fail('Geen geldig bestand');
-  let doc;
-  try { doc = JSON.parse(textValue); } catch (err) { fail('Geen JSON'); }
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) fail('Geen object');
-  if (doc.format !== 'dahis-naslag' || doc.format_version !== 1 || doc.kind !== 'icpc' || doc.table_number !== 24) fail('Onbekend formaat');
-  if (!Number.isSafeInteger(doc.version) || doc.version < 1 || doc.version > 999) fail('Ongeldige versie');
-  if (doc.published !== undefined && (typeof doc.published !== 'string' || !/^\d{4}-\d{2}$/.test(doc.published))) fail('Ongeldige datum');
-  const seen = new Set();
-  const entries = readList(doc.entries, seen, MAX_ENTRIES, 'entries');
-  if (entries.length === 0) fail('Lege tabel');
-  const additions = readList(doc.additions, seen, MAX_ADDITIONS, 'additions');
-  return { version: doc.version, published: doc.published || null, entries, additions };
+// Soort → {versie: tabel}.
+const SHIPPED = deepFreeze({
+  sex: { 5: sex5 },
+  name_usage: { 5: nameUsage5 },
+  severity: { 1: severity1 },
+  unit: { 12: unit12 },
+  stop_reason: { 5: stopReason5 },
+  wetlijsten: { 2: lists2 },
+});
+
+// De versie die de app nu gebruikt bij nieuwe invoer.
+export const CURRENT = Object.freeze({
+  sex: 5, name_usage: 5, severity: 1, unit: 12, stop_reason: 5, wetlijsten: 2,
+});
+
+export const SHIPPED_KINDS = Object.freeze(Object.keys(SHIPPED));
+
+// De hele tabel, of null bij een onbekende soort of versie.
+export function table(kind, version = CURRENT[kind]) {
+  const versions = Object.prototype.hasOwnProperty.call(SHIPPED, kind) ? SHIPPED[kind] : null;
+  return versions && Object.prototype.hasOwnProperty.call(versions, version) ? versions[version] : null;
 }
 
-// Doorzoekbare tabel in het geheugen.
-export class IcpcTable {
-  constructor(parsed) {
-    this.version = parsed.version;
-    this.published = parsed.published;
-    this.count = parsed.entries.length;
-    this.additionCount = parsed.additions.length;
-    this.rows = parsed.entries.map(([code, title]) => ({ code, title, addition: false }))
-      .concat(parsed.additions.map(([code, title]) => ({ code, title, addition: true })))
-      .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
-    this.byCode = new Map(this.rows.map((r) => [r.code, r]));
-    this.folded = this.rows.map((r) => fold(r.title));
-  }
+export function versions(kind) {
+  return Object.prototype.hasOwnProperty.call(SHIPPED, kind) ? Object.keys(SHIPPED[kind]).map(Number) : [];
+}
 
-  lookup(code) {
-    return this.byCode.get(String(code || '').toUpperCase()) || null;
-  }
+const indexes = new Map();
+function index(kind, version) {
+  const tbl = table(kind, version);
+  if (!tbl || !Array.isArray(tbl.codes)) return null;
+  if (!indexes.has(tbl)) indexes.set(tbl, new Map(tbl.codes.map((e) => [e.code, e])));
+  return indexes.get(tbl);
+}
 
-  // Op code (begin van de code) en op titel (begin van een woord eerst,
-  // dan elders in de titel). Lege zoektekst: niets.
-  search(query, limit = 20) {
-    const q = fold(query);
-    if (!q) return [];
-    const upper = q.toUpperCase().replace(/\s/g, '');
-    const byCode = [];
-    const titleStart = [];
-    const wordStart = [];
-    const inside = [];
-    this.rows.forEach((r, i) => {
-      if (r.code.startsWith(upper)) { byCode.push(r); return; }
-      const t = this.folded[i];
-      const at = t.indexOf(q);
-      if (at === 0) titleStart.push(r);
-      else if (at > 0 && /[\s/(-]/.test(t[at - 1])) wordStart.push(r);
-      else if (at > 0) inside.push(r);
-    });
-    return byCode.concat(titleStart, wordStart, inside).slice(0, limit);
+// Codes in de volgorde van de tabel; leeg bij een onbekende versie.
+export function codes(kind, version = CURRENT[kind]) {
+  const tbl = table(kind, version);
+  return tbl && Array.isArray(tbl.codes) ? tbl.codes.map((e) => e.code) : [];
+}
+
+// De regel van een code ({code, text, …}), of null.
+export function entry(kind, code, version = CURRENT[kind]) {
+  const idx = index(kind, version);
+  return idx && typeof code === 'string' && idx.has(code) ? idx.get(code) : null;
+}
+
+// De omschrijving zoals in de tabel, of null.
+export function text(kind, code, version = CURRENT[kind]) {
+  const e = entry(kind, code, version);
+  return e ? e.text : null;
+}
+
+// --- Opslag 'dahis-naslag' ------------------------------------------------------------
+
+export const NASLAG_DB = 'dahis-naslag';
+// Eén object store met een document per soort. Een nieuwe soort is een nieuwe
+// sleutel; de versie van de database blijft 1.
+export const NASLAG_DB_VERSION = 1;
+const OBJECT_STORE = 'naslag';
+
+export class NaslagStoreError extends Error {
+  constructor(detail) {
+    super('Naslag niet beschikbaar: ' + detail);
+    this.name = 'NaslagStoreError';
+    this.code = 'storage';
+    this.detail = detail;
   }
 }
 
-// Opslag op het toestel. `storage` is localStorage of een vervanger met
-// getItem/setItem/removeItem (tests). Fouten van de opslag worden gemeld als
-// "niet beschikbaar"; de kluis merkt er niets van.
 export class NaslagStore {
-  constructor(storage) {
-    this.storage = storage || null;
+  constructor({ indexedDB = globalThis.indexedDB, name = NASLAG_DB } = {}) {
+    this.indexedDB = indexedDB || null;
+    this.name = name;   // alleen tests kiezen een andere naam
   }
 
-  // {table, loadedAt} of null.
-  load() {
-    let raw = null;
-    try { raw = this.storage ? this.storage.getItem(NASLAG_KEY) : null; } catch (err) { raw = null; }
-    if (!raw) return null;
+  open() {
+    if (!this.indexedDB) return Promise.reject(new NaslagStoreError('geen IndexedDB'));
+    return new Promise((resolve, reject) => {
+      const req = this.indexedDB.open(this.name, NASLAG_DB_VERSION);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(OBJECT_STORE)) req.result.createObjectStore(OBJECT_STORE); };
+      req.onsuccess = () => { const db = req.result; db.onversionchange = () => db.close(); resolve(db); };
+      req.onerror = () => reject(new NaslagStoreError(req.error ? req.error.name : ''));
+      req.onblocked = () => reject(new NaslagStoreError('blocked'));
+    });
+  }
+
+  // Het bewaarde document van deze soort, of null. De verbinding gaat meteen
+  // weer dicht. De soort controleert zelf of het document klopt.
+  async load(kind) {
+    if (!this.indexedDB) return null;
+    const db = await this.open();
     try {
-      const wrapped = JSON.parse(raw);
-      if (!wrapped || typeof wrapped.text !== 'string') return null;
-      const loadedAt = Number.isSafeInteger(wrapped.loaded_at) ? wrapped.loaded_at : null;
-      return { table: new IcpcTable(parseNaslag(wrapped.text)), loadedAt };
-    } catch (err) {
-      return null;
+      const doc = await request(db.transaction(OBJECT_STORE, 'readonly').objectStore(OBJECT_STORE).get(kind));
+      return doc === undefined ? null : doc;
+    } finally {
+      db.close();
     }
   }
 
-  // Controleert en bewaart; geeft {table, loadedAt} of gooit NaslagError.
-  save(textValue, loadedAt) {
-    const table = new IcpcTable(parseNaslag(textValue));
-    if (!this.storage) throw new NaslagError('Opslag niet beschikbaar');
+  // Vervangt het document in één transactie; mislukt het, dan blijft het oude.
+  async save(kind, doc) {
+    const db = await this.open();
     try {
-      this.storage.setItem(NASLAG_KEY, JSON.stringify({ loaded_at: loadedAt, text: textValue }));
-    } catch (err) {
-      throw new NaslagError('Opslag vol of niet beschikbaar');
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(OBJECT_STORE, 'readwrite');
+        tx.objectStore(OBJECT_STORE).put(doc, kind);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(new NaslagStoreError(tx.error ? tx.error.name : ''));
+        tx.onabort = () => reject(new NaslagStoreError(tx.error ? tx.error.name : 'abort'));
+      });
+    } finally {
+      db.close();
     }
-    return { table, loadedAt };
   }
 
-  clear() {
-    try { if (this.storage) this.storage.removeItem(NASLAG_KEY); } catch (err) { /* niets bewaard */ }
+  // Wist de hele database. Slaagt pas als IndexedDB het wissen bevestigt.
+  // Houdt een andere verbinding de database open, dan meldt onBlocked dat;
+  // het verzoek blijft staan en slaagt zodra die verbinding sluit.
+  async clear({ onBlocked = null } = {}) {
+    if (!this.indexedDB) return;
+    await deleteDatabase(this.indexedDB, this.name, {
+      onBlocked, error: (cause) => new NaslagStoreError(cause ? cause.name : ''),
+    });
   }
-}
-
-export function defaultStorage() {
-  try { return globalThis.localStorage || null; } catch (err) { return null; }
 }

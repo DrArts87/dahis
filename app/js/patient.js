@@ -14,6 +14,7 @@
 //
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1);
 // een BSN in tests haalt de 11-proef niet (CLAUDE.md §5).
+import { codes } from './naslag.js';
 import {
   own, isDataObject, checkSpec, readStored, formStart, mergeForm, fold, formatDate,
   textRule, dateRule, postcodeRule, phoneRule, emailRule,
@@ -31,10 +32,9 @@ export const NUMBER_PREFIX = 'DH';
 export const MAX_PATIENT_NUMBER = 999999;
 const NUMBER_RE = /^DH\d{6}$/;
 
-// NHG-Tabel 42 (aanduiding naamgebruik), alle codes.
-export const NAME_USAGES = Object.freeze(['N', 'E', 'EN', 'NE', 'P']);
-// NHG-Tabel 4 (geslacht), alle codes.
-export const SEXES = Object.freeze(['O', 'M', 'V', 'N']);
+// NHG-Tabel 42 (aanduiding naamgebruik) en 4 (geslacht), alle codes.
+export const NAME_USAGES = Object.freeze(codes('name_usage'));
+export const SEXES = Object.freeze(codes('sex'));
 // Relatie tot de voorschrijver (besluit 2 van het plan fase 2).
 export const RELATIONS = Object.freeze(['self', 'household', 'family', 'acquaintance', 'business', 'other']);
 
