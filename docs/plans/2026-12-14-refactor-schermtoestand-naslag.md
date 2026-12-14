@@ -197,6 +197,7 @@ blokken, en het moment wordt nog besloten.
 | V5 | De dunne openfuncties (`openVersions`, `openDossierLog`, `openAuditLog`) vervangen door `openLoaded` vanuit de weergave | Eén ingang ook in `app.js` |
 | V6 | Commentaar opschonen (#106): de uitzonderingslijst van `tests/commentaar.test.mjs` naar nul, bij elk verplaatst bestand meteen | Een verplaatst bestand is het moment om het op te schonen |
 | V7 | Testnamen zonder PR- en review-ID's (nu ruim 80 namen) en de controle uitbreiden naar `tests/` | Dezelfde afspraak (`CLAUDE.md` §2) geldt voor tests |
+| V8 | De eenmalige overzetting van de ICPC uit localStorage weghalen (#111), met de tests die alleen daarover gaan | Proef 0.9.3 is geslaagd; minder paden in de controller, en de tests voor laden, inladen en wissen blijven |
 
 Past er niet bij: #105 (ontwerpcanvas), want dat raakt de code niet.
 
@@ -272,6 +273,22 @@ Bewust apart:
 - Keuzelijsten en weergave van geslacht, naamgebruik en ernst zijn in beide versies letterlijk gelijk.
 - Na herladen komt de tabel uit `dahis-naslag`. *Alles wissen* wist de tabel, de geneesmiddelen en een oude kopie in localStorage.
 
+### Review en proef N
+**Review N (auditor):** advies mergen, met twee bevindingen (P3) over de eenmalige overzetting:
+- R1: tegelijk inladen en overzetten bij de eerste start;
+- R2: een oude kopie die na *Alles wissen* terugkomt als het wissen van localStorage mislukt.
+
+Beide niet aangepast (B5).
+
+**Proef 0.9.3 op de OnePlus (2026-12-14): 9 van 9 in orde**, zonder opmerkingen:
+- r1 en r2: release `v0.9.3` gemaakt (codehash `2c835c38…dc23981c`) en gepubliceerd;
+- t1–t4: de ICPC-tabel overleeft de update en een volledige herstart, met dezelfde versie, hetzelfde aantal en dezelfde datum, en zoeken werkt;
+- t5: de labels van geslacht, naamgebruik en ernst zijn gelijk aan 0.9.2;
+- t6: medicatie zoeken werkt zonder opnieuw inladen;
+- t7: Eerdere versies, Dossier log en Logboek gedragen zich als in 0.9.2.
+
+Daarmee zijn de verwachtingen in blok 4 bevestigd, behalve *Alles wissen*. Dat is niet op de telefoon geprobeerd, maar wel door Claude in de echte app (*Verslag N*). Het weghalen van de overzetting kan nu (#111, V8).
+
 ## Risico's
 | Risico | Maatregel |
 |---|---|
@@ -321,3 +338,6 @@ Bewust apart:
 | Volgorde | Eerst S, dan N; versies zoals hierboven |
 | PR #107 | Wordt gemerged nadat Claude het heeft bijgewerkt op B1 |
 | B3 | S4 (weergave naar `app/js/screens/`) gaat niet mee in S, maar wordt de volgende refactorstap, met de acties die erbij passen (2026-12-14) |
+| B4 | Dahis blijft voorlopig op versie 5 van NHG-Tabel 4. Versie 6 is uitgebracht, maar de inhoud is niet openbaar in te zien (#109) |
+| B5 | R1 en R2 uit de review van N worden niet aangepast. Het gaat om een eenmalige overzetting van een naslagtabel zonder patiëntgegevens, en opnieuw inladen is het herstel. De overzetting gaat eruit na de geslaagde proef (#111) |
+| V8 | #111 gaat mee in de volgende refactorstap (2026-12-14) |
