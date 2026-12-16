@@ -1,4 +1,4 @@
-// Tests van app/js/prescriber.js (stap D2): velden, regels en inlezen.
+// Tests van app/js/prescriber.js: velden, regels en inlezen.
 // Alleen verzonnen gegevens.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -66,7 +66,7 @@ test('formulier: bewaarde waarden, anders "vrij gevestigd" als praktijknaam', ()
   assert.equal(formValues({ practice: 'Testpraktijk' }).practice, 'Testpraktijk');
 });
 
-test('review PR #39 P1: geen invoerveld met maxlength (de controle ziet de volledige invoer)', () => {
+test('geen invoerveld met maxlength (de controle ziet de volledige invoer)', () => {
   assert.deepEqual(Object.keys(PRESCRIBER_INPUT).sort(), PRESCRIBER_KEYS.slice().sort());
   for (const [key, attrs] of Object.entries(PRESCRIBER_INPUT)) {
     assert.equal(Object.prototype.hasOwnProperty.call(attrs, 'maxlength'), false, key);

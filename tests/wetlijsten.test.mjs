@@ -1,4 +1,4 @@
-// Tests van app/js/wetlijsten.js (F1): welke werkzame stof hoort bij Opiumwet
+// Tests van app/js/wetlijsten.js: welke werkzame stof hoort bij Opiumwet
 // lijst I, de tien van lijst II (art. 8 lid 1 Opiumwetbesluit) of de 23
 // stoffen van Regeling Gmw art. 6.11. Besluit O2: gelijk, of alleen de
 // uitgang anders (zout, watergehalte); een voorvoegsel telt niet.
@@ -37,7 +37,7 @@ test('gelijk of alleen de uitgang anders telt; een andere uitgang niet', () => {
   assert.ok(!sameSubstance('esketaminehydrochloride', 'ketamine'));
 });
 
-test('de hele rest na de naam moet een uitgang zijn, geen extra tekst (review PR #98, R2)', () => {
+test('de hele rest na de naam moet een uitgang zijn, geen extra tekst', () => {
   // Toegestaan: zout of ester, los of vast, met "x-", een watergehalte en een
   // omschrijving na een komma.
   for (const [s, n] of [
@@ -52,7 +52,7 @@ test('de hele rest na de naam moet een uitgang zijn, geen extra tekst (review PR
     ['morfinesulfaatglucuronide', 'morfine'], ['morfine glucuronide', 'morfine'], ['morfine-3-glucuronide', 'morfine'],
     ['oxycodonhydrochloride proefstof', 'oxycodon'], ['codeine-n-oxide', 'codeine'], ['fentanyl analoog', 'fentanyl'],
     ['tacrolimus 1-water extra', 'tacrolimus'],
-    // Na een komma alleen een vaste omschrijving (herreview R2).
+    // Na een komma alleen een vaste omschrijving.
     ['teststof, andere stof', 'teststof'], ['opium, andere stof', 'opium'], ['opium, tinctuurproef', 'opium'],
   ]) assert.ok(!sameSubstance(s, n), s);
   assert.ok(sameSubstance('opium, tinctuur', 'opium'));
@@ -61,7 +61,7 @@ test('de hele rest na de naam moet een uitgang zijn, geen extra tekst (review PR
   assert.equal(reasonMatch('METHOTREXAAT PROEFSTOF'), null);
 });
 
-test('Opiumwet: zouten tellen, voorvoegsels niet (O2)', () => {
+test('Opiumwet: zouten tellen, voorvoegsels niet', () => {
   const yes = ['OXYCODONHYDROCHLORIDE', 'FENTANYL', 'FENTANYLDIWATERSTOFCITRAAT', 'MORFINEHYDROCHLORIDE 3-WATER',
     'METHYLFENIDAATHYDROCHLORIDE', 'DEXAMFETAMINESULFAAT', 'DIAMORFINE HYDROCHLORIDE', 'TAPENTADOLTARTRAAT',
     'BUPRENORFINEHYDROCHLORIDE', 'FLUNITRAZEPAM', 'CODEINEDIWATERSTOFFOSFAAT 0,5-WATER', 'OPIUM, TINCTUUR (X)'];
@@ -82,7 +82,7 @@ test('Sativex: cannabis sativa telt als hennep (besluit 2026-12-13)', () => {
   assert.equal(opiumMatch('CANNABIS SATIVAPROEF'), null);
 });
 
-test('GHB: natriumhydroxybutyraat telt als stof van lijst I (besluit O6)', () => {
+test('GHB: natriumhydroxybutyraat telt als stof van lijst I', () => {
   const m = opiumMatch('NATRIUMHYDROXYBUTYRAAT');
   assert.equal(m.name, 'GHB');
   assert.equal(m.list, 'I');
@@ -96,7 +96,7 @@ test('art. 8 lid 2 onder a: alleen de codeïnegroep', () => {
   assert.ok(!isArt82a(null));
 });
 
-test('art. 6.11: zouten, aliassen (O3, O5) en geen andere stof', () => {
+test('art. 6.11: zouten, aliassen en geen andere stof', () => {
   for (const s of ['METHOTREXAAT DINATRIUM', 'TACROLIMUS 1-WATER', 'FENYTOÏNE NATRIUM', 'METRONIDAZOLBENZOAAT',
     'VALACICLOVIRHYDROCHLORIDE X-WATER', 'CHLOROQUINEDIFOSFAAT', 'LITHIUMCARBONAAT', 'VALPROÏNEZUUR']) assert.ok(reasonMatch(s), s);
   assert.equal(reasonMatch('NATRIUMVALPROAAT').name, 'valproïnezuur');

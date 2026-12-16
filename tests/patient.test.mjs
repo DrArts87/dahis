@@ -1,4 +1,4 @@
-// Persoonsgegevens van een patiënt (fase 2, E1): velden, naamgebruik en
+// Persoonsgegevens van een patiënt: velden, naamgebruik en
 // geslacht volgens de NHG-Tabellen 42 en 4, het BSN met de 11-proef als
 // waarschuwing, en het patiëntnummer. Alleen verzonnen gegevens; een BSN haalt
 // de 11-proef nooit (CLAUDE.md §5).
@@ -127,7 +127,7 @@ test('patiëntnummer en teller', () => {
   assert.equal(isPatientNumber('DH00001'), false);
   assert.equal(readCounter({ last: 4 }), 4);
   assert.equal(readCounter({ last: 0 }), 0);
-  // Ongeldig telt nooit als 0 (review PR #56, P2).
+  // Ongeldig telt nooit als 0.
   for (const bad of [null, {}, [], { last: -1 }, { last: 1.5 }, { last: '4' }, { last: MAX_PATIENT_NUMBER + 1 }]) {
     assert.equal(readCounter(bad), null);
   }
@@ -145,10 +145,10 @@ test('naam in de lijst volgens het naamgebruik', () => {
   assert.ok(sortKey(Object.assign({ name_usage: 'N' }, base)) < sortKey({ family_name: 'Testpersoon', initials: 'A.', name_usage: 'N' }));
 });
 
-// --- E2: meerling, zoeken, weergave -----------------------------------------------------------
+// --- Meerling, zoeken, weergave -----------------------------------------------------------
 import { MULTIPLE_BIRTH, fold, twinKey, formatDate, matchesQuery } from '../app/js/patient.js';
 
-test('E2: vlag meerling wordt alleen als true bewaard', () => {
+test('vlag meerling wordt alleen als true bewaard', () => {
   assert.equal(valid({ [MULTIPLE_BIRTH]: true }).data[MULTIPLE_BIRTH], true);
   assert.equal(valid({ [MULTIPLE_BIRTH]: 'true' }).data[MULTIPLE_BIRTH], true);
   assert.equal(valid({ [MULTIPLE_BIRTH]: false }).data[MULTIPLE_BIRTH], undefined);
@@ -157,24 +157,24 @@ test('E2: vlag meerling wordt alleen als true bewaard', () => {
   assert.equal(readPatient(Object.assign({ [MULTIPLE_BIRTH]: 'true' }, TEST_PATIENT))[MULTIPLE_BIRTH], undefined);
 });
 
-test('E2: meerling herkennen zonder hoofdletters en accenten, met voorvoegsels', () => {
+test('meerling herkennen zonder hoofdletters en accenten, met voorvoegsels', () => {
   assert.equal(fold('  Tëst  Persoon '), 'test persoon');
   assert.equal(twinKey({ family_name: 'Testpersoon', birth_date: '1980-03-12' }), twinKey({ family_name: 'tëstpersoon', birth_date: '1980-03-12' }));
   assert.notEqual(twinKey({ family_name: 'Proef', family_prefix: 'van der', birth_date: '1975-11-02' }), twinKey({ family_name: 'Proef', birth_date: '1975-11-02' }));
   assert.equal(twinKey({ family_name: 'Testpersoon' }), null);
 });
 
-test('E2: zoeken op naam, geboortedatum en nummer', () => {
+test('zoeken op naam, geboortedatum en nummer', () => {
   const d = { number: 'DH000003', family_name: 'Proef', family_prefix: 'van der', initials: 'B.', call_name: 'Bep', birth_date: '1975-11-02', name_usage: 'N' };
   assert.equal(formatDate('1975-11-02'), '02-11-1975');
   for (const q of ['', 'proef', 'van der pr', 'BEP', '02-11-1975', '1975-11', 'dh000003', '000003']) assert.equal(matchesQuery(d, q), true, q);
   for (const q of ['testpersoon', '03-11-1975', 'DH000004']) assert.equal(matchesQuery(d, q), false, q);
 });
 
-// --- Review PR #59 ----------------------------------------------------------------------------
+// --- Formulier inlezen ----------------------------------------------------------------------------
 import { readPatientForm } from '../app/js/patient.js';
 
-test('review PR #59, R1: wijzigen van alleen de telefoon houdt relatie en verborgen naamvelden', () => {
+test('wijzigen van alleen de telefoon houdt relatie en verborgen naamvelden', () => {
   const saved = Object.assign({ number: 'DH000001', name_usage: 'N', partner_name: 'Voorbeeld', pseudonym: 'Proefnaam' }, TEST_PATIENT);
   // Op het scherm: de zichtbare velden (geen echtgenoot of pseudoniem bij naamgebruik N), telefoon gewijzigd.
   const inputs = { family_name: 'Testpersoon', initials: 'A.B.', birth_date: '1980-03-12', name_usage: 'N', phone: '000 000 0001' };

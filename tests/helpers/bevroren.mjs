@@ -1,4 +1,4 @@
-// Bevroren testbestanden (formaat §14, #87): de scripts die ze maken,
+// Bevroren testbestanden (formaat §14): de scripts die ze maken,
 // overschrijven nooit een bestaand bestand. Een nieuw formaat krijgt een
 // nieuw bestand onder een nieuwe naam, naast het bevroren bestand.
 import { existsSync, writeFileSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// Gedeelde testhulp (issue #26): minder PBKDF2-rondes in tests.
+// Gedeelde testhulp: minder PBKDF2-rondes in tests.
 //
 // De app gebruikt altijd DEFAULT_ITERATIONS (2.000.000). Tests die niet over
 // de sleutelafleiding zelf gaan, maken hun wraps met het minimum van het
@@ -82,7 +82,7 @@ export function makeTestSignature(width = 40, height = 16) {
 
 export const TEST_SIGNATURE = makeTestSignature();
 
-// --- Patiënt voor tests (fase 2, E1) -------------------------------------------------------
+// --- Patiënt voor tests -------------------------------------------------------
 // Verzonnen persoonsgegevens; geen echte persoon. Een BSN in tests haalt de
 // 11-proef nooit (CLAUDE.md §5): TEST_BSN_FAILING geeft 147 (rest 4 bij delen door 11).
 export const TEST_PATIENT = Object.freeze({
@@ -94,5 +94,5 @@ export const TEST_PATIENT = Object.freeze({
 
 export const TEST_BSN_FAILING = '123456789';
 
-// --- Naslag (E3) -------------------------------------------------------------------------
+// --- Naslag -------------------------------------------------------------------------
 export { TEST_NASLAG, testNaslagText } from './icpc.mjs';

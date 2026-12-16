@@ -392,7 +392,7 @@ test('meting van de controles in de browser (klein) raakt IndexedDB niet', async
   assert((await indexedDB.databases()).length === before, 'geen database aangemaakt');
 });
 
-test('geblokkeerd wissen wacht en slaagt zodra de andere verbinding sluit (review codebase PR #12, 1)', async () => {
+test('geblokkeerd wissen wacht en slaagt zodra de andere verbinding sluit', async () => {
   const name = dbName('wissen');
   const installed = await install(name);
   installed.backend.close();
@@ -442,7 +442,7 @@ test('back-up gelijk aan de export op IndexedDB: verify_backup en last_backup_at
   await IdbBackend.deleteDatabase(name);
 });
 
-test('#76 en #24: werkstand en bevestigde back-up duurzaam in IndexedDB; werkstand zonder nieuw controlepunt', async () => {
+test('werkstand en bevestigde back-up duurzaam in IndexedDB; werkstand zonder nieuw controlepunt', async () => {
   const name = dbName('werkstand');
   let { backend, queue, clock } = await install(name);
   let session = await unlock(backend, queue);

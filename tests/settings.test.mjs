@@ -42,7 +42,7 @@ test('withSetting weigert onbekende sleutels en waarden buiten de grenzen', () =
   assert.throws(() => withSetting({}, '__proto__', 1), SettingError);
 });
 
-// Vaste keuzes op het instellingenscherm (#29).
+// Vaste keuzes op het instellingenscherm.
 test('vaste keuzes zijn toegestane waarden en bevatten de standaard', () => {
   for (const [key, values] of Object.entries(PRESETS)) {
     assert.ok(Object.prototype.hasOwnProperty.call(SETTINGS, key), key);

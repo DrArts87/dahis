@@ -1,4 +1,4 @@
-// Tests van het opruimen van caches in app/sw.js (review PR #12), met een
+// Tests van het opruimen van caches in app/sw.js, met een
 // nagebootste Cache-API. sw.js wordt als gewoon script in een eigen context
 // geladen; de functies staan daarna in die context.
 import { test } from 'node:test';
@@ -62,7 +62,7 @@ test('opruimen verwijdert oudere caches en houdt de goedgekeurde, de eigen en ni
   assert.deepEqual([...w.caches.store.keys()].sort(), ['dahis-0.0.1-a', own, 'dahis-9.9.9-z', 'dahis-akkoord'].sort());
 });
 
-test('een installatie die tijdens het opruimen start, blijft staan (review PR #12, ronde 4)', async () => {
+test('een installatie die tijdens het opruimen start, blijft staan', async () => {
   const w = loadWorker();
   const own = w.run('CACHE');
   w.caches.store.set('dahis-0.0.1-a', new Map());

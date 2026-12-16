@@ -84,7 +84,7 @@ test('NFC-normalisatie alleen op de gedeelde plekken', () => {
   assert.deepEqual(found, ['crypto.js', 'fields.js', 'icpc.js']);
 });
 
-test('bewust anders (I3): het CBG-bestand mag tab en regeleinde, verder hetzelfde als CONTROL', () => {
+test('bewust anders: het CBG-bestand mag tab en regeleinde, verder hetzelfde als CONTROL', () => {
   for (let c = 0; c <= 0x3000; c++) {
     const ch = String.fromCharCode(c);
     const expected = ch === '\t' || ch === '\n' ? false : CONTROL.test(ch);
@@ -92,7 +92,7 @@ test('bewust anders (I3): het CBG-bestand mag tab en regeleinde, verder hetzelfd
   }
 });
 
-test('bewust anders (I3): sw.js heeft een eigen hex(), gelijk aan die van crypto.js', () => {
+test('bewust anders: sw.js heeft een eigen hex(), gelijk aan die van crypto.js', () => {
   const source = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8');
   const m = /function hex\(buffer\) \{[\s\S]*?\n\}/.exec(source);
   assert.ok(m, 'hex() in sw.js');
@@ -182,7 +182,7 @@ test('io.maxUtf8Bytes: tekst met zoveel tekens past altijd', () => {
   assert.equal(maxUtf8Bytes(10), 30);
 });
 
-// I7: grenzen in teksten komen uit de constanten; op het scherm verandert niets.
+// Grenzen in teksten komen uit de constanten; op het scherm verandert niets.
 test('teksten met grenzen: dezelfde tekst als vóór de parameters', async () => {
   const { t } = await import('../app/js/i18n.js');
   const { MAX_BACKUP_BYTES } = await import('../app/js/crypto.js');
