@@ -34,6 +34,8 @@ export const SCREENS = Object.freeze({
   overview: Object.freeze({ patient: true }),
   'dossier-log': Object.freeze({ patient: true }),
   versions: Object.freeze({ patient: true }),
+  'med-treatment': Object.freeze({ patient: true }),
+  'med-form': Object.freeze({ restore: null }),
 });
 
 function namesWhere(test) {
@@ -75,15 +77,24 @@ export const LOADED_SCREENS = Object.freeze({
   }),
   versions: Object.freeze({
     tab: 'dossier',
+    // Versies van een medicatieafspraak horen bij het tabblad Medicatie.
+    tabFor: (target) => (target === 'agreement' ? 'medication' : 'dossier'),
     state: 'versions',
     initial: (c, target) => {
+      if (target === 'agreement') {
+        const agreement = c.shownAgreement();
+        return agreement ? { id: agreement.id, target, kind: null, list: null } : undefined;
+      }
       if (target !== 'item' && target !== 'patient') return undefined;
       const item = target === 'item' ? c.openItem() : null;
       if (target === 'item' && (!item || item.data.patient_id !== c.state.openPatientId)) return undefined;
       return { id: item ? item.id : c.state.openPatientId, target, kind: null, list: null };
     },
     read: (c, token, target) => c.readVersions(token, target),
-    parent: (c, target) => ({ tab: 'dossier', sub: target === 'item' && c.openItem() ? 'item' : 'patient-data' }),
+    parent: (c, target) => {
+      if (target === 'agreement') return { tab: 'medication', sub: c.openTreatment() ? 'med-treatment' : null };
+      return { tab: 'dossier', sub: target === 'item' && c.openItem() ? 'item' : 'patient-data' };
+    },
     target: (state) => (state.versions ? state.versions.target : null),
     item: (state) => Boolean(state.versions && state.versions.target === 'item'),
     reopen: false,
@@ -100,6 +111,11 @@ export const LOADED_SCREENS = Object.freeze({
     reopen: true,
   }),
 });
+
+// Tabblad van een laadscherm voor een doel.
+export function loadedTab(screen, target) {
+  return typeof screen.tabFor === 'function' ? screen.tabFor(target) : screen.tab;
+}
 
 export function loadedScreen(sub) {
   return Object.prototype.hasOwnProperty.call(LOADED_SCREENS, sub) ? LOADED_SCREENS[sub] : null;

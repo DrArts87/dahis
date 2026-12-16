@@ -4,7 +4,7 @@
 import './frame.js';
 import { replace, collectInputs, restoreInputs, clearSecretInputs, isSecretInput, collectScroll, restoreScroll, collectCaret, restoreCaret } from './dom.js';
 import { t } from './i18n.js';
-import { PATIENT_SUBS, loadedScreen } from './screens.js';
+import { PATIENT_SUBS, loadedScreen, loadedTab } from './screens.js';
 import { AppController } from './controller.js';
 import { app, bindViews, k, root, ui } from './views/context.js';
 import { backLink, header, openPatient, page, toSearchStart } from './views/common.js';
@@ -75,7 +75,7 @@ const LOADED_VIEWS = Object.freeze({
 
 function loadedView(tab, sub, patient) {
   const screen = loadedScreen(sub);
-  if (!screen || screen.tab !== tab || (PATIENT_SUBS.has(sub) && !patient)) return null;
+  if (!screen || loadedTab(screen, screen.target(app.state)) !== tab || (PATIENT_SUBS.has(sub) && !patient)) return null;
   return LOADED_VIEWS[sub]();
 }
 
@@ -100,7 +100,7 @@ function readyScreen() {
     return page({ head: header({ title: t('nav.more'), back: backLink(t('search.title'), toSearchStart), tools: true }), body: moreTab(), navbar: true });
   }
   if (tab === 'soep') return laterScreen('soep', k('soep.emptyTitle'), k('soep.emptyText'));
-  if (tab === 'recept') return medicationScreen();
+  if (tab === 'medication') return medicationScreen();
   if (sub === 'destroyed' && app.state.destroyedNumber) return destroyedScreen();
   if (!patient) return searchScreen();
   if (sub === 'patient-data') return patientDataScreen();

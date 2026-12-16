@@ -353,3 +353,22 @@ export async function sha256Hex(text, subtle = globalThis.crypto && globalThis.c
   const digest = await subtle.digest('SHA-256', new TextEncoder().encode(text));
   return hex(new Uint8Array(digest));
 }
+
+// Momentopname van een product uit de naslag voor een medicatieafspraak:
+// de afspraak blijft leesbaar als de naslag later verandert of weg is.
+// `stand` is de datum van het CBG-bestand.
+export function productSnapshot(p, stand) {
+  const out = {
+    source: 'cbg', source_version: stand, registration: [String(p.kind || '').trim(), p.reg].filter(Boolean).join(' '),
+    name: p.name,
+  };
+  if (p.substances && p.substances.length) out.substances = p.substances.slice();
+  if (p.form) out.form = p.form;
+  if (p.route) out.route = p.route;
+  if (p.atc) out.atc = p.atc;
+  if (p.atcName) out.atc_name = p.atcName;
+  if (p.strength) out.strength = p.strength;
+  if (p.opium) out.opium = true;
+  if (p.reason) out.reason_required = true;
+  return out;
+}

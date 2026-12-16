@@ -70,7 +70,9 @@ export function restoreInputs(saved, inputs, formKey = null) {
   if (saved.formKey !== formKey) return;
   for (const input of inputs) {
     const s = saved.get(input.id);
-    if (!s || input.type === 'search' || input.type === 'file') continue;
+    // Bij een vinkje of keuzerondje is de waarde geen invoer van de gebruiker
+    // maar wat het scherm eraan hangt; aan of uit komt uit de toestand.
+    if (!s || input.type === 'search' || input.type === 'file' || input.type === 'checkbox' || input.type === 'radio') continue;
     if (s.type !== input.type || s.secret !== isSecretInput(input)) continue;
     input.value = s.value;
   }

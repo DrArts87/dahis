@@ -109,6 +109,12 @@ export function addDays(date, days) {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+// Aantal dagen van `from` tot `to` (jjjj-mm-dd); negatief als `to` eerder is.
+export function daysBetween(from, to) {
+  const utc = (date) => { const [y, m, d] = date.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((utc(to) - utc(from)) / 86400000);
+}
+
 // --- Verwijzing -------------------------------------------------------------------------
 
 // Een verwijzing naar een record (patient_id, previous_id, …): dezelfde regel

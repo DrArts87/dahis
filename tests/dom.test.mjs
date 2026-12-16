@@ -31,6 +31,13 @@ test('wisselen van wachtwoord naar herstelsleutel: het wachtwoord komt niet in h
   assert.equal(pwField.value, '');
 });
 
+test('opnieuw tekenen: een vinkje houdt de waarde die het scherm eraan hangt', () => {
+  const saved = collectInputs([input('bevestig', 'checkbox', '2027-03-20'), input('keuze', 'radio', 'a')]);
+  const fields = [input('bevestig', 'checkbox', '2027-03-05'), input('keuze', 'radio', 'b')];
+  restoreInputs(saved, fields);
+  assert.deepEqual(fields.map((f) => f.value), ['2027-03-05', 'b']);
+});
+
 test('opnieuw tekenen van hetzelfde formulier: waarden blijven', () => {
   const saved = collectInputs([input('pw1', 'password', 'een'), input('erase', 'text', 'WIS'), input('f', 'file', 'x')]);
   const fields = [input('pw1', 'password'), input('erase', 'text'), input('f', 'file')];

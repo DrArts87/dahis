@@ -7,7 +7,7 @@ import {
   DOSSIER_KINDS, HYPERSENSITIVITY_KINDS, DOSSIER_SCHEMA, EPISODE_KIND, OVERVIEW_MODES, validateItem, mergeInput,
   isOpen, retentionUntil,
 } from '../dossier.js';
-import { noItem } from './shared.js';
+import { noItem, noMedForm } from './shared.js';
 
 // Formulier van een dossiergegeven: nieuw, wijzigen (nieuwe stand) of
 // corrigeren (een fout herstellen; logboek detail `correction`).
@@ -77,6 +77,15 @@ export class DossierPart {
     return { id: tx.putRecords[0].id, version: tx.putRecords[0].version, kind, data };
   }
 
+  // ICPC uit de ingeladen tabel: code, titel, tabelversie en vlag horen bij
+  // elkaar. Uitkomst {fields} of {error} (tekstsleutel).
+  icpcFields(code) {
+    const c = String(code || '').trim().toUpperCase();
+    const row = c && this.icpc ? this.icpc.lookup(c) : null;
+    if (!row) return { error: c ? 'dossier.error.icpcUnknown' : 'dossier.error.required' };
+    return { fields: { icpc_code: row.code, icpc_title: row.title, icpc_version: this.icpc.version, icpc_addition: row.addition } };
+  }
+
   // Opslaan vanuit het formulier. `inputs`: de velden op het scherm. Bij
   // wijzigen en corrigeren blijven bewaarde velden die niet op het scherm
   // staan (einddatum, ICPC) staan. Corrigeren: logboek `update` met detail
@@ -102,18 +111,14 @@ export class DossierPart {
       // Dezelfde code zonder nieuwe keuze: het bewaarde paar blijft. Opnieuw
       // gekozen in de lijst: titel, versie en vlag uit de ingeladen tabel.
       const keepSaved = saved && saved.data.icpc_code === code && inputs.icpc_reselect !== true;
-      const row = keepSaved ? null : (this.icpc ? this.icpc.lookup(code) : null);
       if (keepSaved) {
         merged.icpc_title = saved.data.icpc_title;
         merged.icpc_version = saved.data.icpc_version;
         merged.icpc_addition = saved.data.icpc_addition === true;
-      } else if (row) {
-        merged.icpc_code = row.code;
-        merged.icpc_title = row.title;
-        merged.icpc_version = this.icpc.version;
-        merged.icpc_addition = row.addition;
       } else {
-        return this.rejectItem({ icpc_code: code ? 'dossier.error.icpcUnknown' : 'dossier.error.required' });
+        const icpc = this.icpcFields(code);
+        if (icpc.error) return this.rejectItem({ icpc_code: icpc.error });
+        Object.assign(merged, icpc.fields);
       }
     }
     const result = validateItem(form.kind, merged, { today: this.today() });
@@ -203,7 +208,7 @@ export class DossierPart {
       for (const key of PATIENT_DATA_STATES) kept[key] = this.state[key].filter((it) => !gone.has(it.id));
       this.showScreen('dossier', 'destroyed', Object.assign({
         patients: this.state.patients.filter((x) => x.id !== id), ...kept,
-        openPatientId: null, ...noItem(),
+        openPatientId: null, ...noItem(), ...noMedForm(),
         destroyedNumber: number, lastFullCheckAt: this.session.lastFullCheckAt,
         recentPatients: this.state.recentPatients.filter((x) => x.id !== id),
       }, this.leavePatientScreens()));
@@ -333,6 +338,7 @@ export class DossierPart {
         if (row.version === 1) type = 'created';
         else if (!data) type = 'deleted';
         else if (details.get(row.version) === 'correction') type = 'corrected';
+        else if (details.get(row.version) === 'cancelled') type = 'cancelled';
         else if (prev && prev.end_date && !data.end_date) type = 'reopened';
         else if (prev && !prev.end_date && data.end_date) type = 'closed';
         list.push({ version: row.version, at: row.updated_at, type, data });

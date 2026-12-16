@@ -8,7 +8,8 @@ import {
   AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
-  effectivePeriods, treatmentState, currentAgreement,
+  effectivePeriods, treatmentState, currentAgreement, planSuccessor, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
+  focusAgreement, hasSuccessor, sameProduct,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -125,17 +126,22 @@ test('afspraak: id\'s, datums en teksten', () => {
   }), { today: TODAY });
   assert.deepEqual(r.errors, {
     patient_id: 'dossier.error.unknown', treatment_id: 'dossier.error.unknown', episode_id: 'dossier.error.unknown',
-    instructions: 'dossier.error.text', agreement_date: 'dossier.error.date', start_date: 'dossier.error.date',
-    end_date: 'dossier.error.date', note: 'dossier.error.text',
+    instructions: 'dossier.error.text', agreement_date: 'med.error.agreementFuture', start_date: 'med.error.date',
+    end_date: 'med.error.date', note: 'dossier.error.text',
   });
   assert.equal(validateAgreement(agreement({ start_date: '13-12-2026' })).data.start_date, '2026-12-13', 'dd-mm-jjjj');
   assert.equal(validateAgreement(agreement({ end_date: '2026-12-12' })).errors.end_date, 'dossier.error.endBeforeStart');
 });
 
-test('ingangsdatum mag in de toekomst, tot een jaar vooruit; afspraakdatum niet', () => {
-  assert.ok(validateAgreement(agreement({ start_date: '2027-12-14' }), { today: TODAY }).data);
-  assert.equal(validateAgreement(agreement({ start_date: '2027-12-15' }), { today: TODAY }).errors.start_date, 'med.error.startAhead');
-  assert.equal(validateAgreement(agreement({ agreement_date: '2026-12-14' }), { today: TODAY }).errors.agreement_date, 'dossier.error.date');
+test('ingangsdatum mag elke datum vooruit, met een waarschuwing in dagen; afspraakdatum niet in de toekomst', () => {
+  for (const start of ['2027-12-15', '2040-01-01']) assert.ok(validateAgreement(agreement({ start_date: start }), { today: TODAY }).data, start);
+  // Vandaag 1 maart 2027: over 14 dagen en over 564 dagen.
+  assert.deepEqual(startAhead('2027-03-15', '2027-03-01'), { date: '2027-03-15', days: 14 });
+  assert.deepEqual(startAhead('2028-09-15', '2027-03-01'), { date: '2028-09-15', days: 564 });
+  assert.deepEqual(startAhead('2027-03-02', '2027-03-01'), { date: '2027-03-02', days: 1 });
+  assert.equal(startAhead('2027-03-01', '2027-03-01'), null, 'vandaag');
+  assert.equal(startAhead('2027-02-01', '2027-03-01'), null, 'verleden');
+  assert.equal(validateAgreement(agreement({ agreement_date: '2026-12-14' }), { today: TODAY }).errors.agreement_date, 'med.error.agreementFuture');
   assert.ok(validateAgreement(agreement({ agreement_date: '2026-12-14' })).data, 'zonder today geen grens (inlezen)');
 });
 
@@ -230,7 +236,7 @@ test('verzoek: velden, eenheid uit Tabel 25 en de afspraak', () => {
   });
   const bad = Object.assign({}, input, { request_date: '2026-12-14', quantity: 0, unit: 'XX', duration_days: 367, pharmacy_note: 'x'.repeat(201) });
   assert.deepEqual(validateRequest(bad, { today: TODAY }).errors, {
-    request_date: 'dossier.error.date', quantity: 'med.error.number', unit: 'med.error.unit',
+    request_date: 'med.error.requestFuture', quantity: 'med.error.number', unit: 'med.error.unit',
     duration_days: 'med.error.whole', pharmacy_note: 'dossier.error.text',
   });
   const a = { id: id(1), data: validateAgreement(agreement({ dose: Object.assign({}, DOSE, { unit: 'C' }) })).data };
@@ -296,6 +302,24 @@ test('hoeveelheid = dosering × duur, niet afgerond; zo nodig met het maximum', 
   assert.equal(quantityFor(d({ type: 'frequency', amount: 0.1, times: 3, per: 'day', unit: 'ML' }), 7), 2.1, 'geen afrondingsruis');
   assert.equal(dailyAmount(d({ type: 'frequency', amount: 1, times: 2, per: 'week', unit: 'T' })), 2 / 7);
   assert.equal(dailyAmount(d({ type: 'dayparts', morning: 1, evening: 2, unit: 'T' })), 3);
+});
+
+test('tijdseenheden: een selectie uit NHG-Tabel 25 met de memocode, in zinnen en hoeveelheden', () => {
+  assert.deepEqual(Object.fromEntries(DOSE_PERIODS.map((per) => [per, DOSE_PERIOD_TABLE[per].code])),
+    { day: 'D', other_day: 'O', week: 'W', two_weeks: 'WT', month: 'M', three_months: 'MD', year: 'J' });
+  const text = (per) => doseText(d({ type: 'frequency', amount: 1, times: 1, per, unit: 'T' }));
+  assert.deepEqual(DOSE_PERIODS.map(text), [
+    '1 maal daags 1 tablet', '1 maal om de dag 1 tablet', '1 maal per week 1 tablet', '1 maal per 2 weken 1 tablet',
+    '1 maal per maand 1 tablet', '1 maal per 3 maanden 1 tablet', '1 maal per jaar 1 tablet',
+  ]);
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per: 'other_day', unit: 'T' }), 14), 7);
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per: 'two_weeks', unit: 'T' }), 28), 2);
+  for (const per of ['month', 'three_months', 'year']) {
+    assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per, unit: 'T' }), 90), null, per + ': de arts vult zelf in');
+    assert.equal(dailyAmount(d({ type: 'frequency', amount: 1, times: 1, per, unit: 'T' })), null, per);
+  }
+  assert.ok(validateAgreement(agreement({ dose: { type: 'frequency', amount: 1, times: 1, per: 'month', unit: 'T' } })).data);
+  assert.equal(validateAgreement(agreement({ dose: { type: 'frequency', amount: 1, times: 1, per: 'fortnight', unit: 'T' } })).errors['dose.per'], 'dossier.error.choice');
 });
 
 test('geen hoeveelheid bij staken, een eenheid zonder factor of een ongeldige duur', () => {
@@ -369,6 +393,116 @@ test('ingangsdatum in de toekomst, einddatum vóór de opvolger, en een correcti
   // Afgelopen: alleen een einddatum in het verleden.
   const [ended] = effectivePeriods([first]);
   assert.equal(treatmentState(ended, TODAY), 'ended');
+});
+
+// Vervallen: vandaag 1 maart 2027; afspraak 1 loopt sinds januari.
+const MAR1 = '2027-03-01';
+const running = () => a(1, { start_date: '2027-01-03', agreement_date: '2027-01-03' });
+const plannedChange = (changes = {}) => a(2, Object.assign({ previous_id: id(1), start_date: '2027-03-15', agreement_date: MAR1, reason_code: '4', dose: { type: 'frequency', amount: 1, unit: 'T', times: 2, per: 'day' } }, changes));
+
+test('vervallen: veld cancelled blijft bewaard; niet als voorganger en niet bij een recept', () => {
+  assert.equal(validateAgreement(agreement({ cancelled: true })).data.cancelled, true);
+  assert.equal(validateAgreement(agreement({ cancelled: 'ja' })).data.cancelled, undefined, 'alleen true telt');
+  const prev = { id: id(1), data: validateAgreement(agreement({ cancelled: true })).data };
+  assert.equal(validateAgreement(agreement({ previous_id: id(1), reason_code: '4' }), { previous: prev }).errors.previous_id, 'med.error.previousCancelled');
+  const r = validateRequest({ patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY, quantity: 1, unit: 'T' }, { agreement: prev });
+  assert.equal(r.errors.agreement_id, 'med.error.agreementCancelled');
+});
+
+test('stoppen vóór een geplande wijziging: de wijziging vervalt, op 5 en 15 maart gestopt', () => {
+  const [g0] = effectivePeriods([running(), plannedChange()]);
+  const plan = planSuccessor(g0, '2027-03-05', MAR1);
+  assert.equal(plan.error, null);
+  assert.equal(plan.previous.id, id(1));
+  assert.deepEqual(plan.cancel.map((e) => e.id), [id(2)]);
+  const stop = a(3, { previous_id: id(1), stopped: true, dose: undefined, start_date: '2027-03-05', agreement_date: MAR1, reason_code: '8' });
+  const [g] = effectivePeriods([running(), plannedChange({ cancelled: true }), stop]);
+  assert.equal(g.problem, null);
+  assert.deepEqual(g.chain.map((e) => [e.id, e.from, e.to]), [[id(1), '2027-01-03', '2027-03-04'], [id(3), '2027-03-05', null]]);
+  assert.deepEqual(g.cancelled.map((e) => e.id), [id(2)]);
+  assert.equal(treatmentState(g, MAR1), 'active');
+  assert.equal(treatmentState(g, '2027-03-05'), 'stopped');
+  assert.equal(treatmentState(g, '2027-03-15'), 'stopped');
+  assert.equal(currentAgreement(g, '2027-03-15'), null);
+});
+
+test('wijzigen vóór een geplande wijziging: op 5 maart de nieuwe dosering, de geplande vervalt', () => {
+  const [g0] = effectivePeriods([running(), plannedChange()]);
+  assert.deepEqual(planSuccessor(g0, '2027-03-05', MAR1).cancel.map((e) => e.id), [id(2)]);
+  const change = a(3, { previous_id: id(1), start_date: '2027-03-05', agreement_date: MAR1, reason_code: '4' });
+  const [g] = effectivePeriods([running(), plannedChange({ cancelled: true }), change]);
+  assert.equal(currentAgreement(g, '2027-03-05').id, id(3));
+  assert.equal(currentAgreement(g, '2027-03-20').id, id(3));
+});
+
+test('een vervallen afspraak telt nergens mee, ook niet als gepland', () => {
+  const [g] = effectivePeriods([running(), plannedChange({ cancelled: true })]);
+  assert.deepEqual(g.chain.map((e) => [e.id, e.to]), [[id(1), null]], 'geen einde door de vervallen opvolger');
+  assert.equal(currentAgreement(g, '2027-03-20').id, id(1));
+  // Een eerste afspraak die vervalt voordat ze ingaat: de behandeling is vervallen.
+  const [only] = effectivePeriods([a(1, { start_date: '2027-03-15', agreement_date: MAR1, cancelled: true })]);
+  assert.equal(only.problem, null);
+  assert.equal(treatmentState(only, MAR1), 'cancelled');
+  assert.equal(currentAgreement(only, '2027-03-20'), null);
+  // Een afspraak die op een vervallen afspraak volgt, is niet te volgen.
+  const after = a(3, { previous_id: id(2), start_date: '2027-04-01', agreement_date: MAR1, reason_code: '4' });
+  const [bad] = effectivePeriods([running(), plannedChange({ cancelled: true }), after]);
+  assert.equal(bad.problem, 'after_cancelled');
+  assert.equal(treatmentState(bad, MAR1), 'problem');
+});
+
+test('planSuccessor: voorganger op de ingangsdatum, alles daarna vervalt; ingegane afspraken niet', () => {
+  const third = a(3, { previous_id: id(2), start_date: '2027-04-01', agreement_date: MAR1, reason_code: '4' });
+  const [g] = effectivePeriods([running(), plannedChange(), third]);
+  const ids = (p) => [p.previous && p.previous.id, p.cancel.map((e) => e.id), p.error];
+  assert.deepEqual(ids(planSuccessor(g, '2027-03-20', MAR1)), [id(2), [id(3)], null], 'tussen twee geplande');
+  assert.deepEqual(ids(planSuccessor(g, '2027-04-10', MAR1)), [id(3), [], null], 'na de laatste');
+  assert.deepEqual(ids(planSuccessor(g, '2027-03-15', MAR1)), [id(1), [id(2), id(3)], null], 'op de datum van een geplande: die vervalt');
+  // Op 20 maart is afspraak 2 al ingegaan: terug naar 10 maart zou haar laten vervallen.
+  assert.deepEqual(ids(planSuccessor(g, '2027-03-10', '2027-03-20')), [null, [], 'med.error.cancelStarted']);
+  const stop = a(4, { previous_id: id(3), stopped: true, dose: undefined, start_date: '2027-05-01', agreement_date: MAR1, reason_code: '8' });
+  const [withStop] = effectivePeriods([running(), plannedChange(), third, stop]);
+  assert.deepEqual(ids(planSuccessor(withStop, '2027-04-20', MAR1)), [id(3), [id(4)], null], 'een geplande stop vervalt ook');
+  assert.deepEqual(ids(planSuccessor(withStop, '2027-06-01', MAR1)), [null, [], 'med.error.previousStopped']);
+  assert.equal(planSuccessor(null, MAR1, MAR1).error, 'med.error.previous');
+});
+
+test('planSuccessor: een wijziging die vandaag ingaat, is de voorganger van een stop op dezelfde dag', () => {
+  const later = a(3, { previous_id: id(2), start_date: '2027-03-25', agreement_date: MAR1, reason_code: '4' });
+  const [g] = effectivePeriods([running(), plannedChange(), later]);
+  const ids = (p) => [p.previous && p.previous.id, p.cancel.map((e) => e.id), p.error];
+  assert.deepEqual(ids(planSuccessor(g, '2027-03-15', '2027-03-15')), [id(2), [id(3)], null], 'op 15 maart is de wijziging ingegaan');
+  assert.deepEqual(ids(planSuccessor(g, '2027-03-15', '2027-03-14')), [id(1), [id(2), id(3)], null], 'op 14 maart nog gepland: die vervalt');
+  const stop = a(4, { previous_id: id(2), stopped: true, dose: undefined, start_date: '2027-03-15', agreement_date: '2027-03-15', reason_code: '8' });
+  const cancelled = a(3, { previous_id: id(2), start_date: '2027-03-25', agreement_date: MAR1, reason_code: '4', cancelled: true });
+  const [after] = effectivePeriods([running(), plannedChange(), cancelled, stop]);
+  assert.equal(after.problem, null);
+  assert.deepEqual(after.chain.map((e) => [e.id, e.from, e.to]), [[id(1), '2027-01-03', '2027-03-14'], [id(2), '2027-03-15', '2027-03-14'], [id(4), '2027-03-15', null]]);
+  assert.equal(treatmentState(after, '2027-03-15'), 'stopped');
+  assert.deepEqual(after.cancelled.map((e) => e.id), [id(3)]);
+});
+
+test('focusAgreement: vandaag, anders de eerstvolgende geplande, anders de laatste die niet gestopt is', () => {
+  const first = a(1, { start_date: '2027-03-15', agreement_date: MAR1 });
+  const next = a(2, { previous_id: id(1), start_date: '2027-03-25', agreement_date: MAR1, reason_code: '4' });
+  const [planned] = effectivePeriods([first, next]);
+  assert.equal(focusAgreement(planned, MAR1).id, id(1), 'nog niet begonnen: de eerstvolgende, niet de laatste');
+  assert.equal(focusAgreement(planned, '2027-03-20').id, id(1));
+  assert.equal(focusAgreement(planned, '2027-03-25').id, id(2));
+  const stop = a(3, { previous_id: id(2), stopped: true, dose: undefined, start_date: '2027-04-01', agreement_date: MAR1, reason_code: '8' });
+  const [stopped] = effectivePeriods([first, next, stop]);
+  assert.equal(focusAgreement(stopped, '2027-04-10').id, id(2), 'gestopt: de laatste die gold');
+  const [ended] = effectivePeriods([a(1, { start_date: '2027-01-01', agreement_date: '2027-01-01', end_date: '2027-02-01' })]);
+  assert.equal(focusAgreement(ended, MAR1).id, id(1));
+  assert.equal(focusAgreement(null, MAR1), null);
+  assert.equal(hasSuccessor(planned, id(1)), true);
+  assert.equal(hasSuccessor(planned, id(2)), false);
+});
+
+test('sameProduct: dezelfde velden en waarden, in welke volgorde ook', () => {
+  assert.equal(sameProduct({ source: 'free', name: 'Proefmiddel B' }, { name: 'Proefmiddel B', source: 'free' }), true);
+  assert.equal(sameProduct({ source: 'free', name: 'Proefmiddel B' }, { source: 'free', name: 'Proefmiddel C' }), false);
+  assert.equal(sameProduct({ source: 'free', name: 'B', opium: true }, { source: 'free', name: 'B' }), false);
 });
 
 test('vervangen op de eigen ingangsdatum: de oude afspraak geldt geen dag', () => {
@@ -495,4 +629,14 @@ test('een getal dat na afronden 0 of te groot wordt, wordt geweigerd', () => {
   assert.equal(request(MAX_QUANTITY).data.quantity, MAX_QUANTITY);
   assert.equal(request(MAX_QUANTITY + 1e-9).errors.quantity, 'med.error.number');
   assert.equal(validateAgreement(agreement({ dose: { type: 'frequency', amount: 1e-10, times: 1, per: 'day', unit: 'T' } })).errors['dose.amount'], 'med.error.number', 'ook bij de dosering');
+});
+
+test('corrigeren: het eerste verstrekkingsverzoek bij de afspraak houdt het tegen', () => {
+  const req = (n, agreementId, date) => ({ id: 'r' + n, kind: REQUEST_KIND, data: date ? { agreement_id: agreementId, request_date: date } : { agreement_id: agreementId } });
+  const other = { id: 'a9', kind: AGREEMENT_KIND, data: { agreement_id: 'a1' } };
+  assert.equal(firstRequestFor('a1', []), null);
+  assert.equal(firstRequestFor('a1', [other, req(1, 'a2', '2027-03-01')]), null, 'alleen verzoeken bij deze afspraak');
+  assert.equal(firstRequestFor('a1', [req(1, 'a1', '2027-03-09'), req(2, 'a1', '2027-03-02'), req(3, 'a2', '2027-01-01')]).id, 'r2', 'het eerste op datum');
+  assert.equal(firstRequestFor('a1', [req(1, 'a1', null)]).id, 'r1', 'een onleesbaar verzoek telt ook');
+  assert.equal(firstRequestFor('a1', [req(1, 'a1', null), req(2, 'a1', '2027-03-02')]).id, 'r2', 'met datum gaat voor');
 });

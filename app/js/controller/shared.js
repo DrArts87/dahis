@@ -13,9 +13,9 @@ export function lastBackupOf(meta) {
   return metaTime(meta, 'last_backup_at');
 }
 
-// Tabbladen rond de geopende patiënt: Dossier, SOEP, Recept en Meer. De
+// Tabbladen rond de geopende patiënt: Dossier, SOEP, Medicatie en Meer. De
 // subschermen staan in screens.js.
-export const WORK_TABS = Object.freeze(['dossier', 'soep', 'recept', 'more']);
+export const WORK_TABS = Object.freeze(['dossier', 'soep', 'medication', 'more']);
 
 // Zoekscherm: zoveel laatst ingeziene patiënten.
 export const RECENT_PATIENTS = 10;
@@ -71,4 +71,9 @@ export function patientFormClear() {
 // Geen geopend dossiergegeven en geen formulier daarvan.
 export function noItem() {
   return { openItemId: null, itemForm: null, itemErrors: {} };
+}
+
+// Geen geopende behandeling, geen formulier en geen melding van medicatie.
+export function noMedForm() {
+  return { medTreatmentId: null, medForm: null, medErrors: {}, medWarning: null, medCancel: [], medHighlight: null, medStopped: null };
 }

@@ -59,6 +59,9 @@ test('datums: kalender, 1900, vandaag, dd-mm-jjjj', () => {
   assert.deepEqual(F.readDate(''), { value: '' });
   assert.equal(F.addDays('2024-02-28', 2), '2024-03-01');
   assert.equal(F.addDays('2024-01-01', -1), '2023-12-31');
+  assert.equal(F.daysBetween('2027-03-01', '2028-09-15'), 564, 'over een schrikkeldag heen');
+  assert.equal(F.daysBetween('2027-03-15', '2027-03-01'), -14);
+  assert.equal(F.daysBetween('2027-03-31', '2027-03-31'), 0);
 });
 
 test('readRef: uuid of leeg', () => {

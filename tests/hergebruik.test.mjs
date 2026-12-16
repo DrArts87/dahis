@@ -36,7 +36,7 @@ const SINGLE_HOME = [
   [/function own\(/, 'fields.js'],
   [/function (isObject|isDataObject)\(/, 'fields.js'],
   [/function isPlainObject\(/, 'crypto.js'],
-  [/function (readDate|readText|readAmount|readWhole|readVersion|readRef|readUuid|addDays|formatAmount|formatDate)\(/, 'fields.js'],
+  [/function (readDate|readText|readAmount|readWhole|readVersion|readRef|readUuid|addDays|daysBetween|formatAmount|formatDate)\(/, 'fields.js'],
   [/function (request|deleteDatabase|readChosenFile|isTooLarge)\(/, 'io.js'],
   [/function hex\(/, 'crypto.js'],
   [/function newMeta\(/, 'vault.js'],
@@ -45,6 +45,14 @@ const SINGLE_HOME = [
   [/function (loadedScreen|emptyLoaded)\(/, 'screens.js'],
   [/async openLoaded\(|leaveLoaded\(sub\) \{/, 'controller.js'],
   [/class NaslagStore\b|from '\.\.\/naslag\//, 'naslag.js'],
+  [/function (patientFormClear|noItem|noMedForm)\(/, 'controller/shared.js'],
+  [/function uuid\(/, 'vault.js'],
+  [/icpcFields\(code\) \{/, 'controller/dossier.js'],
+  [/function productSnapshot\(/, 'medicines.js'],
+  [/function firstRequestFor\(/, 'medication.js'],
+  [/function focusAgreement\(/, 'medication.js'],
+  [/function hasSuccessor\(/, 'medication.js'],
+  [/function sameProduct\(/, 'medication.js'],
 ];
 
 test('een gedeelde regel staat in één bestand', () => {

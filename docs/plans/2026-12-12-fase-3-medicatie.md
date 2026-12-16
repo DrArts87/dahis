@@ -383,6 +383,10 @@ NHG-Tabel 54 mag in de app.**
   hoort bij een afspraak en dus bij die episode. Heeft de patiënt nog geen
   passende episode, dan maakt de arts die aan vanuit het receptscherm (het
   bestaande episodeformulier, daarna terug naar het recept; besluit V3).
+  **Vervangen door D2 ([plan F3](2026-12-16-f3-medicatieoverzicht.md), 2026-12-16)**: in het formulier van de
+  afspraak eerst kiezen uit de open episodes, anders een ICPC-zoeker in
+  hetzelfde formulier; *Opslaan* maakt episode en afspraak samen, de episode
+  met *vandaag* als startdatum.
 - De reden (ICPC en titel) komt standaard **niet** op het recept (privacy
   richting de apotheek); per recept aan te vinken (besluit V4). Bij de 23
   stoffen van Regeling Gmw art. 6.11 en bij een Opiumwetrecept staat het
@@ -424,6 +428,13 @@ afdruk). De records bewaren daarom geen versie van `prescriber` of
   met een nieuw verstrekkingsverzoek (M1, M12). Het verzoek bewaart daarom
   geen versie van de afspraak. Getest: afdrukken → dosering corrigeren →
   herdrukken.
+- **Vervallen door B2 ([plan F3](2026-12-16-f3-medicatieoverzicht.md), 2026-12-16)**: *Corrigeren* staat uit
+  zodra bij de afspraak een verstrekkingsverzoek is gemaakt, zoals in
+  bestaande HIS'sen. Wat de apotheek kreeg, verandert dus niet meer; een
+  fout na het recept herstel je met wijzigen of stoppen. Een herdruk toont
+  daarom altijd de afspraak zoals ze bij het eerste recept was, met de
+  actuele voorschrijver (het besluit hierboven over de voorschrijver
+  blijft).
 - V2 soort functie (NHG-Tabel 2): nog steeds niet; zonder berichten naar de
   apotheek heeft de code geen functie. V5 datum uit dienst: niet (één
   voorschrijver). V6: afgerond door F0: alle tien velden op het recept (K6).
@@ -501,10 +512,10 @@ vastgelegd; geen medicatiegebruik, ook later niet zonder nieuw besluit.
 | F2 | **Gegevensmodel** (M1, M4, M5, M10): `app/js/medication.js` met regels per veld, gestructureerde dosering, gebruiksvoorschrift als tekst en berekening van de hoeveelheid, kinds in formaat §6.3 en `RECORD_SCHEMAS`, effectieve periode als functie, vernietigen van alle records met het `patient_id` ongeacht kind (R1) met de test terugzetten → vernietigen, tests met verzonnen gegevens; geen UI. **Gebouwd 2026-12-13** ([plan F2](2026-12-13-f2-gegevensmodel.md), P1–P8, A1, A2; eenheden uit NHG-Tabel 25 versie 12, redenen uit NHG-Tabel 54 versie 5) | 0.9.1 |
 | F2b | **Dubbele code samenvoegen** (#101 en de hele codebase): gedeelde invoerregels (`fields.js`), opslag en bestanden (`io.js`), één opruiming bij vergrendelen, één navigatie, gedeelde schermonderdelen; gedrag gelijk. **Gebouwd 2026-12-13** ([plan invoerregels](2026-12-13-invoerregels.md), I1–I8) | 0.9.2 |
 | F2c | **Tweede refactorstap** ([plan schermtoestand en naslag](2026-12-14-refactor-schermtoestand-naslag.md)): de schermtoestand op één plek (S), en de NHG-tabellen en wetlijsten als tabelbestanden met de module `naslag`, ICPC naar `dahis-naslag` (N, #97); gedrag gelijk | 0.9.3 |
-| F3 | **Medicatieoverzicht en afspraken** (M5, M6, M8, M9, M12): lint *Recept* wordt *Medicatie*; tabblad met het overzicht, starten, wijzigen, staken, corrigeren; *Eerdere versies* en *Dossier log*; eerst op het canvas. Ook: de datumfout bij de begindatum van een afspraak (I8) | 0.9.4 |
-| F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, checklists A en B van `recept-eisen.md` (Opiumwetrecept met hoeveelheid in letters, maximum per etmaal en "Herhalingen: geen", K3; reden altijd bij de 23 stoffen, ook op een Opiumwetrecept, en standaard uit bij een ander Opiumwetrecept, K4; herdruk "vervangt" met receptdatum, herdrukdatum en datum van ondertekening, K5 en A12; waarschuwing bij een ontbrekend patiëntgegeven, K7), regel `print`, herdruk met actuele voorschrijver en actuele (gecorrigeerde) afspraak met "gecorrigeerd op" (R2) en de test afdrukken → corrigeren → herdrukken, herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.5 |
+| F3 | **Medicatieoverzicht en afspraken** (M5, M6, M8, M9, M12): lint *Recept* wordt *Medicatie*; tabblad met het overzicht, starten, wijzigen, staken, corrigeren; *Eerdere versies* en *Dossier log*; eerst op het canvas. Ook: de datumfout bij de begindatum van een afspraak (I8). **Gebouwd 2026-12-16** ([plan F3](2026-12-16-f3-medicatieoverzicht.md), D1–D5, B1–B5) | 0.9.5 |
+| F4 | **Recept afdrukken en herhalen** (M2, M4, M7, M12): verstrekkingsverzoek met berekende hoeveelheid, afdruk volgens de mocks (V5), handtekening of lege regel, middel als vrije tekst, checklists A en B van `recept-eisen.md` (Opiumwetrecept met hoeveelheid in letters, maximum per etmaal en "Herhalingen: geen", K3; reden altijd bij de 23 stoffen, ook op een Opiumwetrecept, en standaard uit bij een ander Opiumwetrecept, K4; herdruk "vervangt" met receptdatum, herdrukdatum en datum van ondertekening, K5 en A12; waarschuwing bij een ontbrekend patiëntgegeven, K7), regel `print`, herdruk met actuele voorschrijver; na het eerste verzoek geen *Corrigeren* meer (B2 in het plan F3, vervangt R2), herhaalrecept; blok medicatie in het dossieroverzicht (E4); eerst op het canvas | 0.9.6 |
 | F5 | **Proef met een apotheek** (geen code, akkoord gebruiker): de gebruiker legt een afgedrukt testrecept (verzonnen patiënt, ook een Opiumwetrecept) voor aan een apotheker: is het compleet en leesbaar? Uitkomst in `recept-eisen.md` | geen release |
-| F5b | **Faseafsluiting fase 3** (tests saneren, refactor, aannames, reflectie) volgens [`docs/faseafsluiting.md`](../faseafsluiting.md): de code van F3 en F4 nalopen op dubbele code en samenvoegen, gedrag gelijk | 0.9.6 |
+| F5b | **Faseafsluiting fase 3** (tests saneren, refactor, aannames, reflectie) volgens [`docs/faseafsluiting.md`](../faseafsluiting.md): de code van F3 en F4 nalopen op dubbele code en samenvoegen, gedrag gelijk | 0.9.7 |
 | F6 | **Afronden**: testbestand fase 3 (M10), review van de keten voor de nieuwe kinds door de auditor, *Eisen aan een recept* in *vóór echte dossiers* afgevinkt, `Closes #54` | 0.10.0 |
 
 Elke taak krijgt een eigen plan in `docs/plans/` (met open issues en
@@ -539,7 +550,7 @@ F4.
 | CBG-bestand verouderd of anders van opbouw | Bron en bronversie in de naslag en in het record (M3); het omzetscript controleert de kopregel en de velden; verversen door opnieuw in te laden |
 | Naslag te groot voor `localStorage` | Meting in F1; anders een apart voorstel (schemawijziging, apart akkoord) |
 | Onversleutelde PDF of afdruk op het toestel | Zoals E4: melding vóór afdrukken en regel `print`; restrisico zoals bij het dossieroverzicht |
-| Herdruk toont andere gegevens dan de eerste afdruk | Bewust (M7, R2); de datum van het recept blijft zichtbaar (V8), een correctie staat erbij met datum |
+| Herdruk toont andere gegevens dan de eerste afdruk | Alleen de voorschrijver kan verschillen (M7, bewust); de afspraak niet, want na het eerste verzoek kan ze niet meer gecorrigeerd worden (B2 in het plan F3). De datum van het recept blijft zichtbaar (V8) |
 | Opiumwetrecept voldoet niet aan de extra eisen | Eisen in F0, kenmerk uit de naslag, eigen tests en een Opiumwetrecept in de proef met de apotheker (F5) |
 | Berekende hoeveelheid klopt niet (eenheid, zo nodig, afronden) | Voorzet altijd zichtbaar en aan te passen; tests per soort dosering |
 | Effectieve periode verkeerd berekend | Functie met tests over wijzigen, staken en een ingangsdatum in de toekomst |
@@ -573,7 +584,7 @@ F4.
 |---|---|---|
 | V1 | Structuur van de dosering (M4) | Eigen eenvoudige structuur plus de vier dagdelen; afbouw- of wisselend schema als reeks afspraken. NHG-Tabel 25 later: #92 |
 | V2 | Afronden op hele verpakkingen | Nee, exacte uitkomst. Verpakkingsgrootte later: #93 |
-| V3 | Episode aanmaken vanuit het receptscherm | Ja |
+| V3 | Episode aanmaken vanuit het receptscherm | Ja; vervangen door D2 in het plan F3 (ICPC-zoeker in het formulier van de afspraak) |
 | V4 | Reden van voorschrijven op het recept | Standaard niet, per recept aan te vinken (episode afdrukken). Aangevuld door K4 (F0): bij de 23 stoffen van Regeling Gmw art. 6.11 altijd aan, niet uit te zetten (ook op een Opiumwetrecept; een ander Opiumwetrecept volgt de standaard) |
 | V5 | Indeling van de afdruk | Alleen A4 staand, basistekst 11 pt, donkergroene kop met wit logo en witte gegevens van de voorschrijver, groene onderrand uit de app, geen patiëntnummer; meerdere middelen op één blad; een Opiumwetmiddel op een eigen blad (besluit na de mocks op het canvas) |
 | V6 | Opiumwetrecept met afgedrukte handtekening | Ja, afgedrukte handtekening; de apotheker beoordeelt dat in F5, bij afwijzing de lege regel (K1, F0) |
