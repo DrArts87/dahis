@@ -14,8 +14,8 @@
 'use strict';
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
-const VERSION = '0.9.3';
-const CODE_HASH = '780e3ffa1f2d3f3278474b66e7218cefa3bdc8818d9ebd782b38b515c909ab51';
+const VERSION = '0.9.4';
+const CODE_HASH = 'dd02920c96121b8f5709e08136d2774c59573deca03186fa0ba06c6d5fd9e01b';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',

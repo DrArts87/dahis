@@ -13,7 +13,7 @@ van elke taak. Wat er eerder is gebouwd, staat in de
 | 1 Fundament ([plan](plans/2026-11-25-fase-1-fundament.md)) | Klaar: **alpha geaccepteerd** (2026-11-26, 0.3.1) |
 | Vervolgstappen A–D2 ([vervolgplan](plans/2026-11-26-vervolgplan.md)) | Klaar |
 | 2 Patiëntenbestand (E0–E6, [plan](plans/2026-11-26-fase-2-patientenbestand.md)) | Klaar; formaat 1 **vastgesteld** (2026-12-12) |
-| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), de eerste refactorstap (0.9.2, #101) en de tweede refactorstap (0.9.3, #108 en #110) klaar, uitgebracht en getest |
+| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), de eerste refactorstap (0.9.2, #101) en de tweede refactorstap (0.9.3, #108 en #110) klaar, uitgebracht en getest; de derde refactorstap (0.9.4) klaar in een PR, nog niet uitgebracht |
 
 **Live**: release `v0.9.3` (codehash
 `2c835c38b91efaa19f9a35d25de393ad005dd748207db57ad62a3825dc23981c`) op
@@ -94,6 +94,7 @@ De grenzen staan in [formaat](formaat.md) §2.4 en §9.4.
 | Documenten buiten de repository | Lokaal op de laptop (geen clouddienst, #25), aangeleverd door Claude; agenda *App onderhoud* in Google Calendar |
 | Referentiemodel | *Referentiemodel-ready*: besluit per raakpunt in het plan van de taak. Fair use, licenties en de KNMP Kennisbank: `CLAUDE.md` §4. Voorschrijver getoetst in #52 |
 | Echte dossiers | Pas na de voorwaarde in het plan fase 1 §7 en [vóór echte dossiers](compliance/voor-echte-dossiers.md). Onderbreken tijdens schrijven of terugzetten, schade bij de volledige controle en "niet leesbaar" gelden als gedekt door de tests (besluit 2026-11-26) |
+| Indeling van de code | Schermen per onderdeel in `app/js/views/`, logica per onderdeel als delen van één `AppController` in `app/js/controller/` (besluit 2026-12-14, C1 (a) in het [plan](plans/2026-12-14-derde-refactorstap.md)); `tests/hergebruik.test.mjs` bewaakt de grens |
 | Werkwijze | Leerdoel en reflectie (`CLAUDE.md` §8); verwachtingen van de gebruiker vóór het plan van een nieuwe fase of gebruikersroute (§4); faseafsluiting aan het eind van elke fase (besluit 2026-12-13, na de herbeoordeling door de auditor) |
 
 ## Werkwijze in de cloudsessie
@@ -119,8 +120,10 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 
 | Pad | Wat |
 |---|---|
-| `app/index.html`, `app/js/app.js`, `app/js/dom.js`, `app/css/app.css` | Schermen (alleen tekenen), logo en iconen als SVG-symbolen in `index.html`, DOM zonder `innerHTML` |
-| `app/js/controller.js` | Toestand van de app zonder DOM: opstarten, onboarding, ontgrendelen (met KDF-upgrade), herstel, wachtwoord, instellingen, controle, logboek, metingen, vergrendelen, werkstand, alles wissen, stoppen bij een afwijking |
+| `app/index.html`, `app/js/app.js`, `app/js/dom.js`, `app/css/app.css` | Opstarten, welk scherm getekend wordt (`render`) en de globale luisteraars; logo en iconen als SVG-symbolen in `index.html`, DOM zonder `innerHTML` |
+| `app/js/views/` | De schermen per onderdeel (`unlock`, `prescriber`, `patients`, `dossier`, `medication`, `naslag`, `more`), de gedeelde schermhulpen in `common.js` en wat de schermen van de app krijgen in `context.js`. Een scherm importeert nooit `app.js` |
+| `app/js/update.js`, `app/js/frame.js` | Service worker (nieuwe versie melden, bijwerken, installeren); weigeren in een frame, als eerste geladen |
+| `app/js/controller.js`, `app/js/controller/` | Toestand van de app zonder DOM, één klasse `AppController`. De kern (toestand, wegzijn en inactiviteit, werkstand, schermen, vergrendelen, alles wissen, stoppen bij een afwijking) in `controller.js`; de methoden per onderdeel in `controller/unlock.js`, `prescriber.js`, `patients.js`, `dossier.js`, `naslag.js` en `data.js`; gedeelde hulpen in `controller/shared.js`. De delen importeren elkaar niet |
 | `app/js/benchmark.js` | Metingen op een nep-opslag in het geheugen (wegwerpsleutels, niets opgeslagen) |
 | `app/js/settings.js`, `app/js/i18n.js`, `app/js/i18n/nl.js` | Vaste lijst instellingen; teksten met vaste sleutels |
 | `app/img/` | Randen (SVG) en varen (PNG) van de gebruiker |
@@ -134,38 +137,25 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 | `app/js/screens.js` | Register van de werkschermen en de laadschermen |
 | `app/js/vault.js` | Bewerkingen op de opslag als voorbereide transacties; termijn van de volledige controle; logboek; back-up maken, controleren en terugzetten, lezer per formaatnummer |
 | `app/js/store.js` | IndexedDB (`IdbBackend`, `durability: 'strict'`), `WriteQueue`, Web Lock, opslagstatus |
-| `tools/` | `release.py`, `iconen.py`, `privacy_check.py`, `ci_selectie.py`, `naslag_icpc.py`, `codex_review.py` |
+| `tools/` | `release.py`, `iconen.py`, `privacy_check.py`, `ci_selectie.py`, `naslag_icpc.py`, `codex_review.py`, `dubbel.py` (rapport van gelijke namen, herhaalde regels en ongebruikte exports) |
 | `tests/` | Node `*.test.mjs`, Python `test_*.py`, browsertests (`browser.html`, `run_browser.mjs`); vectoren en testbestanden formaat 1 in `tests/fixtures/`, **bevroren** met een SHA-256-test |
 | `.github/workflows/` | `controle.yml` (verplichte controles), `pages.yml` (publiceren bij een versietag), Codex-reviewworkflow |
 
 ## Volgende stap
 
-1. **Derde refactorstap**: de acties V1–V8 onder *Volgende refactorstap* in
-   het [plan schermtoestand en naslag](plans/2026-12-14-refactor-schermtoestand-naslag.md).
-   - V1 is `tools/dubbel.py` (#104).
-   - V2 en V3: de schermhulpen en de weergave van de laadschermen naar
-     `app/js/screens/` (B3).
-   - V4: `app.js` en `controller.js` opdelen per domein.
-   - V5–V7: één ingang voor de laadschermen in `app.js`, het commentaar
-     opschonen (#106) en testnamen zonder review-ID's.
-   - V8: de eenmalige overzetting van de ICPC weghalen (#111). De proef van
-     0.9.3 is daarvoor geslaagd.
-
-   Eerst komt een eigen plan met de vaste blokken. Of deze stap vóór of na
-   F3 komt, is nog niet besloten.
-
-   De tweede refactorstap is klaar (0.9.3):
-   - S: de laadschermen staan in één register (`app/js/screens.js`);
-   - N: de meegeleverde NHG-tabellen en wetlijsten staan in `app/naslag/`,
-     met de ICPC en de geneesmiddelen in `dahis-naslag` (#97).
-2. **F3** medicatieoverzicht en afspraken (#54), met de datumfout bij de
+1. **Derde refactorstap afronden** ([plan](plans/2026-12-14-derde-refactorstap.md)):
+   review en merge van de PR, release 0.9.4 en de proef met de stappen uit
+   blok 4 van het plan. Er verandert niets op het scherm. Schermen en logica
+   staan nu per onderdeel: F3 komt in `views/medication.js` en een nieuw
+   deel van de controller.
+2. **F3** medicatieoverzicht en afspraken (0.9.5, #54), met de datumfout bij de
    ingangsdatum (I8). Vóór het plan vraagt Claude de gebruiker de
    verwachtingen per gebruikersroute (`CLAUDE.md` §4), bijvoorbeeld welke
    afspraak zichtbaar is vóór, op en na de ingangsdatum van een opvolger.
    Eerst op het canvas.
-3. Daarna F4 (recept afdrukken en herhalen), F5 (proef met een apotheker; U10
-   door de gebruiker), F5b **faseafsluiting fase 3**
-   ([faseafsluiting](faseafsluiting.md)) en F6 afronden (0.10.0,
+3. Daarna F4 (recept afdrukken en herhalen, 0.9.6), F5 (proef met een
+   apotheker; U10 door de gebruiker), F5b **faseafsluiting fase 3** (0.9.7,
+   [faseafsluiting](faseafsluiting.md)) en F6 afronden (0.10.0,
    `Closes #54`).
 
 Grenzen blijven: geen medicatiebewaking, interactiecontrole of doseeradvies
@@ -184,15 +174,14 @@ Terugkerend en buiten fase 3:
   eerder; in de agenda), en de aanvulling op het DPIA-besluit voor #25
   (concept buiten de repository) invullen en ondertekenen.
 
-Open issues (2026-12-14):
+Open issues (2026-12-16):
 - #18 (biometrie, later), #30 (delen via het deelmenu), #33 (Recente apps,
   restrisico geaccepteerd);
 - #54 (fase 3), #73 (alle patiënten sorteren), #77 (tekengrootte);
 - #92 (dosering met NHG-Tabel 25, na fase 3), #93 (hele verpakkingen, na
   fase 3);
-- #104 (`tools/dubbel.py`, V1), #105 (canvas: kop, lint en randen één
-  keer), #106 (commentaar, V6), #109 (NHG-Tabel 4 versie 6), #111
-  (overzetting van de ICPC weghalen, V8).
+- #105 (canvas: kop, lint en randen één keer), #109 (NHG-Tabel 4 versie 6);
+- #104, #106 en #111 sluiten met de merge van de derde refactorstap.
 
 Ontwerpcanvas: op Productie staan alle schermen, met in de titel de versie
 waarin ze voor het laatst veranderden. Ze zijn met een hulpscript uit de app
@@ -201,9 +190,7 @@ lint staan nog in elk scherm apart (#105).
 
 ## Openstaande beslissingen
 
-- Wanneer de derde refactorstap komt: vóór of na F3. De versies zijn
-  besloten voor F3 0.9.4, F4 0.9.5, F5b 0.9.6 en F6 0.10.0. Komt de
-  refactorstap vóór F3 met een eigen release, dan schuiven die nummers op.
+Geen.
 
 ## Lessen
 

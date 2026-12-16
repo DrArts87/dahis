@@ -73,7 +73,7 @@ zoekscript (#104), het commentaar (#106) en de overzetting van de ICPC
 | `app/js/controller.js` | 2353 regels, ongeveer 130 methoden in één klasse |
 | Verwijzingen naar PR's, issues of reviews in commentaar van `app/` (`tests/commentaar.test.mjs`) | 233, in 16 bestanden |
 | Testnamen met een issue-, PR- of review-ID | 144 |
-| Kopieën en dode code | Volgt uit `tools/dubbel.py` als eerste stap (V1) en komt hier te staan |
+| Kopieën en dode code (`tools/dubbel.py`) | 36 bestanden; 9 functienamen in meer dan één module; 0 reeksen van 6 of meer gelijke regels (5 van 4); 17 exports die niemand importeert |
 
 ## C1. Hoe de controller wordt opgedeeld (voorkeur Claude, overgenomen)
 Er waren twee richtingen:
@@ -166,6 +166,88 @@ met `git diff --color-moved` het verplaatste deel kan overslaan.
 | D3 | Blok 4 en C1 volgens de voorkeur van Claude: verwachting als voorstel ter goedkeuring, opdelen volgens (a) met een harde grens |
 
 ## Verslag
-Volgt na het werk: de nulmeting en de eindmeting van `dubbel.py`, de regels
-per bestand, de gewijzigde tests met hun reden, de vergelijking van de
-schermen en de eigen test in de app.
+**In het kort.** Op het scherm verandert niets: 0.9.3 en 0.9.4 tonen in de
+vergelijking dezelfde tekst. In de code staan schermen en logica nu per
+onderdeel in eigen bestanden, het commentaar heeft geen verwijzingen naar
+reviews meer, en de oude plek van de ICPC wordt niet meer gelezen.
+
+### Eindmeting
+| Meting | Nulmeting | Na deze stap |
+|---|---|---|
+| `app/js/app.js` | 3197 regels | 200 regels: opstarten, `render`, `readyScreen`, `LOADED_VIEWS` en de globale luisteraars |
+| Schermen | in `app.js` | `app/js/views/`: `common.js` 542, `dossier.js` 760, `patients.js` 379, `more.js` 379, `unlock.js` 294, `prescriber.js` 292, `medication.js` 88, `naslag.js` 84, `context.js` 36 regels |
+| Service worker en framecontrole | in `app.js` | `app/js/update.js` (202) en `app/js/frame.js` (7) |
+| `app/js/controller.js` | 2353 regels | 709 regels: de kern |
+| Controller per onderdeel | in `controller.js` | `app/js/controller/`: `data.js` 423, `dossier.js` 345, `unlock.js` 315, `patients.js` 262, `naslag.js` 168, `prescriber.js` 88, `shared.js` 74 regels |
+| Verwijzingen in commentaar van `app/` | 233 | 0; de controle geldt nu ook voor `tests/` |
+| Testnamen met een ID | 144 | 0 |
+| `tools/dubbel.py`: bestanden | 36 | 54 |
+| Functienamen in meer dan één module | 9 | 8: `checkValue` heette in de schermen anders dan in `dossier.js` en heet daar nu `lastCheckText`; de rest is bewust (bijvoorbeeld `main` in elk script, `checkField` per gegeven) |
+| Reeksen van 6 of meer gelijke regels | 0 | 0 (bij 4 regels: 5, ongewijzigd) |
+| Exports die niemand importeert | 17 | 17, dezelfde lijst. Het opsplitsen gaf er tijdelijk 6 bij; die zijn weer intern |
+| Node-tests | 415 | 416 |
+
+### Afwijkingen van het plan
+1. **Delen van de klasse** (C1a): elk deel is een klasse met letterlijk
+   dezelfde methoden (`UnlockPart`, `DossierPart` …). `controller.js` zet ze
+   met `Object.defineProperty` op `AppController.prototype`, niet met
+   `Object.assign`: zo blijven getters werken en zijn de methoden niet
+   opsombaar, net als in een gewone klasse. Een naam die al bestaat, stopt
+   het laden.
+2. **`controller/shared.js`**: hulpen die de kern en meer dan één deel
+   gebruiken (`readSingle`, `lastBackupOf`, `defaultWork` …). Zonder dit
+   bestand importeren delen de kern, en dan ontstaat een kring.
+3. **`update.js` en `frame.js`**: de service worker staat niet in `app.js`
+   en het lint niet in `app.js` maar in `views/common.js`, anders dan het
+   acceptatiecriterium zegt. Zo importeert geen scherm `app.js`.
+4. **`readyView`** staat bij de voorschrijver (`controller/prescriber.js`),
+   waar hij al stond; het plan noemde ontgrendelen.
+5. **Kleine wijzigingen buiten het verplaatsen**, elk in een eigen commit:
+   `checkValue` → `lastCheckText` in de schermen; zes exports weer intern;
+   sectiekoppen in `views/` die al niet meer bij hun blok stonden;
+   `pickerArmed` en `clearPrescriberErrors` stonden vier spaties
+   ingesprongen.
+6. **De commentaarcontrole** is hoofdlettergevoelig voor het ID: `e3` in een
+   planpad en `d1` in de formule van de 11-proef telden eerst mee.
+
+### Gewijzigde tests en de reden
+| Test | Wijziging | Reden |
+|---|---|---|
+| `controller.test.mjs` | Ongewijzigd bij het verplaatsen (V4). Daarna: `openAuditLog()`, `openDossierLog()` en `openVersions(x)` → `openLoaded(…)` (eigen commit) | V5 |
+| `controller.test.mjs`, `icpc.test.mjs`, `helpers/kluis.mjs` | Tests die alleen over de overzetting uit localStorage gingen zijn weg (4); laden, leesfout, inladen en Alles wissen houden een test zonder de oude plek; `MemoryStorage` vervalt | V8 |
+| `hergebruik.test.mjs` | Leest `app/js` recursief; teksten en tellingen over `app.js` + `views/` en `controller.js` + `controller/`. Nieuw: elke methode in één bestand, delen importeren elkaar niet, schermhulpen alleen in `views/common.js`, geen dunne `open…`-methoden, geen localStorage | V2–V5, V8 |
+| `i18n.test.mjs` | Leest `app/js` recursief | V2 |
+| `commentaar.test.mjs` | Geen uitzonderingslijst; ook `tests/` (JS en Python) en testnamen | V6, V7 |
+| `sw.test.mjs` | Nieuw: elke module die de app laadt, staat in `FILES` | risico service worker |
+| Alle tests | Namen en commentaar zonder PR-, review- en taakcodes; koppen met het onderwerp in plaats van een reviewnummer | V7 |
+
+### Schermen vergeleken met 0.9.3
+Met Playwright, wegwerpprofiel en verzonnen gegevens: dezelfde route op
+`main` (0.9.3) en op de branch, na elke stap (V2–V3, V4, V5) opnieuw. De
+route doorloopt 30 schermen: inrichten, alle schermen onder Meer, een
+patiënt met een overgevoeligheid die gewijzigd wordt, Eerdere versies,
+persoonsgegevens, de tabbladen, dossieroverzicht, Dossier log, Logboek,
+back-up maken en controleren, controle opslag, Alles wissen, vergrendelen
+en weer ontgrendelen. De tekst en de bedieningselementen zijn gelijk,
+behalve de vingerafdrukken in het logboek en een gemeten duur.
+
+### Eigen test in de app (V10)
+Met de service worker aan, op hetzelfde adres en profiel:
+1. 0.9.3 (`main`): inrichten, ICPC (verzonnen tabel) en CBG-bestand
+   (verzonnen) inladen, testpatiënt met overgevoeligheid (gewijzigd) en
+   episode. Daarna de proefstappen uit blok 4.
+2. Dezelfde server op de branch: de app meldt "Nieuwe versie 0.9.4 staat
+   klaar."; na Bijwerken en ontgrendelen dezelfde proefstappen. Gelijk aan
+   0.9.3, behalve versie en codehash onder *Over deze app* en de nieuwe
+   regels in het logboek van deze sessie. ICPC en geneesmiddelen staan er
+   nog.
+3. Offline herladen: de app start op 0.9.4, ontgrendelen en het dossier
+   openen werken.
+
+Geen fouten in de console.
+
+### Open punt
+Op een toestel dat 0.9.3 oversloeg, blijft een oude kopie van de ICPC in
+localStorage staan; de app leest hem niet meer en *Alles wissen* haalt hem
+niet meer weg. Er staan geen patiëntgegevens in. Het enige toestel met
+Dahis heeft 0.9.3 gehad (proef 9 van 9).
