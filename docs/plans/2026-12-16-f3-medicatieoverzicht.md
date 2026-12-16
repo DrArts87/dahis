@@ -80,10 +80,10 @@ doseeradvies (MDR).
 | [#77](https://github.com/DrArts87/dahis/issues/77) tekengrootte | Geraakt: het kader met vaste hoogte moet ook bij grotere tekst passen; de hoogte volgt de regelhoogte, niet een vast aantal pixels |
 | #109, #73, #33, #30, #18 | Niet geraakt |
 
-Nieuw voor te stellen (niet in F3):
-- **Contra-indicaties vastleggen**: wens van de gebruiker bij route 1. Een
-  nieuwe dossiersoort met een eigen afweging tegen het referentiemodel.
-- **Episode voorladen vanuit decursus of dossier**: toekomstwens bij D2.
+Nieuw, niet in F3 (aangemaakt 2026-12-16):
+- **Contra-indicaties vastleggen** (#116): wens van de gebruiker bij route 1.
+  Een nieuwe dossiersoort met een eigen afweging tegen het referentiemodel.
+- **Episode voorladen vanuit decursus of dossier** (#117): toekomstwens bij D2.
 
 ## 2. Referentiemodel nagelopen
 | Dossierdeel | Raakpunt | Voorstel ter beslissing |
@@ -220,8 +220,8 @@ en `Onderdeel-Randen`.
 
 ## Buiten de omvang
 - Verstrekkingsverzoek, afdrukken en herhalen (F4).
-- Contra-indicaties (issue voorstellen).
-- Episode voorladen vanuit decursus of dossier.
+- Contra-indicaties (#116).
+- Episode voorladen vanuit decursus of dossier (#117).
 - Alle tijdseenheden uit NHG-Tabel 25 (per uur tot per 8 jaar, eenmalig).
   F3 biedt een selectie: per dag, om de dag, per week, per 2 weken, per
   maand, per 3 maanden en per jaar, met de memocode uit de tabel. Of de
