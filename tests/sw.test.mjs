@@ -90,3 +90,30 @@ test('register zet de eigen cache achteraan en vergeet verdwenen caches', async 
   await w.run('register')();
   assert.deepEqual(await w.run('readRegistry')(), ['dahis-0.0.2-b', own]);
 });
+
+// Alle modules die de app laadt, vanaf index.html: statische imports volgen.
+function loadedModules() {
+  const appDir = new URL('../app/', import.meta.url);
+  const html = readFileSync(new URL('index.html', appDir), 'utf8');
+  const start = [...html.matchAll(/<script type="module" src="([^"]+)"/g)].map((m) => m[1]);
+  const seen = new Set();
+  const todo = [...start];
+  while (todo.length) {
+    const path = todo.pop();
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const text = readFileSync(new URL(path, appDir), 'utf8');
+    for (const m of text.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s+'(\.[^']+)'|^\s*import\s+'(\.[^']+)'/gm)) {
+      todo.push(new URL(m[1] || m[2], new URL(path, 'https://app.test/')).pathname.slice(1));
+    }
+  }
+  return [...seen].sort();
+}
+
+test('elke module die de app laadt, staat in FILES van de service worker', () => {
+  const { run } = loadWorker();
+  const files = run('Object.keys(FILES)');
+  const modules = loadedModules();
+  assert.ok(modules.includes('js/app.js') && modules.includes('js/views/common.js') && modules.includes('js/controller/data.js'), modules.join(', '));
+  assert.deepEqual(modules.filter((m) => !files.includes(m)), []);
+});
