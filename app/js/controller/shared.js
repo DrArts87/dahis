@@ -13,9 +13,9 @@ export function lastBackupOf(meta) {
   return metaTime(meta, 'last_backup_at');
 }
 
-// Tabbladen rond de geopende patiënt: Dossier, SOEP, Recept en Meer. De
+// Tabbladen rond de geopende patiënt: Dossier, SOEP, Medicatie en Meer. De
 // subschermen staan in screens.js.
-export const WORK_TABS = Object.freeze(['dossier', 'soep', 'recept', 'more']);
+export const WORK_TABS = Object.freeze(['dossier', 'soep', 'medication', 'more']);
 
 // Zoekscherm: zoveel laatst ingeziene patiënten.
 export const RECENT_PATIENTS = 10;

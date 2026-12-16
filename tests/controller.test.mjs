@@ -1070,7 +1070,9 @@ test('werkstand: scherm en id\'s bij vergrendelen, nooit formuliervelden; load n
   await again.unlock({ password: PASSWORD });
   assert.deepEqual(again.state.work, { tab: 'more', sub: 'general', form: null });
   await again.lock();
-  for (const bad of [{ tab: '__proto__', sub: 'x', saved_at: dev.now.toISOString() }, null, 'tekst']) {
+  // Een tabblad dat niet (meer) bestaat, zoals een oude interne naam, geeft het zoekscherm.
+  const unknownTab = { tab: 'recept', sub: null, saved_at: dev.now.toISOString(), patient_id: null, item_id: null };
+  for (const bad of [{ tab: '__proto__', sub: 'x', saved_at: dev.now.toISOString() }, unknownTab, null, 'tekst']) {
     toLoad = bad;
     dev.open = false;
     const third = dev.controller({ workStore });
@@ -2434,8 +2436,8 @@ test('een mislukte poging zet de wachttijd van 15 minuten niet in gang', () => {
 
 // --- Navigatie, dossieroverzicht, Dossier log en back-up controleren ------------------
 
-test('tabbladen Dossier, SOEP, Recept en Meer; oude tabbladen vallen terug op Dossier', () => {
-  assert.deepEqual(WORK_TABS, ['dossier', 'soep', 'recept', 'more']);
+test('tabbladen Dossier, SOEP, Medicatie en Meer; oude tabbladen vallen terug op Dossier', () => {
+  assert.deepEqual(WORK_TABS, ['dossier', 'soep', 'medication', 'more']);
   assert.deepEqual(normalizeWork({ tab: 'patients', sub: 'patient' }), { tab: 'dossier', sub: 'search', form: null });
   assert.deepEqual(normalizeWork({ tab: 'dossier', sub: 'patient' }), { tab: 'dossier', sub: null, form: null });
   assert.deepEqual(normalizeWork({ tab: 'settings', sub: 'password' }), { tab: 'dossier', sub: 'password', form: null });

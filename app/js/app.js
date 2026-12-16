@@ -100,7 +100,7 @@ function readyScreen() {
     return page({ head: header({ title: t('nav.more'), back: backLink(t('search.title'), toSearchStart), tools: true }), body: moreTab(), navbar: true });
   }
   if (tab === 'soep') return laterScreen('soep', k('soep.emptyTitle'), k('soep.emptyText'));
-  if (tab === 'recept') return medicationScreen();
+  if (tab === 'medication') return medicationScreen();
   if (sub === 'destroyed' && app.state.destroyedNumber) return destroyedScreen();
   if (!patient) return searchScreen();
   if (sub === 'patient-data') return patientDataScreen();

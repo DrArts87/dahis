@@ -52,13 +52,13 @@ const AUDIT_RESULT = {
   denied: k('audit.result.denied'),
 };
 
-// Lint: Dossier, SOEP en Medicatie (eerder Recept) gaan over de
+// Lint: Dossier, SOEP en Medicatie gaan over de
 // geopende patiënt; zonder patiënt zijn ze vervaagd en werken ze niet. Meer
-// werkt altijd. Het tabblad heet intern nog `recept` (werkstand).
+// werkt altijd.
 export const NAV = [
   { tab: 'dossier', icon: 'i-person', label: k('nav.dossier'), patient: true },
   { tab: 'soep', icon: 'i-soep', label: k('nav.soep'), patient: true },
-  { tab: 'recept', icon: 'i-capsule', label: k('nav.medication'), patient: true },
+  { tab: 'medication', icon: 'i-capsule', label: k('nav.medication'), patient: true },
   { tab: 'more', icon: 'i-more', label: k('nav.more'), patient: false },
 ];
 
