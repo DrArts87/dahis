@@ -1,4 +1,4 @@
-// Gegevensmodel medicatie (fase 3, F2): regels per veld, NHG-Tabel 54 en de
+// Gegevensmodel medicatie: regels per veld, NHG-Tabel 54 en de
 // eenheden van NHG-Tabel 25, het gebruiksvoorschrift, de hoeveelheid en de
 // effectieve periode. Alleen verzonnen gegevens (CLAUDE.md §1).
 import { test } from 'node:test';
@@ -132,7 +132,7 @@ test('afspraak: id\'s, datums en teksten', () => {
   assert.equal(validateAgreement(agreement({ end_date: '2026-12-12' })).errors.end_date, 'dossier.error.endBeforeStart');
 });
 
-test('P4: ingangsdatum mag in de toekomst, tot een jaar vooruit; afspraakdatum niet', () => {
+test('ingangsdatum mag in de toekomst, tot een jaar vooruit; afspraakdatum niet', () => {
   assert.ok(validateAgreement(agreement({ start_date: '2027-12-14' }), { today: TODAY }).data);
   assert.equal(validateAgreement(agreement({ start_date: '2027-12-15' }), { today: TODAY }).errors.start_date, 'med.error.startAhead');
   assert.equal(validateAgreement(agreement({ agreement_date: '2026-12-14' }), { today: TODAY }).errors.agreement_date, 'dossier.error.date');
@@ -141,7 +141,7 @@ test('P4: ingangsdatum mag in de toekomst, tot een jaar vooruit; afspraakdatum n
 
 test('dosering: frequentie, dagdelen, zo nodig met maximum, halve tabletten', () => {
   const dose = (d) => validateAgreement(agreement({ dose: d }));
-  // Review PR #100, rekenpunt 1: alleen de komma als decimaalteken.
+  // Alleen de komma als decimaalteken.
   for (const typed of ['1.000', '1.5', '0.5', '1.000,5']) {
     assert.deepEqual(dose({ type: 'frequency', amount: typed, times: 1, per: 'day', unit: 'MG' }).errors, { 'dose.amount': 'med.error.decimalComma' }, typed);
   }
@@ -158,7 +158,7 @@ test('dosering: frequentie, dagdelen, zo nodig met maximum, halve tabletten', ()
     { 'dose.max_per_day': 'med.error.maxPerDay' }, 'zo nodig zonder maximum');
   assert.deepEqual(dose({ type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 1 }).errors,
     { 'dose.max_per_day': 'med.error.maxPerDay' }, 'maximum kleiner dan één dosis');
-  // Review PR #100, R1: ook bij dagdelen past elke gift binnen het maximum.
+  // Ook bij dagdelen past elke gift binnen het maximum.
   assert.deepEqual(dose({ type: 'dayparts', morning: 2, unit: 'T', as_needed: true, max_per_day: 1 }).errors,
     { 'dose.max_per_day': 'med.error.maxPerDay' }, 'dagdeel boven het maximum');
   assert.deepEqual(dose({ type: 'dayparts', morning: 1, evening: 2, unit: 'T', as_needed: true, max_per_day: 1.5 }).errors,
@@ -179,7 +179,7 @@ test('dosering: frequentie, dagdelen, zo nodig met maximum, halve tabletten', ()
   assert.equal(dose(undefined).errors.dose, 'dossier.error.required');
 });
 
-test('P3, P6, P7: wijzigen en staken vragen een reden uit Tabel 54; overig vraagt een toelichting', () => {
+test('wijzigen en staken vragen een reden uit Tabel 54; overig vraagt een toelichting', () => {
   const change = agreement({ previous_id: id(1), reason_code: '4' });
   assert.deepEqual([validateAgreement(change).data.reason_code, validateAgreement(change).data.reason_version], ['4', 5]);
   assert.equal(validateAgreement(agreement({ previous_id: id(1) })).errors.reason_code, 'med.error.reasonRequired');
@@ -203,7 +203,7 @@ test('staken: geen dosering en geen einddatum, wel een voorganger en een reden',
     { previous_id: 'med.error.stopNeedsPrevious', reason_code: 'med.error.reasonRequired' });
 });
 
-test('P3, P4: de voorganger hoort bij dezelfde patiënt en behandeling, is niet gestopt en begint niet later', () => {
+test('de voorganger hoort bij dezelfde patiënt en behandeling, is niet gestopt en begint niet later', () => {
   const prev = { id: id(1), data: validateAgreement(agreement({ start_date: '2026-12-10', agreement_date: '2026-12-10' })).data };
   const next = agreement({ previous_id: id(1), reason_code: '5' });
   assert.ok(validateAgreement(next, { previous: prev }).data);
@@ -237,18 +237,18 @@ test('verzoek: velden, eenheid uit Tabel 25 en de afspraak', () => {
   assert.ok(validateRequest(input, { agreement: a }).data);
   assert.equal(validateRequest(input, { agreement: { id: id(2), data: a.data } }).errors.agreement_id, 'med.error.agreement');
   assert.equal(validateRequest(input, { agreement: { id: id(1), data: Object.assign({}, a.data, { stopped: true }) } }).errors.agreement_id, 'med.error.agreementStopped');
-  // Review PR #100, R4: geen verzoek bij een onleesbare afspraak of zonder geldige dosering.
+  // Geen verzoek bij een onleesbare afspraak of zonder geldige dosering.
   assert.equal(validateRequest(input, { agreement: { id: id(1), valid: false, data: { patient_id: PATIENT, treatment_id: TREATMENT } } }).errors.agreement_id, 'med.error.agreementUnreadable');
   assert.equal(validateRequest(input, { agreement: { id: id(1), data: { patient_id: PATIENT, treatment_id: TREATMENT } } }).errors.agreement_id, 'med.error.agreementUnreadable');
   assert.equal(validateRequest(input, { agreement: { id: id(1), data: Object.assign({}, a.data, { dose: Object.assign({}, a.data.dose, { unit: 'XX' }) }) } }).errors.agreement_id, 'med.error.agreementUnreadable');
   assert.ok(validateRequest(input, { agreement: Object.assign({ valid: true }, a) }).data);
-  // R4 (herreview): de afspraak zelf moet geldig zijn, ook zonder vlag valid.
+  // De afspraak zelf moet geldig zijn, ook zonder vlag valid.
   const only = (data) => validateRequest(input, { agreement: { id: id(1), data: Object.assign({ patient_id: PATIENT, treatment_id: TREATMENT }, data) } }).errors.agreement_id;
   assert.equal(only({ dose: { unit: 'C', unit_version: 12 } }), 'med.error.agreementUnreadable', 'alleen een eenheid');
   assert.equal(only(Object.assign({}, a.data, { dose: Object.assign({}, a.data.dose, { amount: undefined }) })), 'med.error.agreementUnreadable', 'dosering zonder aantal');
   assert.equal(only(Object.assign({}, a.data, { product: undefined })), 'med.error.agreementUnreadable', 'zonder product');
   assert.equal(only(Object.assign({}, a.data, { episode_id: 'x' })), 'med.error.agreementUnreadable', 'ongeldige episode');
-  // Review PR #100, rekenpunt 2: dezelfde eenheid als de dosering.
+  // Dezelfde eenheid als de dosering.
   assert.deepEqual(validateRequest(Object.assign({}, input, { unit: 'T' }), { agreement: a }).errors, { unit: 'med.error.unitMismatch' });
   assert.ok(validateRequest(Object.assign({}, input, { unit: 'T' })).data, 'zonder afspraak geen vergelijking (inlezen)');
 });
@@ -286,7 +286,7 @@ test('gebruiksvoorschrift als zin, per soort dosering', () => {
   assert.equal(doseText({ type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'XX', unit_version: 12 }), '');
 });
 
-test('V2: hoeveelheid = dosering × duur, niet afgerond; zo nodig met het maximum', () => {
+test('hoeveelheid = dosering × duur, niet afgerond; zo nodig met het maximum', () => {
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 2, per: 'day', unit: 'T' }), 14), 28);
   assert.equal(quantityFor(d({ type: 'frequency', amount: 0.5, times: 3, per: 'day', unit: 'T' }), 15), 22.5, 'halve tabletten, niet afgerond');
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per: 'week', unit: 'C' }), 28), 4);
@@ -298,7 +298,7 @@ test('V2: hoeveelheid = dosering × duur, niet afgerond; zo nodig met het maximu
   assert.equal(dailyAmount(d({ type: 'dayparts', morning: 1, evening: 2, unit: 'T' })), 3);
 });
 
-test('V2: geen hoeveelheid bij staken, een eenheid zonder factor of een ongeldige duur', () => {
+test('geen hoeveelheid bij staken, een eenheid zonder factor of een ongeldige duur', () => {
   assert.equal(quantityFor(undefined, 14), null, 'staken: geen dosering');
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 2, per: 'day', unit: 'ZA' }), 14), null);
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 2, per: 'day', unit: 'SP' }), 14), null, 'spray zonder factor');
@@ -307,7 +307,7 @@ test('V2: geen hoeveelheid bij staken, een eenheid zonder factor of een ongeldig
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 2, per: 'day', unit: 'T' }), 1.5), null);
 });
 
-test('review PR #100, R2: geen voorzet die het verstrekkingsverzoek weigert', () => {
+test('geen voorzet die het verstrekkingsverzoek weigert', () => {
   assert.equal(quantityFor(d({ type: 'frequency', amount: 0.001, times: 1, per: 'week', unit: 'T' }), 1), null, '0 na weergave');
   assert.equal(quantityFor(d({ type: 'frequency', amount: 0.001, times: 1, per: 'week', unit: 'T' }), 4), 0.001, 'kleinste uitkomst');
   assert.equal(quantityFor(d({ type: 'frequency', amount: 10000, times: 24, per: 'day', unit: 'T' }), 366), null, 'boven het maximum');
@@ -333,7 +333,7 @@ function a(n, changes) {
   return { id: id(n), valid: true, data: validateAgreement(agreement(changes)).data };
 }
 
-test('P3: starten, wijzigen en staken: elke afspraak geldt tot de dag vóór haar opvolger', () => {
+test('starten, wijzigen en staken: elke afspraak geldt tot de dag vóór haar opvolger', () => {
   const list = [
     a(3, { previous_id: id(2), stopped: true, dose: undefined, start_date: '2026-03-01', agreement_date: '2026-03-01', reason_code: '8' }),
     a(1, { start_date: '2026-01-01', agreement_date: '2026-01-01' }),
@@ -354,7 +354,7 @@ test('P3: starten, wijzigen en staken: elke afspraak geldt tot de dag vóór haa
   assert.equal(currentAgreement(g, '2026-03-01'), null);
 });
 
-test('P3, P4: ingangsdatum in de toekomst, einddatum vóór de opvolger, en een correctie verandert de keten niet', () => {
+test('ingangsdatum in de toekomst, einddatum vóór de opvolger, en een correctie verandert de keten niet', () => {
   const first = a(1, { start_date: '2026-01-01', agreement_date: '2026-01-01', end_date: '2026-01-10' });
   const next = a(2, { previous_id: id(1), start_date: '2027-01-01', reason_code: '10' });
   const [g] = effectivePeriods([first, next]);
@@ -371,7 +371,7 @@ test('P3, P4: ingangsdatum in de toekomst, einddatum vóór de opvolger, en een 
   assert.equal(treatmentState(ended, TODAY), 'ended');
 });
 
-test('P3: vervangen op de eigen ingangsdatum: de oude afspraak geldt geen dag', () => {
+test('vervangen op de eigen ingangsdatum: de oude afspraak geldt geen dag', () => {
   const [g] = effectivePeriods([
     a(1, { start_date: '2026-12-13' }),
     a(2, { previous_id: id(1), start_date: '2026-12-13', reason_code: '12' }),
@@ -380,7 +380,7 @@ test('P3: vervangen op de eigen ingangsdatum: de oude afspraak geldt geen dag', 
   assert.equal(currentAgreement(g, TODAY).id, id(2));
 });
 
-test('P3: een kapotte keten wordt gemeld, niet geraden', () => {
+test('een kapotte keten wordt gemeld, niet geraden', () => {
   const root = a(1, { start_date: '2026-01-01', agreement_date: '2026-01-01' });
   const problem = (list) => effectivePeriods(list)[0].problem;
   assert.equal(problem([root, a(2, { previous_id: id(9), reason_code: '4' })]), 'unknown_previous');
@@ -412,7 +412,7 @@ test('teksten van de dosering hebben alle plaatshouders', () => {
   assert.ok(!t('med.dose.asNeeded', { dose: 'x', max: 1, unit: 'y' }).includes('{'));
 });
 
-// --- Overkoepelend (review PR #100, rekenpunt 3) ------------------------------------------------
+// --- Overkoepelend (rekenpunt 3) ------------------------------------------------
 
 const AMOUNTS = [0.001, 0.25, 0.5, 1, 1.5, 2, 12.345, 999.999, 10000];
 
@@ -467,9 +467,9 @@ test('elke voorzet past in een verzoek bij de eigen afspraak, in de eenheid van 
   }
 });
 
-// --- Review PR #100, R3 en R5 ----------------------------------------------------------------
+// --- Patient_id en wat de kluis koppelt ----------------------------------------------------------------
 
-test('R3: één regel voor het patient_id: wat een lezer aan een patiënt koppelt, vindt de kluis ook', () => {
+test('één regel voor het patient_id: wat een lezer aan een patiënt koppelt, vindt de kluis ook', () => {
   const variants = [PATIENT, ' ' + PATIENT, PATIENT + '\n', '\t' + PATIENT + ' ', PATIENT.toUpperCase(), PATIENT + 'x', '', '   ', 42, null, undefined, [PATIENT]];
   const episode = { name: 'Proef', icpc_code: 'R96', icpc_title: 'Proeftitel', icpc_version: 99, start_date: '2026-01-01' };
   const request = { treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY, quantity: 1, unit: 'T' };
@@ -487,7 +487,7 @@ test('R3: één regel voor het patient_id: wat een lezer aan een patiënt koppel
   }
 });
 
-test('R5: een getal dat na afronden 0 of te groot wordt, wordt geweigerd', () => {
+test('een getal dat na afronden 0 of te groot wordt, wordt geweigerd', () => {
   const request = (quantity) => validateRequest({ patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY, quantity, unit: 'T' });
   assert.equal(request(1e-10).errors.quantity, 'med.error.number');
   assert.equal(request(0.0004).errors.quantity, 'med.error.number');

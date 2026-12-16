@@ -2,7 +2,7 @@
 // zijn geen ongebruikte sleutels, en t() vult plaatshouders in.
 //
 // Gebruikte sleutels worden gevonden als t('…'), k('…'), say('…'),
-// key: '…' en Error: '…' (meldingen per fouttype) in app/js/*.js.
+// key: '…' en Error: '…' (meldingen per fouttype) in app/js/ en app/js/views/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -10,7 +10,8 @@ import nl from '../app/js/i18n/nl.js';
 import { t, hasText } from '../app/js/i18n.js';
 
 const dir = new URL('../app/js/', import.meta.url);
-const sources = readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => readFileSync(new URL(f, dir), 'utf8'));
+const sources = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js') && !f.startsWith('i18n/'))
+  .map((f) => readFileSync(new URL(f, dir), 'utf8'));
 const PATTERNS = [/\bt\('([^']+)'/g, /\bk\('([^']+)'/g, /\bsay\('([^']+)'/g, /\bkey: '([^']+)'/g, /Error: '([^']+)'/g];
 
 function usedKeys() {

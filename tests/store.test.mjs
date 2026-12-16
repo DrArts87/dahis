@@ -140,7 +140,7 @@ async function expectNewWriteKey(mutate) {
   assert.equal(s3.needsNewWriteKey, false);
 }
 
-test('A2: reservering met ongeldige HMAC geeft een nieuwe schrijfsleutel', async () => {
+test('reservering met ongeldige HMAC geeft een nieuwe schrijfsleutel', async () => {
   await expectNewWriteKey((meta) => {
     const mac = meta.reservation.mac.slice();
     mac[0] ^= 1;
@@ -148,11 +148,11 @@ test('A2: reservering met ongeldige HMAC geeft een nieuwe schrijfsleutel', async
   });
 });
 
-test('A2: ontbrekende reservering geeft een nieuwe schrijfsleutel', async () => {
+test('ontbrekende reservering geeft een nieuwe schrijfsleutel', async () => {
   await expectNewWriteKey((meta) => { delete meta.reservation; });
 });
 
-test('A2: reservering van een oudere schrijfsleutel geeft een nieuwe schrijfsleutel', async () => {
+test('reservering van een oudere schrijfsleutel geeft een nieuwe schrijfsleutel', async () => {
   const clock = clockAt(T0);
   const { backend, queue } = await install(clock);
   const s1 = await unlock(backend, queue);
@@ -168,7 +168,7 @@ test('A2: reservering van een oudere schrijfsleutel geeft een nieuwe schrijfsleu
   await V.fullCheck(backend.store, session);
 });
 
-test('A2: reservering met onbekende kid blijft een afwijking (keys)', async () => {
+test('reservering met onbekende kid blijft een afwijking (keys)', async () => {
   const clock = clockAt(T0);
   const { backend, queue } = await install(clock);
   await unlock(backend, queue);
@@ -178,7 +178,7 @@ test('A2: reservering met onbekende kid blijft een afwijking (keys)', async () =
     (err) => err instanceof C.IntegrityError && err.code === 'keys');
 });
 
-test('A4: sleutels vernieuwen weigert het huidige wachtwoord', async () => {
+test('sleutels vernieuwen weigert het huidige wachtwoord', async () => {
   const clock = clockAt(T0);
   const { backend, queue } = await install(clock);
   const session = await unlock(backend, queue);
@@ -274,7 +274,7 @@ test('volledige controle op verzoek schrijft integrity_check', async () => {
   assert.deepEqual((await actions(backend.store, session)).slice(-1), ['integrity_check']);
 });
 
-test('review PR #9: vervangen controlepunt met dezelfde kid valt op bij de verschuldigde controle', async () => {
+test('vervangen controlepunt met dezelfde kid valt op bij de verschuldigde controle', async () => {
   const clock = clockAt(T0);
   const { backend, queue } = await install(clock);
   const session = await unlock(backend, queue);
@@ -292,7 +292,7 @@ test('review PR #9: vervangen controlepunt met dezelfde kid valt op bij de versc
   assert.deepEqual(backend.disk, before);
 });
 
-test('review PR #9: snelle en volledige controle authenticeren het opgeslagen controlepunt', async () => {
+test('snelle en volledige controle authenticeren het opgeslagen controlepunt', async () => {
   const clock = clockAt(T0);
   const { backend, queue } = await install(clock);
   const session = await unlock(backend, queue);
@@ -309,7 +309,7 @@ test('review PR #9: snelle en volledige controle authenticeren het opgeslagen co
   assert.equal(session.fullCheckPending, false);
 });
 
-test('review PR #9: zonder geldige reservering weigert de kluis ook buiten de wachtrij', async () => {
+test('zonder geldige reservering weigert de kluis ook buiten de wachtrij', async () => {
   const clock = clockAt(T0);
   const { backend, queue } = await install(clock);
   await unlock(backend, queue);

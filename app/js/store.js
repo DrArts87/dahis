@@ -84,8 +84,7 @@ export class IdbBackend {
 
   // Een geblokkeerd wisverzoek (een andere verbinding is nog open) loopt
   // door zodra die verbinding sluit; het is dus geen fout. onBlocked meldt
-  // het wachten; de promise wacht op succes of een definitieve fout (review
-  // codebase PR #12, 1).
+  // het wachten; de promise wacht op succes of een definitieve fout.
   static deleteDatabase(name = DB_NAME, { indexedDB = globalThis.indexedDB, onBlocked = null } = {}) {
     return deleteDatabase(indexedDB, name, { onBlocked, error: (cause) => new StoreError('Opslag niet te wissen', cause) });
   }
@@ -220,7 +219,7 @@ export class MemoryBackend {
 // {type: 'start'} vooraf, {type: 'done', ms} na een geslaagde controle en
 // {type: 'failed'} als inlezen of controleren mislukt (vóór de fout
 // doorgaat). Zo kan de app tonen dat de opslag wordt gecontroleerd en hoe
-// lang dat duurde (review PR #12, P2).
+// lang dat duurde.
 export class WriteQueue {
   constructor(backend, { clock = () => new Date(), timer = () => globalThis.performance.now() } = {}) {
     this.backend = backend;

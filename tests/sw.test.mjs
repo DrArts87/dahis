@@ -1,10 +1,11 @@
-// Tests van het opruimen van caches in app/sw.js (review PR #12), met een
+// Tests van het opruimen van caches in app/sw.js, met een
 // nagebootste Cache-API. sw.js wordt als gewoon script in een eigen context
 // geladen; de functies staan daarna in die context.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { relativeImports } from './helpers/imports.mjs';
 
 const SOURCE = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8');
 
@@ -62,7 +63,7 @@ test('opruimen verwijdert oudere caches en houdt de goedgekeurde, de eigen en ni
   assert.deepEqual([...w.caches.store.keys()].sort(), ['dahis-0.0.1-a', own, 'dahis-9.9.9-z', 'dahis-akkoord'].sort());
 });
 
-test('een installatie die tijdens het opruimen start, blijft staan (review PR #12, ronde 4)', async () => {
+test('een installatie die tijdens het opruimen start, blijft staan', async () => {
   const w = loadWorker();
   const own = w.run('CACHE');
   w.caches.store.set('dahis-0.0.1-a', new Map());
@@ -89,4 +90,31 @@ test('register zet de eigen cache achteraan en vergeet verdwenen caches', async 
   await setRegistry(w, ['dahis-0.0.1-weg', own, 'dahis-0.0.2-b']);
   await w.run('register')();
   assert.deepEqual(await w.run('readRegistry')(), ['dahis-0.0.2-b', own]);
+});
+
+// Alle modules die de app laadt, vanaf index.html.
+function loadedModules() {
+  const appDir = new URL('../app/', import.meta.url);
+  const html = readFileSync(new URL('index.html', appDir), 'utf8');
+  const start = [...html.matchAll(/<script type="module" src="([^"]+)"/g)].map((m) => m[1]);
+  const seen = new Set();
+  const todo = [...start];
+  while (todo.length) {
+    const path = todo.pop();
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const text = readFileSync(new URL(path, appDir), 'utf8');
+    for (const spec of relativeImports(text)) {
+      todo.push(new URL(spec, new URL(path, 'https://app.test/')).pathname.slice(1));
+    }
+  }
+  return [...seen].sort();
+}
+
+test('elke module die de app laadt, staat in FILES van de service worker', () => {
+  const { run } = loadWorker();
+  const files = run('Object.keys(FILES)');
+  const modules = loadedModules();
+  assert.ok(modules.includes('js/app.js') && modules.includes('js/views/common.js') && modules.includes('js/controller/data.js'), modules.join(', '));
+  assert.deepEqual(modules.filter((m) => !files.includes(m)), []);
 });

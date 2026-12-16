@@ -141,7 +141,7 @@ test('versies, verwijderen en vernietigen', async () => {
   await write(store, session, () => V.deleteRecordTx(store, session, { id, now: NOW }));
   assert.equal((await V.readRecord(store, session, id)).content.deleted, true);
   assert.equal(store.records.filter((r) => r.id === id).length, 3);
-  // Alle versies blijven te lezen, oudste eerst (review PR #56: tellerhistorie).
+  // Alle versies blijven te lezen, oudste eerst (tellerhistorie).
   const versions = await V.readRecordVersions(store, session, id);
   assert.deepEqual(versions.map((v) => v.row.version), [1, 2, 3]);
   assert.deepEqual(versions.map((v) => (v.content.deleted ? 'weg' : v.content.data.v)), [1, 2, 'weg']);
@@ -351,7 +351,7 @@ test('niet toegepaste nieuwe schrijfsleutel laat geen subsleutel achter', async 
   await V.fullCheck(store, session);
 });
 
-// --- Logboek lezen (taak 6) -------------------------------------------------------------
+// --- Logboek lezen -------------------------------------------------------------
 
 test('logboek lezen: nieuwste eerst, bladeren, en er wordt niets geschreven', async () => {
   const { store } = await setup();
@@ -397,7 +397,7 @@ test('logboek lezen: een onleesbare regel of een gat is een afwijking (chain)', 
   assert.equal(page.entries.length, 1);
 });
 
-// --- Review codebase PR #12, 2: grens aan de schrijvende kant -------------------------
+// --- Grens aan de schrijvende kant -------------------------
 
 test('back-up boven de grens wordt niet gemaakt; op de grens wel, en dan ook leesbaar', async () => {
   const { store } = await setup();
@@ -490,12 +490,12 @@ test('back-up van een onbekend (nieuwer) formaat geeft een eigen melding', async
     (e) => e instanceof C.FormatError && !(e instanceof V.UnknownBackupFormatError));
 });
 
-// --- Stap D1: PBKDF2-standaard en KDF-upgrade (§12.2 stap 6) -----------------------------
+// --- PBKDF2-standaard en KDF-upgrade (§12.2 stap 6) -----------------------------
 
 test('nieuwe wraps met DEFAULT_ITERATIONS (2.000.000): installatie en wachtwoord wijzigen', async () => {
   assert.equal(C.DEFAULT_ITERATIONS, 2000000);
   assert.equal(C.MIN_ITERATIONS, 600000);
-  // Echte standaard: geen iterations meegegeven, zoals de app (issue #26).
+  // Echte standaard: geen iterations meegegeven, zoals de app.
   const store = V.emptyStore();
   V.applyTx(store, (await V.createInstallation({ password: PASSWORD, now: NOW })).tx);
   assert.equal(store.meta.kdf.iterations, 2000000);
@@ -506,7 +506,7 @@ test('nieuwe wraps met DEFAULT_ITERATIONS (2.000.000): installatie en wachtwoord
   assert.equal(V.needsKdfUpgrade(store.meta, session, PASSWORD2), false);
 });
 
-test('iterations in tests: minimum toegestaan, buiten de grenzen van het formaat geweigerd (issue #26)', async () => {
+test('iterations in tests: minimum toegestaan, buiten de grenzen van het formaat geweigerd', async () => {
   const { store } = await setup();
   assert.equal(store.meta.kdf.iterations, TEST_ITERATIONS);
   const { session } = await V.unlock(store, { password: PASSWORD });
@@ -548,11 +548,11 @@ test('geen KDF-upgrade bij de herstelsleutel', async () => {
   assert.equal(store.meta.kdf.iterations, 600000);
 });
 
-// --- E5b: werkstand in meta (§5.4, #76) en bevestigde back-up (§11.3, #24) --------------
+// --- E5b: werkstand in meta (§5.4) en bevestigde back-up (§11.3) --------------
 
 const WORK = Object.freeze({ saved_at: NOW.toISOString(), tab: 'dossier', sub: 'item', patient_id: null, item_id: null });
 
-test('#76: werkstand versleuteld in meta; geen auditregel, geen nieuw controlepunt; niet in de back-up', async () => {
+test('werkstand versleuteld in meta; geen auditregel, geen nieuw controlepunt; niet in de back-up', async () => {
   const { store } = await setup();
   const session = await unlockAndLog(store, { password: PASSWORD });
   const pid = globalThis.crypto.randomUUID();
@@ -578,7 +578,7 @@ test('#76: werkstand versleuteld in meta; geen auditregel, geen nieuw controlepu
   assert.equal(target.meta.backup_confirmed_at, null);
 });
 
-test('#76: een ongeldige of verwisselde werkstand geldt als afwezig, zonder afwijking', async () => {
+test('een ongeldige of verwisselde werkstand geldt als afwezig, zonder afwijking', async () => {
   const { store } = await setup();
   const session = await unlockAndLog(store, { password: PASSWORD });
   assert.equal(await V.readWorkState(store, session), null);
@@ -601,7 +601,7 @@ test('#76: een ongeldige of verwisselde werkstand geldt als afwezig, zonder afwi
   await assert.rejects(V.workStateTx(store, session, { content: WORK }), V.WriteKeyNeededError);
 });
 
-test('#24: bevestiging schrijft verify_backup confirmed en backup_confirmed_at in één transactie', async () => {
+test('bevestiging schrijft verify_backup confirmed en backup_confirmed_at in één transactie', async () => {
   const { store } = await setup();
   assert.equal(store.meta.backup_confirmed_at, null, 'nieuw ingericht');
   const session = await unlockAndLog(store, { password: PASSWORD });
@@ -614,11 +614,11 @@ test('#24: bevestiging schrijft verify_backup confirmed en backup_confirmed_at i
   await V.fullCheck(store, session);
 });
 
-// --- Review van de keten (#83) ------------------------------------------------------------
+// --- Schema's en het patient_id in het logboek ------------------------------------------------------------
 
 const PATIENT_ID = '0b3c5a3e-1f2d-4c6b-8a9e-7d1f2e3c4b5a';
 
-test('#83 R3: patient_id in elke regel over een patiënt of dossiergegeven, ook na vernietigen', async () => {
+test('patient_id in elke regel over een patiënt of dossiergegeven, ook na vernietigen', async () => {
   const { store } = await setup();
   const session = await unlockAndLog(store, { password: PASSWORD });
   await putRecord(store, session, { id: PATIENT_ID, kind: 'patient', data: { family_name: 'Testpersoon' } });
@@ -644,7 +644,7 @@ test('#83 R3: patient_id in elke regel over een patiënt of dossiergegeven, ook 
   await V.fullCheck(store, session);
 });
 
-test('#83 R3: een ongeldige patient_id in de inhoud komt niet in het log; strikt inlezen kent twee vormen', async () => {
+test('een ongeldige patient_id in de inhoud komt niet in het log; strikt inlezen kent twee vormen', async () => {
   const { store } = await setup();
   const session = await unlockAndLog(store, { password: PASSWORD });
   await write(store, session, () => V.putRecordsTx(store, session, {
@@ -666,7 +666,7 @@ test('#83 R3: een ongeldige patient_id in de inhoud komt niet in het log; strikt
   assert.equal(opened.patient_id, null);
 });
 
-test('#83 R1: een bekend kind met een hoger schema wordt niet gelezen, ook niet na terugzetten', async () => {
+test('een bekend kind met een hoger schema wordt niet gelezen, ook niet na terugzetten', async () => {
   const { store } = await setup();
   const session = await unlockAndLog(store, { password: PASSWORD });
   for (const kind of Object.keys(V.RECORD_SCHEMAS)) {
@@ -686,7 +686,7 @@ test('#83 R1: een bekend kind met een hoger schema wordt niet gelezen, ook niet 
   await assert.rejects(V.readRecord(target, s2, newer), V.NewerSchemaError);
 });
 
-test('#83 R2: de herinnering gaat uit van verify_backup confirmed na de laatste import, niet van meta', async () => {
+test('de herinnering gaat uit van verify_backup confirmed na de laatste import, niet van meta', async () => {
   const { store } = await setup();
   const session = await unlockAndLog(store, { password: PASSWORD });
   assert.equal(await V.lastConfirmedBackup(store, session), null, 'nooit bevestigd');

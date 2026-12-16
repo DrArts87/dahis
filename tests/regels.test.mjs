@@ -1,4 +1,4 @@
-// Gedeelde regels Python/JavaScript (plan invoerregels, F): dezelfde
+// Gedeelde regels Python/JavaScript (F): dezelfde
 // verzonnen gevallen als tests/test_regels.py, uit tests/fixtures/regels.json.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
-// Patiënten in de kluis lezen en het volgende patiëntnummer veilig bepalen
-// (fase 2: E1, review PR #56; E2, #58). Zonder DOM en zonder toestand, zodat
+// Patiënten in de kluis lezen en het volgende patiëntnummer veilig bepalen.
+// Zonder DOM en zonder toestand, zodat
 // de controller en de snelheidsmeting dezelfde code gebruiken.
 
 import * as V from './vault.js';
@@ -22,7 +22,7 @@ export async function* eachLatestRecord(store, session, kind) {
   }
 }
 
-// --- Register van gegevens bij een patiënt (plan invoerregels, B1) ------------
+// --- Register van gegevens bij een patiënt ------------
 
 // Elk soort gegeven met een patient_id: het kind, het schema, het deel van
 // de toestand van de controller waar het in staat (`state`), en de lezer.
@@ -80,7 +80,7 @@ export async function readAllPatients(store, session) {
 
 // Id's van het patient-record en van alle records waarvan een versie dit
 // patient_id heeft, ongeacht kind: ook een onbekend kind of een nieuwer
-// schema (vernietigen, plan F2 A2; R1 van plan fase 3). Leest de opslag zelf,
+// schema (vernietigen). Leest de opslag zelf,
 // niet het geheugen. Records van het kind patient zijn andere patiënten.
 export async function storedPatientRecordIds(store, session, patientId) {
   const ids = new Set();
@@ -93,7 +93,7 @@ export async function storedPatientRecordIds(store, session, patientId) {
 }
 
 // Leest de teller van de patiëntnummers (alle versies) alleen om het schema te
-// controleren: een nieuwer schema geeft V.NewerSchemaError (review PR #84, R5).
+// controleren: een nieuwer schema geeft V.NewerSchemaError.
 export async function readCounterRecords(store, session) {
   for (const id of idsOf(store, PATIENT_COUNTER_KIND)) await V.readRecordVersions(store, session, id);
 }
@@ -113,16 +113,16 @@ export async function auditShowsPatients(store, session) {
 // Het hoogste uitgegeven patiëntnummer, of null als dat niet zeker is.
 // Wordt in de schrijfwachtrij aangeroepen, op de opslag van de transactie:
 // - er is hooguit één teller; de laatste versie is geldig en niet verwijderd;
-// - geen eerdere tellerstand is hoger (review PR #56: een teruggevallen
+// - geen eerdere tellerstand is hoger (een teruggevallen
 //   teller zou het nummer van een vernietigd dossier opnieuw uitgeven);
 // - ontbreekt de teller, dan mogen er geen patiënten zijn en mag het logboek
 //   geen eerdere patiënt of teller tonen;
 // - vangnet: `knownHighest`, het hoogste nummer van de bestaande patiënten.
-//   Besluit B1 (plan E2, #58): dat getal komt uit het geheugen, opgebouwd bij
+//   Dat getal komt uit het geheugen, opgebouwd bij
 //   het inlezen na ontgrendelen (readAllPatients) en daarna bijgehouden, in
 //   plaats van per registratie alle dossiers te ontsleutelen.
 // Een teruggezette oudere back-up is een apart geval: die bevat ook een
-// oudere geschiedenis (restrisico, plan E1).
+// oudere geschiedenis (restrisico).
 export async function safeLastNumber(store, session, knownHighest = 0) {
   const counters = idsOf(store, PATIENT_COUNTER_KIND);
   if (counters.length > 1) return null;

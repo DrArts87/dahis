@@ -5,7 +5,7 @@
 // - testbestand-formaat-1.json: fase 2, met voorschrijver, patiënten,
 //   dossiergegevens, een correctie, een vernietigd dossier en een bevestigde
 //   back-up; gemaakt met tests/maak_testbestand.mjs.
-// Beide zijn bevroren bij het vaststellen van formaat 1 (plan E6, E6d), net
+// Beide zijn bevroren bij het vaststellen van formaat 1 (E6d), net
 // als de testvectoren. Alleen verzonnen inhoud.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -65,7 +65,7 @@ test('testbestanden van formaat 1 zijn bevroren, net als de testvectoren', () =>
   }
 });
 
-// #87: de scripts overschrijven een bevroren bestand niet, maar weigeren
+// De scripts overschrijven een bevroren bestand niet, maar weigeren
 // vooraf met een melding; het bestand blijft byte voor byte gelijk.
 for (const [script, name] of [['maak_testbestand.mjs', 'fixtures/testbestand-formaat-1.json'], ['maak_vectoren.mjs', 'fixtures/vectoren.json']]) {
   test(script + ' weigert het bevroren ' + name + ' te overschrijven', () => {
@@ -105,7 +105,7 @@ for (const { name, fixture } of FILES) {
   });
 }
 
-test('testbestand formaat 1 (fase 2): gegevens geldig voor de app, en het log zoals bij 0.8.2', async () => {
+test('testbestand formaat 1: gegevens geldig voor de app, en het log zoals bij 0.8.2', async () => {
   const fixture = FILES[1].fixture;
   for (const r of fixture.records) {
     if (r.kind === 'patient') assert.deepEqual(readPatient(r.data), r.data);
@@ -128,11 +128,11 @@ test('testbestand formaat 1 (fase 2): gegevens geldig voor de app, en het log zo
   assert.ok(entries.some((e) => e.action === 'update' && e.detail === 'correction'));
   assert.ok(entries.some((e) => e.action === 'verify_backup' && e.detail === 'confirmed'));
   assert.ok(entries.some((e) => e.action === 'import'), 'teruggezet');
-  // De bevestiging van het oude toestel telt na terugzetten niet (R2).
+  // De bevestiging van het oude toestel telt na terugzetten niet.
   assert.equal(await V.lastConfirmedBackup(store, session), null);
 });
 
-test('testbestand formaat 1 (fase 1): logregels van vóór 0.8.2 lezen als patient_id null', async () => {
+test('testbestand formaat 1: logregels van vóór 0.8.2 lezen als patient_id null', async () => {
   const { store, session } = await openRestored(FILES[0].fixture, { password: FILES[0].fixture.wachtwoord });
   const page = await V.readAuditPage(store, session, { limit: 1000 });
   assert.ok(page.entries.length > 0);

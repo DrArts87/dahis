@@ -47,7 +47,7 @@ function image(width, height, fill) {
 }
 
 test('opschonen: wit en lichtgrijs worden transparant, inkt wordt zwart; kader van de inkt', () => {
-  // Wit papier met een donkere streep van (3,2) tot (6,4) en wat lichte ruis.
+  // Wit papier met een donkere streep van tot en wat lichte ruis.
   const img = image(10, 8, (x, y) => {
     if (x >= 3 && x <= 6 && y >= 2 && y <= 4) return [30, 30, 40, 255];
     if (x === 9 && y === 7) return [WHITE_LEVEL + 10, WHITE_LEVEL + 10, WHITE_LEVEL + 10, 255];

@@ -30,20 +30,24 @@ ziet. De eerste refactorstap was het
 | Invoerregels: tekens, tekst, datum, verwijzing, getallen, veldtabellen, formulierwaarden | `app/js/fields.js` |
 | IndexedDB-verzoeken, database wissen, gekozen bestanden inlezen met een grenscontrole | `app/js/io.js` |
 | DOM-hulpen, afbeeldingen (`IMAGES`, `picture`) | `app/js/dom.js` |
-| Formuliervelden, hints en fouten, bestandskiezers, nieuw wachtwoord, logboeklijst, getallen, naslagkaart | `app/js/app.js` (`formInput`, `hintFor`, `knownError`, `workValue`, `focusFirstError`, `editForm`, `rowButton`, `filePicker`, `newPasswordFields`, `secretModeToggle`, `setLockedMode`, `logList`, `count`, `referenceCard`) |
-| Schermwissels | `go` en `goSub` in `app.js`, `navigate` en `showScreen` in `controller.js` |
+| Schermhulpen: formuliervelden, hints en fouten, bestandskiezers, nieuw wachtwoord, logboeklijst, getallen, naslagkaart | alleen `app/js/views/common.js` (`formInput`, `hintFor`, `knownError`, `workValue`, `focusFirstError`, `editForm`, `rowButton`, `filePicker`, `newPasswordFields`, `secretModeToggle`, `logList`, `count`, `referenceCard`); de wachtwoordmodus van het vergrendelscherm in `setLockedMode` (`views/unlock.js`) |
+| Wat de schermen van de app krijgen (controller, `render`, `root`, `ui`) | `app/js/views/context.js`; een scherm importeert nooit `app.js` |
+| Schermwissels | `go` en `goSub` in `views/common.js`, `navigate` en `showScreen` in `controller.js` |
 | De app uit en in beeld | `appOutOfView` en `appInView` in `app.js` |
 | Opruimen bij vergrendelen, stoppen en wissen | `forgetUnlocked` en `emptyUnlocked` in `controller.js` |
-| Opzoeken en weigeren in de controller | `patientById`, `itemById`, `rejectItem`, `readSingle`, `reloadAndCheck` in `controller.js` |
+| De controller per onderdeel | één klasse `AppController`: de kern in `controller.js`, de methoden per onderdeel in `app/js/controller/*.js`; hulpen voor de kern en meer dan één deel in `controller/shared.js`. De delen importeren elkaar niet |
+| Opzoeken en weigeren in de controller | `patientById` (`controller/patients.js`), `itemById` en `rejectItem` (`controller/dossier.js`), `readSingle` (`controller/shared.js`), `reloadAndCheck` (`controller/data.js`) |
 | Gegevens bij een patiënt (kinds, schema, lezer) | het register `PATIENT_DATA` in `app/js/patientstore.js` |
-| Laadschermen (tabblad, inhoud, leesfunctie, scherm eronder) en alle werkschermen | de registers `LOADED_SCREENS` en `SCREENS` in `app/js/screens.js`; de weergave in `LOADED_VIEWS` in `app.js` |
+| Laadschermen (tabblad, inhoud, leesfunctie, scherm eronder) en alle werkschermen | de registers `LOADED_SCREENS` en `SCREENS` in `app/js/screens.js`; de weergave in `LOADED_VIEWS` in `app.js`; openen alleen via `openLoaded(sub, doel)` |
 | NHG-tabellen en wetlijsten (codes, omschrijvingen, versies) | `app/naslag/*.js`, alleen via `app/js/naslag.js` (`table`, `codes`, `entry`, `text`) |
 | Opslag van de ingeladen naslag (ICPC, geneesmiddelen) | `NaslagStore` in `app/js/naslag.js`, een document per soort |
-| Grenzen in teksten | constanten als parameter in de tekst (`TEXT_LIMITS` in `app.js`) |
+| Grenzen in teksten | constanten als parameter in de tekst (`TEXT_LIMITS` in `views/common.js`) |
 | Regels in Python én JavaScript | gedeelde testgevallen in `tests/fixtures/regels.json` |
 
 `tests/hergebruik.test.mjs` bewaakt dit: een tweede kopie van een gedeelde
-regel laat die test omvallen.
+regel laat die test omvallen. `python3 tools/dubbel.py` geeft daarnaast een
+rapport van gelijke functienamen, herhaalde regels en ongebruikte exports;
+dat is geen controle maar een hulp bij de refactorstap.
 
 ## 1. Tests saneren
 

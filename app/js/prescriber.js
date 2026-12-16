@@ -1,4 +1,4 @@
-// Gegevens van de voorschrijver (stap D2, docs/plans/2026-11-26-d2-voorschrijver.md).
+// Gegevens van de voorschrijver (docs/plans/2026-11-26-d2-voorschrijver.md).
 //
 // Eén record van kind 'prescriber' in de versleutelde kluis, met inhoud
 // {schema: 1, data: {veld: tekst}}. Het gaat mee in de back-up; een wijziging
@@ -36,7 +36,7 @@ export const PRESCRIBER_FIELDS = Object.freeze([
 
 // Kenmerken van de invoervelden. Bewust zonder maxlength: de browser zou
 // een te lange (geplakte) waarde stil afkappen, waarna de controle een
-// afgekort BIG-nummer kon goedkeuren (review PR #39, P1). De controle ziet
+// afgekort BIG-nummer kon goedkeuren. De controle ziet
 // altijd de volledige invoer en weigert wat te lang is.
 export const PRESCRIBER_INPUT = Object.freeze({
   name: Object.freeze({ autocomplete: 'name', autocapitalize: 'words' }),

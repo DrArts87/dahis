@@ -1,5 +1,5 @@
 // Opslag en bestanden: gedeelde stukken voor IndexedDB en voor bestanden die
-// de gebruiker kiest (plan invoerregels, groep R). Zonder DOM en zonder
+// de gebruiker kiest. Zonder DOM en zonder
 // toestand; de kluis (store.js), de naslag geneesmiddelen (medicines.js), de
 // back-up (controller.js), de handtekening (signature.js) en de naslagkaarten
 // (app.js) gebruiken dezelfde regels.

@@ -1,6 +1,6 @@
-// Naslag geneesmiddelen (fase 3, plan F1): het open databestand van het CBG
+// Naslag geneesmiddelen: het open databestand van het CBG
 // (metadata.csv van de Geneesmiddeleninformatiebank), door de gebruiker zelf
-// gedownload en ingeladen (besluit N1).
+// gedownload en ingeladen.
 //
 // - parseCbgCsv: het bestand strikt lezen; een andere kopregel of een regel
 //   met een ander aantal velden wordt geweigerd (MedicineError).
@@ -12,7 +12,7 @@
 //   'dahis-naslag' (naslag.js), buiten de kluis en de back-up. Bevat geen
 //   patiëntgegevens.
 //
-// Homeopathische middelen (RVH) worden niet opgenomen (besluit N3).
+// Homeopathische middelen (RVH) worden niet opgenomen.
 import { hex } from './crypto.js';
 import {
   LISTS_VERSION, fold, opiumMatch, reasonMatch, isArt82a, ART8_2A_MAX_MG, ART8_2A_MAX_PERCENT,

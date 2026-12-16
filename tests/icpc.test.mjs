@@ -1,13 +1,9 @@
 // Tests van app/js/icpc.js: het ICPC-naslagbestand strikt inlezen, zoeken,
-// als document bewaren en de oude plek (localStorage) lezen. Alleen een
-// verzonnen tabel (CLAUDE.md §4).
+// en als document bewaren. Alleen een verzonnen tabel (CLAUDE.md §4).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  parseNaslag, IcpcTable, NaslagError, icpcDocument, icpcFromDocument, readLegacyIcpc, hasLegacyIcpc, removeLegacyIcpc,
-  LEGACY_ICPC_KEY, ICPC_KEY,
-} from '../app/js/icpc.js';
-import { TEST_NASLAG, testNaslagText, MemoryStorage } from './helpers/kluis.mjs';
+import { parseNaslag, IcpcTable, NaslagError, icpcDocument, icpcFromDocument, ICPC_KEY } from '../app/js/icpc.js';
+import { TEST_NASLAG, testNaslagText } from './helpers/kluis.mjs';
 
 test('geldig bestand: versie, codes en eigen toevoegingen', () => {
   const t = new IcpcTable(parseNaslag(testNaslagText()));
@@ -62,30 +58,3 @@ test('document: de tekst wordt bij het lezen opnieuw gecontroleerd', () => {
   assert.equal(icpcFromDocument(Object.assign(doc, { loaded_at: 'gisteren' })).loadedAt, null);
 });
 
-test('oude plek (localStorage): lezen, herkennen en wissen', () => {
-  const storage = new MemoryStorage();
-  assert.equal(readLegacyIcpc(storage), null);
-  assert.equal(hasLegacyIcpc(storage), false);
-  storage.setItem(LEGACY_ICPC_KEY, JSON.stringify({ loaded_at: 1234, text: testNaslagText() }));
-  assert.equal(hasLegacyIcpc(storage), true);
-  const old = readLegacyIcpc(storage);
-  assert.equal(old.table.version, 99);
-  assert.equal(old.loadedAt, 1234);
-  assert.equal(old.text, testNaslagText());
-  removeLegacyIcpc(storage);
-  assert.equal(storage.getItem(LEGACY_ICPC_KEY), null);
-  storage.setItem(LEGACY_ICPC_KEY, '{"text": "kapot"}');
-  assert.equal(readLegacyIcpc(storage), null, 'beschadigd telt als niets');
-  assert.equal(hasLegacyIcpc(storage), true, 'maar staat er wel');
-  storage.setItem(LEGACY_ICPC_KEY, 'geen json');
-  assert.equal(readLegacyIcpc(storage), null);
-});
-
-test('oude plek die niet werkt', () => {
-  const broken = { getItem() { throw new Error('geen toegang'); }, setItem() { throw new Error('vol'); }, removeItem() { throw new Error('x'); } };
-  assert.equal(readLegacyIcpc(broken), null);
-  assert.equal(hasLegacyIcpc(broken), false);
-  removeLegacyIcpc(broken);
-  assert.equal(readLegacyIcpc(null), null);
-  removeLegacyIcpc(null);
-});

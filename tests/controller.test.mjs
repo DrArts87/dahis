@@ -1,4 +1,4 @@
-// Tests van app/js/controller.js met een opslag in het geheugen (taak 5).
+// Tests van app/js/controller.js met een opslag in het geheugen.
 // Alleen verzonnen gegevens. De schermen zelf: browsercontrole met
 // Playwright buiten de repository.
 import { test } from 'node:test';
@@ -20,9 +20,9 @@ import { measureChecks } from '../app/js/benchmark.js';
 import { SETTINGS_KIND } from '../app/js/settings.js';
 import {
   TEST_ITERATIONS, REAL_ITERATIONS, TEST_PRESCRIBER, TEST_SIGNATURE, makeTestSignature, TEST_PATIENT, TEST_BSN_FAILING,
-  testNaslagText, MemoryStorage,
+  testNaslagText,
 } from './helpers/kluis.mjs';
-import { icpcDocument, ICPC_KEY, LEGACY_ICPC_KEY } from '../app/js/icpc.js';
+import { icpcDocument, ICPC_KEY } from '../app/js/icpc.js';
 import { MED_KIND, OTHER_KIND, EPISODE_KIND } from '../app/js/dossier.js';
 import { AGREEMENT_KIND, REQUEST_KIND, validateAgreement, validateRequest } from '../app/js/medication.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, MAX_PATIENT_NUMBER } from '../app/js/patient.js';
@@ -38,7 +38,7 @@ function canon(store) {
 
 // Een "toestel": opslag die herladen overleeft, en tellers voor de
 // neveneffecten van de controller. `iterations`: PBKDF2-rondes voor nieuwe
-// wraps (issue #26); standaard het minimum van het formaat, REAL_ITERATIONS
+// wraps; standaard het minimum van het formaat, REAL_ITERATIONS
 // in de tests over de standaard en de KDF-upgrade.
 function device(iterations = TEST_ITERATIONS) {
   const dev = {
@@ -50,7 +50,6 @@ function device(iterations = TEST_ITERATIONS) {
     deletes: 0,
     open: false,
     naslag: new MemoryNaslagStore(),
-    storage: new MemoryStorage(),
   };
   dev.clock = () => new Date(dev.now);
   dev.controller = (extra = {}) => new AppController(Object.assign({
@@ -68,7 +67,6 @@ function device(iterations = TEST_ITERATIONS) {
     reload: () => { dev.reloads += 1; },
     clock: dev.clock,
     naslagStore: dev.naslag,
-    legacyStorage: dev.storage,
     kdfIterations: dev.iterations,
     requestPersist: async () => true,
     storageStatus: async () => ({ supported: true, persisted: true, usage: 1024, quota: 1e9 }),
@@ -76,7 +74,7 @@ function device(iterations = TEST_ITERATIONS) {
   return dev;
 }
 
-// Voorbereide testkluis (issue #26, voorstel auditor): de eerste onboarding
+// Voorbereide testkluis (voorstel auditor): de eerste onboarding
 // per aantal rondes loopt de hele route; daarna krijgt elk toestel een verse
 // kopie van die opslag, met dezelfde neveneffecten (één keer herladen).
 // Tests over de onboarding zelf gebruiken onboardFull().
@@ -111,7 +109,7 @@ async function onboardFull(dev) {
   assert.equal(await app.confirmRecoveryGroups(answers), true);
   assert.equal(app.state.step, 'done');
   await app.lock();
-  // Vaste stap D2: na de eerste ontgrendeling de voorschrijver invullen.
+  // Vaste stap: na de eerste ontgrendeling de voorschrijver invullen.
   dev.open = false;
   const first = dev.controller();
   await first.start();
@@ -366,7 +364,7 @@ test('al geopend en meting', async () => {
   assert.equal(canon(dev.backend.disk), canon(V.emptyStore()), 'meten slaat niets op');
 });
 
-test('verborgen tijdens ontgrendelen: geen sessie, niets geschreven (review PR #10, P1)', async () => {
+test('verborgen tijdens ontgrendelen: geen sessie, niets geschreven', async () => {
   const dev = device();
   await onboard(dev);
   const app = dev.controller();
@@ -395,7 +393,7 @@ test('verborgen tijdens het kiezen van het wachtwoord: geen herstelsleutel getoo
   assert.equal(app.state.recoveryKey, null);
 });
 
-test('alles wissen: slot pas vrij na het verwijderen (review PR #10, P2)', async () => {
+test('alles wissen: slot pas vrij na het verwijderen', async () => {
   const dev = device();
   await onboard(dev);
   const events = [];
@@ -433,7 +431,7 @@ test('logboek: regels nieuwste eerst, bladeren, en er wordt niets geschreven', a
   for (let i = 0; i < 3; i++) await app.saveSetting('lock.idleMinutes', 4 + i);
   const total = dev.backend.disk.audit.length;
   const before = canon(dev.backend.disk);
-  assert.equal(await app.openAuditLog(), true);
+  assert.equal(await app.openLoaded('audit'), true);
   const first = app.state.audit.entries;
   assert.equal(first[0].seq, total);
   assert.equal(first[0].action, 'update');
@@ -455,7 +453,7 @@ test('logboek: een onleesbare regel stopt de app (chain), opslag ongewijzigd', a
   row.ct = row.ct.slice();
   row.ct[0] ^= 1;
   const before = canon(dev.backend.disk);
-  assert.equal(await app.openAuditLog(), false);
+  assert.equal(await app.openLoaded('audit'), false);
   assert.equal(app.state.view, 'halted');
   assert.equal(app.state.haltCode, 'chain');
   assert.equal(canon(dev.backend.disk), before);
@@ -533,7 +531,7 @@ test('controle op verzoek: duur getoond; meting van de controles slaat niets op'
   assert.equal(canon(dev.backend.disk), before, 'meten slaat niets op');
 });
 
-// --- Review PR #12 ------------------------------------------------------------------
+// --- Controles, logboek en wissen tijdens een lopende handeling ------------------------------------------------------------------
 
 function failReloadOnce(dev) {
   const backend = dev.backend;
@@ -546,7 +544,7 @@ function failReloadOnce(dev) {
   };
 }
 
-test('P2: inlezen mislukt bij de controle op verzoek: geen lopende controle meer zichtbaar', async () => {
+test('inlezen mislukt bij de controle op verzoek: geen lopende controle meer zichtbaar', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -559,7 +557,7 @@ test('P2: inlezen mislukt bij de controle op verzoek: geen lopende controle meer
   assert.equal(await app.runFullCheck(), true, 'daarna lukt het wel');
 });
 
-test('P2: inlezen mislukt bij een verschuldigde controle: geen lopende controle meer zichtbaar', async () => {
+test('inlezen mislukt bij een verschuldigde controle: geen lopende controle meer zichtbaar', async () => {
   const dev = device();
   await onboard(dev);
   dev.now = new Date(T0.getTime() + 8 * DAY);
@@ -573,23 +571,23 @@ test('P2: inlezen mislukt bij een verschuldigde controle: geen lopende controle 
   assert.equal(app.checkKind, null);
 });
 
-test('P3: een leesactie van vóór het sluiten vult het logboek niet opnieuw', async () => {
+test('een leesactie van vóór het sluiten vult het logboek niet opnieuw', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
-  const first = app.openAuditLog();
+  const first = app.openLoaded('audit');
   app.showSub('data');
   assert.equal(await first, false);
   assert.equal(app.state.audit, null, 'gesloten blijft gesloten');
 
   // Verlaten en meteen weer openen terwijl de oude leesactie loopt: de app is
-  // bezig, dus geweigerd zonder van scherm te wisselen (#79); daarna lukt het.
-  const old = app.openAuditLog();
+  // bezig, dus geweigerd zonder van scherm te wisselen; daarna lukt het.
+  const old = app.openLoaded('audit');
   app.showSub('data');
-  assert.equal(await app.openAuditLog(), false);
+  assert.equal(await app.openLoaded('audit'), false);
   assert.deepEqual([app.state.work.sub, app.state.audit, app.auditOpen], ['data', null, false]);
   assert.equal(await old, false);
-  assert.equal(await app.openAuditLog(), true);
+  assert.equal(await app.openLoaded('audit'), true);
   assert.ok(app.state.audit && app.state.audit.entries.length > 0, 'nieuwe lijst geladen');
 
   // Bladeren na verlaten doet niets.
@@ -598,7 +596,7 @@ test('P3: een leesactie van vóór het sluiten vult het logboek niet opnieuw', a
   assert.equal(app.state.audit, null);
 });
 
-test('codebase-review 1: geblokkeerd wissen wacht met het slot vast tot het lukt', async () => {
+test('geblokkeerd wissen wacht met het slot vast tot het lukt', async () => {
   const dev = device();
   await onboard(dev);
   let finish;
@@ -850,7 +848,7 @@ test('meting grote back-up: alleen de vaste groottes, niets opgeslagen', async (
   assert.equal(canon(dev.backend.disk), before);
 });
 
-test('review PR #14, 1: uitslag van een gecontroleerd bestand verdwijnt bij een ander bestand', async () => {
+test('uitslag van een gecontroleerd bestand verdwijnt bij een ander bestand', async () => {
   const dev = device();
   await onboard(dev);
   const { app: first, bytes } = await backupOf(dev);
@@ -865,11 +863,11 @@ test('review PR #14, 1: uitslag van een gecontroleerd bestand verdwijnt bij een 
   assert.equal(app.state.message, null);
 });
 
-// --- Stap D1: wachttijd na wisselen van app, werkstand, KDF-upgrade ---------------------
+// --- Wachttijd na wisselen van app, werkstand, KDF-upgrade ---------------------
 
 const MIN = 60 * 1000;
 
-// Vergrendelen bewaart eerst de werkstand (#76) en herlaadt daarna; wacht
+// Vergrendelen bewaart eerst de werkstand en herlaadt daarna; wacht
 // tot het herladen is gebeurd.
 async function settle(dev, reloads) {
   for (let i = 0; i < 500 && dev.reloads < reloads; i++) await new Promise((r) => setImmediate(r));
@@ -898,7 +896,7 @@ async function readyApp(dev, extra) {
   return app;
 }
 
-test('D1: binnen de wachttijd terug: alles staat er nog; terugkomen telt als activiteit', async () => {
+test('binnen de wachttijd terug: alles staat er nog; terugkomen telt als activiteit', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   assert.equal(app.state.settings['lock.awayMinutes'], 5);
@@ -926,7 +924,7 @@ test('D1: binnen de wachttijd terug: alles staat er nog; terugkomen telt als act
   assert.equal(dev.reloads, 2);
 });
 
-test('D1: na de wachttijd terug, of de klok liep terug: vergrendeld', async () => {
+test('na de wachttijd terug, of de klok liep terug: vergrendeld', async () => {
   for (const [name, step] of [['precies de wachttijd', 5 * MIN], ['ruim erna', 60 * MIN], ['klok terug', -1000]]) {
     const dev = timedDevice();
     const app = await readyApp(dev);
@@ -939,7 +937,7 @@ test('D1: na de wachttijd terug, of de klok liep terug: vergrendeld', async () =
   }
 });
 
-test('D1: timer op de achtergrond vergrendelt al tijdens het wegzijn', async () => {
+test('timer op de achtergrond vergrendelt al tijdens het wegzijn', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   app.hidden();
@@ -956,7 +954,7 @@ test('D1: timer op de achtergrond vergrendelt al tijdens het wegzijn', async () 
   assert.equal(dev.reloads, 2, 'maar één keer vergrendeld');
 });
 
-test('D1: wachttijd 0 en pagehide: direct vergrendelen', async () => {
+test('wachttijd 0 en pagehide: direct vergrendelen', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   assert.equal(await app.saveSetting('lock.awayMinutes', 0), true);
@@ -970,7 +968,7 @@ test('D1: wachttijd 0 en pagehide: direct vergrendelen', async () => {
   assert.equal(app2.state.view, 'locking');
 });
 
-test('D1: wachttijd 15 en terug na 14 minuten', async () => {
+test('wachttijd 15 en terug na 14 minuten', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   assert.equal(await app.saveSetting('lock.awayMinutes', 15), true);
@@ -980,7 +978,7 @@ test('D1: wachttijd 15 en terug na 14 minuten', async () => {
   assert.equal(app.state.view, 'ready');
 });
 
-test('D1: andere geheime toestanden vergrendelen direct (besluit 3)', async () => {
+test('andere geheime toestanden vergrendelen direct', async () => {
   // Lopende handeling (ontgrendelen).
   const dev = timedDevice();
   await onboard(dev);
@@ -1033,7 +1031,7 @@ test('D1: andere geheime toestanden vergrendelen direct (besluit 3)', async () =
   assert.equal(dev5.timers.size, 0);
 });
 
-test('D1/#76: werkstand: scherm en id\'s bij vergrendelen, nooit formuliervelden; load na ontgrendelen', async () => {
+test('werkstand: scherm en id\'s bij vergrendelen, nooit formuliervelden; load na ontgrendelen', async () => {
   const saved = [];
   let toLoad = null;
   const workStore = {
@@ -1053,7 +1051,7 @@ test('D1/#76: werkstand: scherm en id\'s bij vergrendelen, nooit formuliervelden
   assert.equal(app.state.work.form, null, 'ander scherm: formulier vervalt');
   app.showScreen('nergens', 'onbekend');
   assert.deepEqual([app.state.work.tab, app.state.work.sub], ['dossier', 'search']);
-  assert.equal(await app.openAuditLog(), true);   // alleen via openAuditLog (#79)
+  assert.equal(await app.openLoaded('audit'), true);   // alleen via openLoaded
   app.setWorkField('veld', 'verzonnen tekst');
   await app.lock();
   assert.equal(saved.length, 1);
@@ -1083,7 +1081,7 @@ test('D1/#76: werkstand: scherm en id\'s bij vergrendelen, nooit formuliervelden
   }
 });
 
-test('#76: standaard werkstand versleuteld in meta; terug waar je was binnen 8 uur, daarna het zoekscherm', async () => {
+test('standaard werkstand versleuteld in meta; terug waar je was binnen 8 uur, daarna het zoekscherm', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   app.showScreen('more', 'backup');
@@ -1108,7 +1106,7 @@ test('#76: standaard werkstand versleuteld in meta; terug waar je was binnen 8 u
   assert.deepEqual(late.state.work, { tab: 'dossier', sub: 'search', form: null }, 'na 8 uur het zoekscherm (W3)');
 });
 
-test('D1: geen KDF-upgrade bij de herstelsleutel; het nieuwe wachtwoord krijgt 2.000.000', async () => {
+test('geen KDF-upgrade bij de herstelsleutel; het nieuwe wachtwoord krijgt 2.000.000', async () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const dev = device(REAL_ITERATIONS);
   const app = dev.controller();
@@ -1123,7 +1121,7 @@ test('D1: geen KDF-upgrade bij de herstelsleutel; het nieuwe wachtwoord krijgt 2
   assert.equal(dev.backend.disk.meta.kdf.iterations, 2000000);
 });
 
-test('D1 en #19: na downloaden of delen de herinnering met de vorige back-up', async () => {
+test('na downloaden of delen de herinnering met de vorige back-up', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1143,9 +1141,9 @@ test('D1 en #19: na downloaden of delen de herinnering met de vorige back-up', a
   assert.equal(app.state.backup.saved, false);
 });
 
-// --- Review PR #23 ------------------------------------------------------------------------
+// --- Ontgrendelen met KDF-upgrade, verbergen en de werkstand ------------------------------------------------------------------------
 
-test('review PR #23 P1-3: mislukte commit van unlock met KDF-upgrade: niets gelogd, opnieuw proberen lukt', async () => {
+test('mislukte commit van unlock met KDF-upgrade: niets gelogd, opnieuw proberen lukt', async () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const dev = device(REAL_ITERATIONS);
   const app = dev.controller();
@@ -1174,7 +1172,7 @@ test('review PR #23 P1-3: mislukte commit van unlock met KDF-upgrade: niets gelo
   // Opnieuw met hetzelfde (juiste) wachtwoord: lukt, één keer kdf_upgrade.
   const oldSalt = C.b64(dev.backend.disk.meta.kdf.salt);
   assert.equal(await a.unlock({ password: fixture.wachtwoord }), true);
-  // Het testbestand heeft geen voorschrijver: eerst de vaste stap (D2).
+  // Het testbestand heeft geen voorschrijver: eerst de vaste stap.
   assert.equal(a.state.view, 'prescriber');
   assert.equal(dev.backend.disk.meta.kdf.iterations, 2000000);
   assert.notEqual(C.b64(dev.backend.disk.meta.kdf.salt), oldSalt, 'nieuwe salt_w');
@@ -1191,7 +1189,7 @@ test('review PR #23 P1-3: mislukte commit van unlock met KDF-upgrade: niets gelo
   assert.deepEqual(actions.slice(-3), ['unlock:password', 'password_change:kdf_upgrade', 'unlock:password']);
 });
 
-test('review PR #23 P1-3: verbergen tijdens unlock met KDF-upgrade: geen sessie; daarna werkt het wachtwoord', async () => {
+test('verbergen tijdens unlock met KDF-upgrade: geen sessie; daarna werkt het wachtwoord', async () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const dev = timedDevice(REAL_ITERATIONS);
   const app = dev.controller();
@@ -1216,7 +1214,7 @@ test('review PR #23 P1-3: verbergen tijdens unlock met KDF-upgrade: geen sessie;
   assert.equal(actions.filter((x) => x === 'password_change:kdf_upgrade').length, 1);
 });
 
-test('review PR #23 P1-1: geen wachttijd op het scherm Wachtwoord wijzigen', async () => {
+test('geen wachttijd op het scherm Wachtwoord wijzigen', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   app.showScreen('more', 'password');
@@ -1225,7 +1223,7 @@ test('review PR #23 P1-1: geen wachttijd op het scherm Wachtwoord wijzigen', asy
   assert.equal(dev.timers.size, 0);
 });
 
-test('review PR #23 P2: een werkstandopslag die niet antwoordt, houdt vergrendelen en ontgrendelen niet op', async () => {
+test('een werkstandopslag die niet antwoordt, houdt vergrendelen en ontgrendelen niet op', async () => {
   const never = new Promise(() => {});
   const workStore = { save: () => never, load: () => never, clear: async () => true };
   const dev = timedDevice();
@@ -1239,7 +1237,7 @@ test('review PR #23 P2: een werkstandopslag die niet antwoordt, houdt vergrendel
   assert.equal(dev.closes >= 1, true, 'opslag gesloten');
 });
 
-test('review PR #23 P2: geladen werkstand niet toepassen na vergrendelen', async () => {
+test('geladen werkstand niet toepassen na vergrendelen', async () => {
   let release;
   const workStore = {
     save: async () => true,
@@ -1258,7 +1256,7 @@ test('review PR #23 P2: geladen werkstand niet toepassen na vergrendelen', async
   assert.deepEqual(app.state.work, { tab: 'dossier', sub: 'search', form: null });
 });
 
-test('review PR #23 P1-2: back-upscherm verlaten zonder downloaden of delen: eerst één waarschuwing', async () => {
+test('back-upscherm verlaten zonder downloaden of delen: eerst één waarschuwing', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1276,7 +1274,7 @@ test('review PR #23 P1-2: back-upscherm verlaten zonder downloaden of delen: eer
   assert.equal(app.backupOpen(id), false);
 });
 
-test('review PR #23: melding over de nieuwe wachttijd tot de instelling is bewaard', async () => {
+test('melding over de nieuwe wachttijd tot de instelling is bewaard', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1296,7 +1294,7 @@ test('review PR #23: melding over de nieuwe wachttijd tot de instelling is bewaa
   assert.equal(b.state.awayNotice, false);
 });
 
-test('review PR #23 ronde 2: twee exports met dezelfde naam; een late deeluitkomst raakt alleen de eigen export', async () => {
+test('twee exports met dezelfde naam; een late deeluitkomst raakt alleen de eigen export', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1314,7 +1312,7 @@ test('review PR #23 ronde 2: twee exports met dezelfde naam; een late deeluitkom
   assert.equal(app.state.backup.saved, true);
 });
 
-test('issue #26: de app zelf gebruikt de standaard (2.000.000); de controller geeft kdfIterations door', async () => {
+test('de app zelf gebruikt de standaard (2.000.000); de controller geeft kdfIterations door', async () => {
   const app = new AppController();
   assert.equal(app.deps.kdfIterations, C.DEFAULT_ITERATIONS);
   assert.equal(TEST_ITERATIONS, C.MIN_ITERATIONS);
@@ -1328,7 +1326,7 @@ test('issue #26: de app zelf gebruikt de standaard (2.000.000); de controller ge
   assert.equal(dev.backend.disk.meta.kdf.iterations, TEST_ITERATIONS);
 });
 
-// --- Stap D2: voorschrijver ------------------------------------------------------------------
+// --- Voorschrijver ------------------------------------------------------------------
 
 async function prescriberLog(store) {
   const { session } = await V.unlock(store, { password: PASSWORD });
@@ -1342,7 +1340,7 @@ async function prescriberLog(store) {
   return out;
 }
 
-test('D2: vaste stap na de eerste ontgrendeling; ongeldige invoer schrijft niets', async () => {
+test('vaste stap na de eerste ontgrendeling; ongeldige invoer schrijft niets', async () => {
   const dev = device();
   const app = dev.controller();
   await app.start();
@@ -1379,7 +1377,7 @@ test('D2: vaste stap na de eerste ontgrendeling; ongeldige invoer schrijft niets
   assert.equal(b.state.message.key, 'prescriber.saved');
 });
 
-test('D2: in de vaste stap geldt de wachttijd (opzoeken in een andere app); vergrendelen wist de gegevens uit het geheugen', async () => {
+test('in de vaste stap geldt de wachttijd (opzoeken in een andere app); vergrendelen wist de gegevens uit het geheugen', async () => {
   // Opslag zonder voorschrijver: alleen de onboarding, nog niet de vaste stap.
   const fresh = timedDevice();
   const a = fresh.controller();
@@ -1406,7 +1404,7 @@ test('D2: in de vaste stap geldt de wachttijd (opzoeken in een andere app); verg
   assert.equal(b.prescriberId, null);
 });
 
-test('D2: wijzigen vanuit Instellingen; na opnieuw ontgrendelen terug; het logboek bevat geen waarden', async () => {
+test('wijzigen vanuit Instellingen; na opnieuw ontgrendelen terug; het logboek bevat geen waarden', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1431,7 +1429,7 @@ test('D2: wijzigen vanuit Instellingen; na opnieuw ontgrendelen terug; het logbo
   }
 });
 
-test('D2: de voorschrijver gaat mee in de back-up en komt terug bij terugzetten', async () => {
+test('de voorschrijver gaat mee in de back-up en komt terug bij terugzetten', async () => {
   const a = device();
   await onboard(a);
   const { bytes } = await backupOf(a);
@@ -1447,7 +1445,7 @@ test('D2: de voorschrijver gaat mee in de back-up en komt terug bij terugzetten'
   assert.deepEqual(opened.state.prescriber, Object.assign({}, TEST_PRESCRIBER));
 });
 
-test('D2: na herstel met de herstelsleutel eerst de vaste stap als de gegevens ontbreken', async () => {
+test('na herstel met de herstelsleutel eerst de vaste stap als de gegevens ontbreken', async () => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/testbestand-formaat-1-fase-1.json', import.meta.url), 'utf8'));
   const dev = device();
   const app = dev.controller();
@@ -1462,7 +1460,7 @@ test('D2: na herstel met de herstelsleutel eerst de vaste stap als de gegevens o
   assert.equal(b.state.view, 'prescriber');
 });
 
-test('D2: een opgeslagen veld dat niet (meer) klopt, maakt de registratie onvolledig', async () => {
+test('een opgeslagen veld dat niet (meer) klopt, maakt de registratie onvolledig', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1479,9 +1477,9 @@ test('D2: een opgeslagen veld dat niet (meer) klopt, maakt de registratie onvoll
   assert.equal(again.state.prescriber.name, TEST_PRESCRIBER.name, 'geldige velden blijven');
 });
 
-// --- Review PR #39 (fix 0.5.1) ---------------------------------------------------------------
+// --- Voorschrijver: grenzen, inlezen en handtekening ---------------------------------------------------------------
 
-test('review PR #39 P1: te lange nummers en tekst worden geweigerd, niet ingekort; niets geschreven', async () => {
+test('te lange nummers en tekst worden geweigerd, niet ingekort; niets geschreven', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1500,7 +1498,7 @@ test('review PR #39 P1: te lange nummers en tekst worden geweigerd, niet ingekor
   assert.equal(app.state.prescriber.big, TEST_PRESCRIBER.big, 'opgeslagen waarde ongewijzigd');
 });
 
-test('review PR #39 P2: vergrendelen tijdens het inlezen van voorschrijver of instellingen laat niets in het geheugen', async () => {
+test('vergrendelen tijdens het inlezen van voorschrijver of instellingen laat niets in het geheugen', async () => {
   for (const which of ['readPrescriber', 'readSettings']) {
     const dev = device();
     await onboard(dev);
@@ -1608,9 +1606,9 @@ test('0.5.2: vergrendelen tijdens het inlezen van de handtekening laat niets in 
   assert.equal(app.signatureId, null);
 });
 
-// --- Review PR #47: bestandskiezer voor de handtekening --------------------------------------
+// --- Bestandskiezer voor de handtekening --------------------------------------
 
-test('review PR #47, 3: bij "Direct" blijft de app open tijdens de bestandskiezer, hooguit 3 minuten, één keer', async () => {
+test('bij "Direct" blijft de app open tijdens de bestandskiezer, hooguit 3 minuten, één keer', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   assert.equal(await app.saveSetting('lock.awayMinutes', 0), true);
@@ -1629,7 +1627,7 @@ test('review PR #47, 3: bij "Direct" blijft de app open tijdens de bestandskieze
   assert.equal(app.state.view, 'locking');
 });
 
-test('review PR #47, 3: na 3 minuten weg, of te laat na de tik, gewoon vergrendelen', async () => {
+test('na 3 minuten weg, of te laat na de tik, gewoon vergrendelen', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   await app.saveSetting('lock.awayMinutes', 0);
@@ -1650,7 +1648,7 @@ test('review PR #47, 3: na 3 minuten weg, of te laat na de tik, gewoon vergrende
   assert.equal(b.state.view, 'locking', 'tik te lang geleden');
 });
 
-test('review PR #47, 3: een langere eigen wachttijd blijft gelden; ook in de vaste stap', async () => {
+test('een langere eigen wachttijd blijft gelden; ook in de vaste stap', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   await app.saveSetting('lock.awayMinutes', 10);
@@ -1678,7 +1676,7 @@ test('review PR #47, 3: een langere eigen wachttijd blijft gelden; ook in de vas
   assert.equal(y.state.view, 'prescriber');
 });
 
-test('review PR #47: een melding over de handtekening verdwijnt; andere fouten blijven', async () => {
+test('een melding over de handtekening verdwijnt; andere fouten blijven', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1687,7 +1685,7 @@ test('review PR #47: een melding over de handtekening verdwijnt; andere fouten b
   assert.deepEqual(app.state.prescriberErrors, { big: 'prescriber.error.big' });
 });
 
-test('review PR #47 ronde 2: een geannuleerde of gesloten bestandskiezer trekt de uitzondering in', async () => {
+test('een geannuleerde of gesloten bestandskiezer trekt de uitzondering in', async () => {
   const dev = timedDevice();
   const app = await readyApp(dev);
   await app.saveSetting('lock.awayMinutes', 0);
@@ -1698,7 +1696,7 @@ test('review PR #47 ronde 2: een geannuleerde of gesloten bestandskiezer trekt d
   assert.equal(app.state.view, 'locking', 'direct vergrendeld, geen 3 minuten');
 });
 
-// --- Patiënten (fase 2, E1) ------------------------------------------------------------------
+// --- Patiënten ------------------------------------------------------------------
 
 async function auditContents(store, secret = { password: PASSWORD }) {
   const { session } = await V.unlock(store, secret);
@@ -1713,7 +1711,7 @@ async function auditContents(store, secret = { password: PASSWORD }) {
 }
 
 // Zoals het formulier: eerst opslaan; bij een waarschuwing daarna de getoonde
-// waarschuwing bevestigen (herreview PR #59, R2).
+// waarschuwing bevestigen.
 async function createConfirmed(app, input, options = { acceptWarnings: true }) {
   if (await app.createPatient(input)) return true;
   if (!Object.keys(app.state.patientWarnings).length) return false;
@@ -1724,7 +1722,7 @@ const SECOND_PATIENT = Object.freeze({
   family_name: 'Proef', family_prefix: 'van der', initials: 'B.', birth_date: '1975-11-02', relation: 'acquaintance',
 });
 
-test('E1: patiënten aanmaken met oplopend nummer; patiënt en teller in één transactie; logboek zonder inhoud', async () => {
+test('patiënten aanmaken met oplopend nummer; patiënt en teller in één transactie; logboek zonder inhoud', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1751,7 +1749,7 @@ test('E1: patiënten aanmaken met oplopend nummer; patiënt en teller in één t
   }
 });
 
-test('E1: fouten schrijven niets; een waarschuwing alleen met "Toch opslaan"', async () => {
+test('fouten schrijven niets; een waarschuwing alleen met "Toch opslaan"', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1770,7 +1768,7 @@ test('E1: fouten schrijven niets; een waarschuwing alleen met "Toch opslaan"', a
   assert.equal(app.state.patients[0].data.bsn, TEST_BSN_FAILING);
 });
 
-test('E1: wijzigen houdt het nummer; vergrendelen wist de patiënten; na ontgrendelen terug', async () => {
+test('wijzigen houdt het nummer; vergrendelen wist de patiënten; na ontgrendelen terug', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1792,7 +1790,7 @@ test('E1: wijzigen houdt het nummer; vergrendelen wist de patiënten; na ontgren
   assert.deepEqual(versions, [1, 2]);
 });
 
-test('E1: de teller gaat mee in de back-up; na terugzetten telt de app verder', async () => {
+test('de teller gaat mee in de back-up; na terugzetten telt de app verder', async () => {
   const a = device();
   await onboard(a);
   const app = await unlocked(a);
@@ -1814,7 +1812,7 @@ test('E1: de teller gaat mee in de back-up; na terugzetten telt de app verder', 
   assert.equal(opened.state.message.params.number, 'DH000003');
 });
 
-test('E1: vergrendelen tijdens het inlezen van de patiënten laat niets in het geheugen', async () => {
+test('vergrendelen tijdens het inlezen van de patiënten laat niets in het geheugen', async () => {
   const dev = device();
   await onboard(dev);
   const first = await unlocked(dev);
@@ -1833,7 +1831,7 @@ test('E1: vergrendelen tijdens het inlezen van de patiënten laat niets in het g
   assert.deepEqual(app.state.patients, []);
 });
 
-test('E1: alleen ontgrendeld; geen nummer meer vrij geeft een melding', async () => {
+test('alleen ontgrendeld; geen nummer meer vrij geeft een melding', async () => {
   const dev = device();
   await onboard(dev);
   const locked = dev.controller();
@@ -1850,7 +1848,7 @@ test('E1: alleen ontgrendeld; geen nummer meer vrij geeft een melding', async ()
   assert.equal(canon(dev.backend.disk), before);
 });
 
-// --- Review PR #56 ---------------------------------------------------------------------------
+// --- Patiëntnummer en alles wissen ---------------------------------------------------------------------------
 
 async function withTwoPatients() {
   const dev = device();
@@ -1870,7 +1868,7 @@ async function refusesNewNumber(dev, app) {
   assert.equal(new Set(app.state.patients.map((p) => p.data.number)).size, app.state.patients.length);
 }
 
-test('review PR #56, P2: een ongeldige teller geeft geen nummer opnieuw uit', async () => {
+test('een ongeldige teller geeft geen nummer opnieuw uit', async () => {
   const { dev, app, counterId } = await withTwoPatients();
   await app.queue.run(app.session, (store, s, now) => V.putRecordsTx(store, s, {
     items: [{ id: counterId, kind: PATIENT_COUNTER_KIND, data: { last: '2' } }], now,
@@ -1878,7 +1876,7 @@ test('review PR #56, P2: een ongeldige teller geeft geen nummer opnieuw uit', as
   await refusesNewNumber(dev, app);
 });
 
-test('review PR #56, P2: een verwijderde of ontbrekende teller bij bestaande patiënten geeft geen nummer', async () => {
+test('een verwijderde of ontbrekende teller bij bestaande patiënten geeft geen nummer', async () => {
   const a = await withTwoPatients();
   await a.app.queue.run(a.app.session, (store, s, now) => V.deleteRecordTx(store, s, { id: a.counterId, now }));
   await refusesNewNumber(a.dev, a.app);
@@ -1887,7 +1885,7 @@ test('review PR #56, P2: een verwijderde of ontbrekende teller bij bestaande pat
   await refusesNewNumber(b.dev, b.app);
 });
 
-test('review PR #56, P2: een nummer dat al bestaat, wordt niet opnieuw uitgegeven', async () => {
+test('een nummer dat al bestaat, wordt niet opnieuw uitgegeven', async () => {
   const { dev, app, counterId } = await withTwoPatients();
   await app.queue.run(app.session, (store, s, now) => V.putRecordsTx(store, s, {
     items: [{ id: counterId, kind: PATIENT_COUNTER_KIND, data: { last: 1 } }], now,
@@ -1895,7 +1893,7 @@ test('review PR #56, P2: een nummer dat al bestaat, wordt niet opnieuw uitgegeve
   await refusesNewNumber(dev, app);
 });
 
-test('review PR #56, P2: alles wissen haalt patiënten en voorschrijver meteen uit het geheugen, ook als het mislukt', async () => {
+test('alles wissen haalt patiënten en voorschrijver meteen uit het geheugen, ook als het mislukt', async () => {
   const dev = device();
   await onboard(dev);
   const first = await unlocked(dev);
@@ -1923,7 +1921,7 @@ test('review PR #56, P2: alles wissen haalt patiënten en voorschrijver meteen u
   assert.deepEqual(app.state.prescriber, {});
 });
 
-test('review PR #56, P3: namen met accenten in Nederlandse volgorde, gelijke namen op nummer', async () => {
+test('namen met accenten in Nederlandse volgorde, gelijke namen op nummer', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1938,20 +1936,20 @@ test('review PR #56, P3: namen met accenten in Nederlandse volgorde, gelijke nam
   ]);
 });
 
-// Herreview PR #56 (auditor, Codex): elke controle apart getest, op de opslag
-// van de schrijfwachtrij.
-test('herreview PR #56: tellerhistorie houdt het nummer van een vernietigd dossier tegen', async () => {
+// Elke controle van het patiëntnummer apart getest, op de opslag van de
+// schrijfwachtrij.
+test('tellerhistorie houdt het nummer van een vernietigd dossier tegen', async () => {
   const { dev, app, counterId } = await withTwoPatients();
   const second = app.state.patients.find((p) => p.data.number === 'DH000002');
   await app.queue.run(app.session, (store, s, now) => V.destroyRecordTx(store, s, { id: second.id, now }));
   await app.queue.run(app.session, (store, s, now) => V.putRecordsTx(store, s, {
     items: [{ id: counterId, kind: PATIENT_COUNTER_KIND, data: { last: 1 } }], now,
   }));
-  // De hoogste bestaande patiënt heeft nummer 1: alleen de historie (1, 2, 1) houdt DH000002 tegen.
+  // De hoogste bestaande patiënt heeft nummer 1: alleen de historie houdt DH000002 tegen.
   await refusesNewNumber(dev, app);
 });
 
-test('herreview PR #56: vangnet op de hoogste bestaande patiënt, ook met een tellerhistorie die nooit hoger was', async () => {
+test('vangnet op de hoogste bestaande patiënt, ook met een tellerhistorie die nooit hoger was', async () => {
   const { dev, app, counterId } = await withTwoPatients();
   assert.equal(await createConfirmed(app, Object.assign({}, TEST_PATIENT, { initials: 'D.' })), true);   // DH000003
   await app.queue.run(app.session, (store, s, now) => V.destroyRecordTx(store, s, { id: counterId, now }));
@@ -1962,7 +1960,7 @@ test('herreview PR #56: vangnet op de hoogste bestaande patiënt, ook met een te
   await refusesNewNumber(dev, app);
 });
 
-test('herreview PR #56: alles vernietigd, maar het logboek toont eerdere patiënten: niet opnieuw bij DH000001', async () => {
+test('alles vernietigd, maar het logboek toont eerdere patiënten: niet opnieuw bij DH000001', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -1976,9 +1974,9 @@ test('herreview PR #56: alles vernietigd, maar het logboek toont eerdere patiën
   await refusesNewNumber(dev, app);
 });
 
-// --- E2: openen met view, meerling, meting ---------------------------------------------------
+// --- Openen met view, meerling, meting ---------------------------------------------------
 
-test('E2: een patiënt openen schrijft eerst één regel view, zonder inhoud', async () => {
+test('een patiënt openen schrijft eerst één regel view, zonder inhoud', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -2006,7 +2004,7 @@ test('E2: een patiënt openen schrijft eerst één regel view, zonder inhoud', a
   assert.equal(app.state.openPatientId, null);
 });
 
-test('E2: openen lukt niet als het logboek niet kan worden geschreven', async () => {
+test('openen lukt niet als het logboek niet kan worden geschreven', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -2020,7 +2018,7 @@ test('E2: openen lukt niet als het logboek niet kan worden geschreven', async ()
   app.queue.run = original;
 });
 
-test('E2: mogelijke meerling: waarschuwing; "Meerling" markeert beide in één transactie', async () => {
+test('mogelijke meerling: waarschuwing; "Meerling" markeert beide in één transactie', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -2041,7 +2039,7 @@ test('E2: mogelijke meerling: waarschuwing; "Meerling" markeert beide in één t
   assert.equal(app.state.patients.length, 3);
 });
 
-test('E2: "Geen meerling, toch opslaan" bewaart zonder vlag', async () => {
+test('"Geen meerling, toch opslaan" bewaart zonder vlag', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -2054,7 +2052,7 @@ test('E2: "Geen meerling, toch opslaan" bewaart zonder vlag', async () => {
   assert.equal(app.state.patientWarnings.twin, 'patient.warn.twin');
 });
 
-test('E2: meting patiënten via de controller (nep-opslag, niets opgeslagen)', async () => {
+test('meting patiënten via de controller (nep-opslag, niets opgeslagen)', async () => {
   const dev = device();
   await onboard(dev);
   const app = dev.controller({ measurePatients: async ({ count }) => ({ buildMs: 1, readMs: count, createMs: 2 }) });
@@ -2067,9 +2065,9 @@ test('E2: meting patiënten via de controller (nep-opslag, niets opgeslagen)', a
   assert.equal(canon(dev.backend.disk), before);
 });
 
-// --- Review PR #59 ----------------------------------------------------------------------------
+// --- Waarschuwingen bevestigen en overgevoeligheden ----------------------------------------------------------------------------
 
-test('review PR #59, R2: een oude meerlingwaarschuwing markeert geen ander dossier', async () => {
+test('een oude meerlingwaarschuwing markeert geen ander dossier', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -2090,7 +2088,7 @@ test('review PR #59, R2: een oude meerlingwaarschuwing markeert geen ander dossi
   assert.deepEqual(flagged, ['DH000002', 'DH000003']);
 });
 
-test('review PR #59, R2: "Toch opslaan" geldt niet voor een daarna gewijzigd BSN', async () => {
+test('"Toch opslaan" geldt niet voor een daarna gewijzigd BSN', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -2104,7 +2102,7 @@ test('review PR #59, R2: "Toch opslaan" geldt niet voor een daarna gewijzigd BSN
   assert.equal(app.state.patients[0].data.bsn, '987654321');
 });
 
-test('herreview PR #59, R2: een oude bevestiging na het wissen van de waarschuwing schrijft niets', async () => {
+test('een oude bevestiging na het wissen van de waarschuwing schrijft niets', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -2128,7 +2126,7 @@ test('herreview PR #59, R2: een oude bevestiging na het wissen van de waarschuwi
   assert.equal(app.state.patients.find((p) => p.data.birth_date === '1990-01-01').data.multiple_birth, undefined);
 });
 
-// --- Dossier (fase 2, E3) ----------------------------------------------------------------------
+// --- Dossier ----------------------------------------------------------------------
 
 // Een toestel met naslag in het geheugen; de controller krijgt die als naslagStore.
 async function dossierApp({ naslag = true } = {}) {
@@ -2146,7 +2144,7 @@ async function dossierApp({ naslag = true } = {}) {
 
 const HYP_INPUT = Object.freeze({ agent: 'Testmiddel A', reaction: 'Proefreactie', severity: '3', source: 'Proefbron', start_date: '2019-02-03', attention: true });
 
-test('E3: overgevoeligheid toevoegen, wijzigen, corrigeren en afsluiten; logboek zonder inhoud', async () => {
+test('overgevoeligheid toevoegen, wijzigen, corrigeren en afsluiten; logboek zonder inhoud', async () => {
   const { dev, app, patientId } = await dossierApp();
   const before = (await auditContents(dev.backend.disk)).length;
   app.showItemForm(MED_KIND, 'new');
@@ -2178,7 +2176,7 @@ test('E3: overgevoeligheid toevoegen, wijzigen, corrigeren en afsluiten; logboek
   assert.ok(audit.every((a) => a.record_id === id));
 });
 
-test('E3: soort wisselen bij een nieuwe overgevoeligheid; fouten schrijven niets', async () => {
+test('soort wisselen bij een nieuwe overgevoeligheid; fouten schrijven niets', async () => {
   const { dev, app } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   app.setItemKind(OTHER_KIND);
@@ -2192,7 +2190,7 @@ test('E3: soort wisselen bij een nieuwe overgevoeligheid; fouten schrijven niets
   assert.equal(app.openItem().data.source, 'Proefbron', 'bron ook bij overig (#70)');
 });
 
-test('E3: episode met ICPC uit de naslag; titel en tabelversie bewaard; afsluiten en heropenen', async () => {
+test('episode met ICPC uit de naslag; titel en tabelversie bewaard; afsluiten en heropenen', async () => {
   const { app } = await dossierApp();
   app.showItemForm(EPISODE_KIND, 'new');
   assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'Z01', start_date: '2026-11-25' }), false);
@@ -2219,7 +2217,7 @@ test('E3: episode met ICPC uit de naslag; titel en tabelversie bewaard; afsluite
   assert.equal(app.searchIcpc('proefklacht luchtweg')[0].code, 'R96');
 });
 
-test('E3: zonder ingeladen ICPC-tabel geen nieuwe episode (besluit 11); inladen via de naslag', async () => {
+test('zonder ingeladen ICPC-tabel geen nieuwe episode; inladen via de naslag', async () => {
   const { dev, app } = await dossierApp({ naslag: false });
   assert.equal(app.state.naslag, null);
   app.showItemForm(EPISODE_KIND, 'new');
@@ -2238,7 +2236,7 @@ test('E3: zonder ingeladen ICPC-tabel geen nieuwe episode (besluit 11); inladen 
   assert.ok(!JSON.stringify(dev.backend.disk).includes('Proefklacht'), 'de naslag staat niet in de kluis');
 });
 
-test('E3: dossier blijft na vergrendelen bewaard en is na ontgrendelen weer in het geheugen', async () => {
+test('dossier blijft na vergrendelen bewaard en is na ontgrendelen weer in het geheugen', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   await app.saveItem(HYP_INPUT);
@@ -2255,7 +2253,7 @@ test('E3: dossier blijft na vergrendelen bewaard en is na ontgrendelen weer in h
   assert.equal(again.state.dossier[0].data.patient_id, patientId);
 });
 
-test('E3: dossier vernietigen: alle records weg, teller blijft, nummer niet opnieuw', async () => {
+test('dossier vernietigen: alle records weg, teller blijft, nummer niet opnieuw', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   await app.saveItem(HYP_INPUT);
@@ -2284,17 +2282,15 @@ test('E3: dossier vernietigen: alle records weg, teller blijft, nummer niet opni
   assert.equal(app.state.patients[0].data.number, 'DH000002', 'het nummer komt niet terug');
 });
 
-test('E3: alles wissen wist ook de naslag op het toestel', async () => {
+test('alles wissen wist ook de naslag op het toestel', async () => {
   const { dev, app } = await dossierApp();
-  dev.storage.setItem(LEGACY_ICPC_KEY, 'oude plek');
   assert.ok(dev.naslag.docs.size > 0);
   assert.equal(await app.eraseAll(ERASE_WORD), true);
   assert.equal(dev.naslag.docs.size, 0);
-  assert.equal(dev.storage.map.size, 0, 'ook de oude plek');
   assert.deepEqual(app.state.dossier, []);
 });
 
-test('E3: een gegeven van een andere patiënt is niet te openen of te wijzigen', async () => {
+test('een gegeven van een andere patiënt is niet te openen of te wijzigen', async () => {
   const { app } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   await app.saveItem(HYP_INPUT);
@@ -2310,10 +2306,6 @@ test('E3: een gegeven van een andere patiënt is niet te openen of te wijzigen',
 
 // --- ICPC in de naslag-database --------------------------------------------------------------
 
-function legacyIcpc(dev, loadedAt = 1234) {
-  dev.storage.setItem(LEGACY_ICPC_KEY, JSON.stringify({ loaded_at: loadedAt, text: testNaslagText() }));
-}
-
 async function startedApp(dev) {
   const app = dev.controller();
   assert.equal(app.state.icpcStatus, 'loading');
@@ -2322,89 +2314,43 @@ async function startedApp(dev) {
   return app;
 }
 
-test('ICPC verhuizen: van de oude plek naar de naslag-database, daarna is de oude plek weg', async () => {
-  const dev = device();
-  await onboard(dev);
-  legacyIcpc(dev);
-  const app = await startedApp(dev);
-  assert.equal(app.state.icpcStatus, 'ready');
-  assert.deepEqual([app.state.naslag.version, app.state.naslag.loadedAt], [99, 1234]);
-  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
-  assert.equal(dev.naslag.docs.get(ICPC_KEY).text, testNaslagText());
-  assert.equal(dev.naslag.docs.get(ICPC_KEY).loaded_at, 1234, 'de datum van inladen blijft');
-  await app.lock();
-  dev.open = false;
-  const again = await startedApp(dev);
-  assert.equal(again.state.naslag.version, 99, 'na herstarten uit de naslag-database');
-});
-
-test('ICPC verhuizen: mislukt het wegschrijven, dan blijft de oude plek werken en volgt een nieuwe poging', async () => {
-  const dev = device();
-  await onboard(dev);
-  legacyIcpc(dev);
-  dev.naslag.failSave = true;
-  const app = await startedApp(dev);
-  assert.equal(app.state.icpcStatus, 'ready');
-  assert.equal(app.state.naslag.version, 99);
-  assert.notEqual(dev.storage.getItem(LEGACY_ICPC_KEY), null, 'de oude plek blijft');
-  assert.equal(dev.naslag.docs.size, 0);
-  await app.lock();
-  dev.open = false;
-  dev.naslag.failSave = false;
-  await startedApp(dev);
-  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
-  assert.equal(dev.naslag.docs.has(ICPC_KEY), true);
-});
-
-test('ICPC: de naslag-database gaat voor; een oude kopie wordt gewist, een beschadigde blijft ongebruikt', async () => {
+test('ICPC bij het opstarten: uit de naslag-database, anders status none', async () => {
   const dev = device();
   await onboard(dev);
   dev.naslag.docs.set(ICPC_KEY, icpcDocument(testNaslagText({ version: 100 }), 5));
-  legacyIcpc(dev);
   let app = await startedApp(dev);
-  assert.equal(app.state.naslag.version, 100);
-  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
+  assert.equal(app.state.icpcStatus, 'ready');
+  assert.deepEqual([app.state.naslag.version, app.state.naslag.loadedAt], [100, 5]);
   await app.lock();
   dev.open = false;
   dev.naslag.docs.clear();
-  dev.storage.setItem(LEGACY_ICPC_KEY, '{"text": "kapot"}');
   app = await startedApp(dev);
   assert.deepEqual([app.state.icpcStatus, app.state.naslag], ['none', null]);
-  assert.equal(dev.naslag.docs.size, 0, 'niets ongeldigs overgezet');
 });
 
-test('ICPC: leesfout van de naslag-database: de oude plek als die er is, anders status error', async () => {
+test('ICPC: leesfout van de naslag-database geeft status error', async () => {
   const dev = device();
   await onboard(dev);
   dev.naslag.failLoad = true;
-  let app = await startedApp(dev);
+  const app = await startedApp(dev);
   assert.deepEqual([app.state.icpcStatus, app.state.naslag], ['error', null]);
-  await app.lock();
-  dev.open = false;
-  legacyIcpc(dev);
-  app = await startedApp(dev);
-  assert.equal(app.state.icpcStatus, 'ready');
-  assert.notEqual(dev.storage.getItem(LEGACY_ICPC_KEY), null);
 });
 
-test('ICPC inladen: in de naslag-database en de oude plek weg; mislukt opslaan, dan verandert niets', async () => {
+test('ICPC inladen: in de naslag-database; mislukt opslaan, dan verandert niets', async () => {
   const { dev, app } = await dossierApp({ naslag: false });
-  legacyIcpc(dev);
   dev.naslag.failSave = true;
   assert.equal(await app.importNaslag(testNaslagText()), false);
   assert.equal(app.state.message.key, 'naslag.storage');
   assert.deepEqual([app.state.naslag, app.state.busy], [null, false]);
-  assert.notEqual(dev.storage.getItem(LEGACY_ICPC_KEY), null);
   dev.naslag.failSave = false;
   assert.equal(await app.importNaslag(testNaslagText()), true);
   assert.equal(app.state.icpcStatus, 'ready');
   assert.equal(dev.naslag.docs.get(ICPC_KEY).loaded_at, T0.getTime());
-  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
 });
 
-// --- Review PR #65 -------------------------------------------------------------------------------
+// --- Afsluiten en heropenen, ICPC-titel, nieuwe versie zoeken -------------------------------------------------------------------------------
 
-test('review PR #65, R1: afsluiten zonder einddatum schrijft niets', async () => {
+test('afsluiten zonder einddatum schrijft niets', async () => {
   const { dev, app } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   await app.saveItem(HYP_INPUT);
@@ -2418,7 +2364,7 @@ test('review PR #65, R1: afsluiten zonder einddatum schrijft niets', async () =>
   assert.equal(app.openItem().data.end_date, undefined);
 });
 
-test('review PR #65, R2: bewaarde ICPC-titel en versie blijven; opnieuw kiezen neemt de ingeladen tabel over', async () => {
+test('bewaarde ICPC-titel en versie blijven; opnieuw kiezen neemt de ingeladen tabel over', async () => {
   const { app } = await dossierApp();
   app.showItemForm(EPISODE_KIND, 'new');
   assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'R96', start_date: '2026-11-25' }), true);
@@ -2441,7 +2387,7 @@ test('review PR #65, R2: bewaarde ICPC-titel en versie blijven; opnieuw kiezen n
   assert.equal(d.name, 'Verbeterde proefomschrijving', 'de eigen tekst blijft');
 });
 
-test('review PR #65, R3: einddatum van een afgesloten gegeven is aan te passen, niet leeg te maken', async () => {
+test('einddatum van een afgesloten gegeven is aan te passen, niet leeg te maken', async () => {
   const { dev, app } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   await app.saveItem(HYP_INPUT);
@@ -2463,7 +2409,7 @@ test('review PR #65, R3: einddatum van een afgesloten gegeven is aan te passen, 
 
 // --- Proef 0.7.0 -----------------------------------------------------------------------------------
 
-test('#67: op het vergrendelscherm hooguit eens per 15 minuten zoeken naar een nieuwe versie', () => {
+test('op het vergrendelscherm hooguit eens per 15 minuten zoeken naar een nieuwe versie', () => {
   const t0 = T0.getTime();
   assert.equal(updateCheckDue(null, t0), true, 'de eerste keer altijd');
   assert.equal(updateCheckDue(t0, t0 + 1000), false);
@@ -2472,7 +2418,7 @@ test('#67: op het vergrendelscherm hooguit eens per 15 minuten zoeken naar een n
   assert.equal(updateCheckDue(t0, t0 - 1000), true, 'klok teruggezet: opnieuw zoeken');
 });
 
-test('review PR #71, R1: een mislukte poging zet de wachttijd van 15 minuten niet in gang', () => {
+test('een mislukte poging zet de wachttijd van 15 minuten niet in gang', () => {
   const t0 = T0.getTime();
   // Alleen een mislukte poging: na UPDATE_RETRY_MS (1 minuut) mag het opnieuw, niet pas na 15.
   assert.equal(updateCheckDue(null, t0 + 1000, t0), false, 'niet meteen opnieuw (geen lus)');
@@ -2486,9 +2432,9 @@ test('review PR #71, R1: een mislukte poging zet de wachttijd van 15 minuten nie
 });
 
 
-// --- #72 navigatie, E4 overzicht en dossier log, E5 back-up controleren ------------------
+// --- Navigatie, dossieroverzicht, Dossier log en back-up controleren ------------------
 
-test('#72: tabbladen Dossier, SOEP, Recept en Meer; oude tabbladen vallen terug op Dossier', () => {
+test('tabbladen Dossier, SOEP, Recept en Meer; oude tabbladen vallen terug op Dossier', () => {
   assert.deepEqual(WORK_TABS, ['dossier', 'soep', 'recept', 'more']);
   assert.deepEqual(normalizeWork({ tab: 'patients', sub: 'patient' }), { tab: 'dossier', sub: 'search', form: null });
   assert.deepEqual(normalizeWork({ tab: 'dossier', sub: 'patient' }), { tab: 'dossier', sub: null, form: null });
@@ -2498,7 +2444,7 @@ test('#72: tabbladen Dossier, SOEP, Recept en Meer; oude tabbladen vallen terug 
   }
 });
 
-test('#72: laatst geopende patiënten, nieuwste eerst, hooguit 10; na ontgrendelen uit het logboek', async () => {
+test('laatst geopende patiënten, nieuwste eerst, hooguit 10; na ontgrendelen uit het logboek', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -2526,7 +2472,7 @@ test('#72: laatst geopende patiënten, nieuwste eerst, hooguit 10; na ontgrendel
   assert.ok(again.state.recentPatients.every((r) => typeof r.ts === 'string'));
 });
 
-test('#72: een vernietigd dossier verdwijnt uit laatst geopend', async () => {
+test('een vernietigd dossier verdwijnt uit laatst geopend', async () => {
   const { app, patientId } = await dossierApp();
   assert.deepEqual(app.state.recentPatients.map((r) => r.id), [patientId]);
   app.showDestroy();
@@ -2535,7 +2481,7 @@ test('#72: een vernietigd dossier verdwijnt uit laatst geopend', async () => {
   assert.deepEqual([app.state.work.tab, app.state.work.sub], ['dossier', 'destroyed']);
 });
 
-test('E4: afdrukken schrijft eerst één regel print zonder inhoud; mislukt dat, dan geen afdruk', async () => {
+test('afdrukken schrijft eerst één regel print zonder inhoud; mislukt dat, dan geen afdruk', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showOverview();
   assert.equal(app.state.work.sub, 'overview');
@@ -2558,7 +2504,7 @@ test('E4: afdrukken schrijft eerst één regel print zonder inhoud; mislukt dat,
   assert.equal(await app.printOverview('full'), false, 'zonder geopende patiënt');
 });
 
-test('E4: dossier log toont alleen regels van deze patiënt, nieuwste eerst; bekijken schrijft niets', async () => {
+test('dossier log toont alleen regels van deze patiënt, nieuwste eerst; bekijken schrijft niets', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   assert.equal(await app.saveItem(HYP_INPUT), true);
@@ -2568,7 +2514,7 @@ test('E4: dossier log toont alleen regels van deze patiënt, nieuwste eerst; bek
   assert.equal(await app.openPatient(other), true);
   assert.equal(await app.openPatient(patientId), true);
   const before = canon(dev.backend.disk);
-  assert.equal(await app.openDossierLog(), true);
+  assert.equal(await app.openLoaded('dossier-log'), true);
   assert.equal(app.state.work.sub, 'dossier-log');
   const log = app.state.dossierLog;
   assert.deepEqual(log.entries.map((e) => [e.action, e.record_id]), [
@@ -2580,10 +2526,10 @@ test('E4: dossier log toont alleen regels van deze patiënt, nieuwste eerst; bek
   assert.equal(app.state.dossierLog, null);
 });
 
-test('E4: dossier log per 50 regels met meer laden', async () => {
+test('dossier log per 50 regels met meer laden', async () => {
   const { app, patientId } = await dossierApp();
   for (let i = 0; i < 60; i++) assert.equal(await app.openPatient(patientId), true);
-  assert.equal(await app.openDossierLog(), true);
+  assert.equal(await app.openLoaded('dossier-log'), true);
   assert.equal(app.state.dossierLog.entries.length, V.AUDIT_PAGE_SIZE);
   assert.notEqual(app.state.dossierLog.next, null);
   assert.equal(await app.moreDossierLog(), true);
@@ -2592,7 +2538,7 @@ test('E4: dossier log per 50 regels met meer laden', async () => {
   assert.equal(await app.moreDossierLog(), false);
 });
 
-test('E4: bewaartermijn 20 jaar na de laatste wijziging van patiënt of gegeven', async () => {
+test('bewaartermijn 20 jaar na de laatste wijziging van patiënt of gegeven', async () => {
   const { dev, app } = await dossierApp();
   assert.equal(app.retentionDate(), '2046-11-25');
   dev.now = new Date('2027-03-04T10:00:00.000Z');
@@ -2603,7 +2549,7 @@ test('E4: bewaartermijn 20 jaar na de laatste wijziging van patiënt of gegeven'
   assert.equal(app.retentionDate(), null);
 });
 
-test('E5 (#43): back-up controleren vanuit Meer → Gegevens schrijft niets', async () => {
+test('back-up controleren vanuit Meer → Gegevens schrijft niets', async () => {
   const dev = device();
   await onboard(dev);
   const { app, bytes } = await backupOf(dev);
@@ -2622,7 +2568,7 @@ test('E5 (#43): back-up controleren vanuit Meer → Gegevens schrijft niets', as
   assert.deepEqual(canon(dev.backend.disk), before, 'geen regel in het logboek (besluit 7)');
 });
 
-test('#72: schermen die even naar de achtergrond mogen (bestand kiezen, afdrukken)', async () => {
+test('schermen die even naar de achtergrond mogen (bestand kiezen, afdrukken)', async () => {
   const { app } = await dossierApp();
   const open = (tab, sub) => { app.showScreen(tab, sub); return app.pickerScreenOpen(); };
   assert.equal(open('dossier', 'overview'), true);
@@ -2633,7 +2579,7 @@ test('#72: schermen die even naar de achtergrond mogen (bestand kiezen, afdrukke
   assert.equal(open('dossier', null), false);
 });
 
-test('review PR #74 R3: dossier log precies 50 per keer bij gemengde regels, zonder dubbelen of gaten', async () => {
+test('dossier log precies 50 per keer bij gemengde regels, zonder dubbelen of gaten', async () => {
   const { app, patientId } = await dossierApp();
   assert.equal(await createConfirmed(app, SECOND_PATIENT), true);
   const other = app.state.patients.find((p) => p.id !== patientId).id;
@@ -2648,7 +2594,7 @@ test('review PR #74 R3: dossier log precies 50 per keer bij gemengde regels, zon
   const all = [];
   const page = await V.readAuditPage(app.backend.store, app.session, { limit: 100000 });
   for (const e of page.entries) if (e.record_id === patientId) all.push(e.seq);
-  assert.equal(await app.openDossierLog(), true);
+  assert.equal(await app.openLoaded('dossier-log'), true);
   assert.equal(app.state.dossierLog.entries.length, 50);
   assert.notEqual(app.state.dossierLog.next, null);
   while (app.state.dossierLog.next !== null) assert.equal(await app.moreDossierLog(), true);
@@ -2657,7 +2603,7 @@ test('review PR #74 R3: dossier log precies 50 per keer bij gemengde regels, zon
   assert.equal(new Set(seqs).size, seqs.length);
 });
 
-// --- E5b: terug waar je was (#76), back-up bevestigen (#24), eerdere versies (#75) ----
+// --- E5b: terug waar je was, back-up bevestigen, eerdere versies ----
 
 async function relock(dev, app, extra = {}) {
   await app.lock();
@@ -2667,7 +2613,7 @@ async function relock(dev, app, extra = {}) {
   return again;
 }
 
-test('#76: terug bij de patiënt en het gegeven, met eerst een nieuwe regel view; formulieren worden het gegeven', async () => {
+test('terug bij de patiënt en het gegeven, met eerst een nieuwe regel view; formulieren worden het gegeven', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   assert.equal(await app.saveItem(HYP_INPUT), true);
@@ -2685,7 +2631,7 @@ test('#76: terug bij de patiënt en het gegeven, met eerst een nieuwe regel view
   assert.ok(!JSON.stringify(dev.backend.disk.meta.work_state).includes('verzonnen'));
 
   // Eerdere versies → terug bij het gegeven; Persoonsgegevens blijven Persoonsgegevens.
-  assert.equal(await again.openVersions('item'), true);
+  assert.equal(await again.openLoaded('versions', 'item'), true);
   assert.equal(again.state.work.sub, 'versions');
   const third = await relock(dev, again);
   await third.unlock({ password: PASSWORD });
@@ -2696,7 +2642,7 @@ test('#76: terug bij de patiënt en het gegeven, met eerst een nieuwe regel view
   assert.deepEqual([fourth.state.work.sub, fourth.state.openPatientId, fourth.state.openItemId], ['patient-data', patientId, null]);
 });
 
-test('#76: mislukt de regel view, dan het zoekscherm zonder patiënt; met de herstelsleutel altijd het zoekscherm', async () => {
+test('mislukt de regel view, dan het zoekscherm zonder patiënt; met de herstelsleutel altijd het zoekscherm', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showScreen('dossier', 'patient-data');
   const again = await relock(dev, app);
@@ -2719,7 +2665,7 @@ test('#76: mislukt de regel view, dan het zoekscherm zonder patiënt; met de her
   assert.ok(patientId);
 });
 
-test('#76: planRestore: ongeldig, verlopen, onbekende patiënt of gegeven en schermen in Meer', () => {
+test('planRestore: ongeldig, verlopen, onbekende patiënt of gegeven en schermen in Meer', () => {
   const now = T0.getTime();
   const at = (ms) => new Date(now - ms).toISOString();
   const patients = [{ id: 'p1' }];
@@ -2739,7 +2685,7 @@ test('#76: planRestore: ongeldig, verlopen, onbekende patiënt of gegeven en sch
   assert.deepEqual(plan({ tab: 'more', sub: 'destroy', patient_id: 'p1' }), { work: { tab: 'more', sub: null, form: null }, patientId: 'p1', itemId: null });
 });
 
-test('#24: bevestigen pas na downloaden of delen, één keer; verify_backup confirmed en backup_confirmed_at', async () => {
+test('bevestigen pas na downloaden of delen, één keer; verify_backup confirmed en backup_confirmed_at', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -2767,7 +2713,7 @@ test('#24: bevestigen pas na downloaden of delen, één keer; verify_backup conf
   assert.equal(again.state.backupConfirmedAt, dev.now.getTime());
 });
 
-test('#75: eerdere versies nieuwste eerst met de soort wijziging; bekijken schrijft niets', async () => {
+test('eerdere versies nieuwste eerst met de soort wijziging; bekijken schrijft niets', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(EPISODE_KIND, 'new');
   assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'R96', start_date: '2026-11-25' }), true);
@@ -2781,26 +2727,26 @@ test('#75: eerdere versies nieuwste eerst met de soort wijziging; bekijken schri
   assert.equal(await app.reopenItem(), true);
   assert.equal(app.versionCount(id), 5);
   const before = canon(dev.backend.disk);
-  assert.equal(await app.openVersions('item'), true);
+  assert.equal(await app.openLoaded('versions', 'item'), true);
   assert.equal(canon(dev.backend.disk), before, 'niets in het logboek (V4)');
   const v = app.state.versions;
   assert.deepEqual([v.id, v.kind, v.target], [id, EPISODE_KIND, 'item']);
   assert.deepEqual(v.list.map((x) => [x.version, x.type]), [[5, 'reopened'], [4, 'closed'], [3, 'corrected'], [2, 'updated'], [1, 'created']]);
   assert.equal(v.list[4].data.name, 'Eigen proefomschrijving');
   assert.equal(app.state.work.sub, 'versions');
-  assert.equal(await app.openVersions('onzin'), false);
+  assert.equal(await app.openLoaded('versions', 'onzin'), false);
   // Persoonsgegevens; sluiten van de patiënt haalt de versies uit het geheugen.
   app.showScreen('dossier', 'patient-data');
-  assert.equal(await app.openVersions('patient'), true);
+  assert.equal(await app.openLoaded('versions', 'patient'), true);
   assert.deepEqual([app.state.versions.id, app.state.versions.target, app.state.versions.list.length], [patientId, 'patient', app.versionCount(patientId)]);
   app.closePatient();
   assert.equal(app.state.versions, null);
-  assert.equal(await app.openVersions('patient'), false, 'zonder patiënt');
+  assert.equal(await app.openLoaded('versions', 'patient'), false, 'zonder patiënt');
   await app.lock();
   assert.equal(app.state.versions, null);
 });
 
-test('review PR #78, R1: de werkstand bewaart alleen het gegeven van het actieve scherm', async () => {
+test('de werkstand bewaart alleen het gegeven van het actieve scherm', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   assert.equal(await app.saveItem(HYP_INPUT), true);
@@ -2808,7 +2754,7 @@ test('review PR #78, R1: de werkstand bewaart alleen het gegeven van het actieve
   // Via het lint naar Dossier, dan Eerdere versies van de persoonsgegevens.
   app.showScreen('dossier', null);
   app.showScreen('dossier', 'patient-data');
-  assert.equal(await app.openVersions('patient'), true);
+  assert.equal(await app.openLoaded('versions', 'patient'), true);
   assert.equal(app.workEntry().item_id, null);
   const again = await relock(dev, app);
   await again.unlock({ password: PASSWORD });
@@ -2826,20 +2772,20 @@ test('review PR #78, R1: de werkstand bewaart alleen het gegeven van het actieve
   third.showItemForm(MED_KIND, 'edit');
   assert.equal(third.workEntry().item_id, itemId);
   third.showScreen('dossier', 'item');
-  assert.equal(await third.openVersions('item'), true);
+  assert.equal(await third.openLoaded('versions', 'item'), true);
   assert.equal(third.workEntry().item_id, itemId);
   await third.lock();
 });
 
-test('review PR #78, R2: wie Eerdere versies verlaat, laat de versies los; ook vóór vernietigen', async () => {
+test('wie Eerdere versies verlaat, laat de versies los; ook vóór vernietigen', async () => {
   const { app } = await dossierApp();
   app.showScreen('dossier', 'patient-data');
-  assert.equal(await app.openVersions('patient'), true);
+  assert.equal(await app.openLoaded('versions', 'patient'), true);
   assert.ok(app.state.versions);
   app.showScreen('dossier', null);   // via het lint
   assert.equal(app.state.versions, null);
   app.showScreen('dossier', 'patient-data');
-  assert.equal(await app.openVersions('patient'), true);
+  assert.equal(await app.openLoaded('versions', 'patient'), true);
   const number = app.state.patients[0].data.number;
   app.showScreen('dossier', 'destroy');
   assert.equal(app.state.versions, null);
@@ -2848,14 +2794,14 @@ test('review PR #78, R2: wie Eerdere versies verlaat, laat de versies los; ook v
   assert.equal(app.state.work.sub, 'destroyed');
 });
 
-test('review PR #78, R3: terug vanuit het zoekscherm leest Eerdere versies opnieuw in, voor het eigen doel', async () => {
+test('terug vanuit het zoekscherm leest Eerdere versies opnieuw in, voor het eigen doel', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   assert.equal(await app.saveItem(HYP_INPUT), true);
   const itemId = app.state.openItemId;
   for (const target of ['item', 'patient']) {
     app.showScreen('dossier', target === 'item' ? 'item' : 'patient-data');
-    assert.equal(await app.openVersions(target), true);
+    assert.equal(await app.openLoaded('versions', target), true);
     const before = canon(dev.backend.disk);
     const screen = app.currentScreen();
     assert.deepEqual(screen, { tab: 'dossier', sub: 'versions', versions: target });
@@ -2868,7 +2814,7 @@ test('review PR #78, R3: terug vanuit het zoekscherm leest Eerdere versies opnie
   }
   // Gegeven niet meer geopend: naar de persoonsgegevens in plaats van een leeg scherm.
   app.showScreen('dossier', 'item');
-  assert.equal(await app.openVersions('item'), true);
+  assert.equal(await app.openLoaded('versions', 'item'), true);
   const screen = app.currentScreen();
   app.showSub('search');
   app.state.openItemId = null;
@@ -2879,7 +2825,7 @@ test('review PR #78, R3: terug vanuit het zoekscherm leest Eerdere versies opnie
   assert.deepEqual([app.state.work.tab, app.state.work.sub], ['more', 'about']);
 });
 
-// #81: de vaste regel geldt bij iedere melding (subscribe), niet alleen na
+// De vaste regel geldt bij iedere melding (subscribe), niet alleen na
 // elke stap. Afwijkingen worden verzameld en aan het eind van de test getoond.
 function watchRule(app, rule) {
   const broken = [];
@@ -2897,7 +2843,7 @@ function logRuleLoading(app, label) {
   assert.equal(sub === 'audit', app.auditOpen, label + ': auditOpen op scherm ' + sub);
 }
 
-// Vaste regel van Eerdere versies (review PR #78, R4): op het scherm zijn de
+// Vaste regel van Eerdere versies: op het scherm zijn de
 // versies gezet (list null tijdens het laden), elders zijn ze null.
 function versionsRule(app, label) {
   const on = app.state.work.sub === 'versions';
@@ -2914,7 +2860,7 @@ function deferredSubkeys(app) {
   return () => { release(); app.session.subkeys = original; };
 }
 
-test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt na elke route', async () => {
+test('één route voor Eerdere versies; de vaste regel geldt na elke route', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   assert.equal(await app.saveItem(HYP_INPUT), true);
@@ -2924,19 +2870,19 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   const versionsOpen = (target) => app.state.work.sub === 'versions' && app.state.versions.target === target && app.state.versions.list !== null;
 
   // 1. Rechtstreeks openen, en het scherm is niet via showScreen te openen.
-  await step('openen gegeven', async () => assert.equal(await app.openVersions('item'), true));
+  await step('openen gegeven', async () => assert.equal(await app.openLoaded('versions', 'item'), true));
   assert.ok(versionsOpen('item'));
   await step('showScreen naar versies', async () => { app.showScreen('dossier', 'item'); app.showScreen('dossier', 'versions'); });
   assert.equal(app.state.work.sub, 'item', 'showScreen weigert het versiescherm');
-  await step('openen persoonsgegevens', async () => { app.showScreen('dossier', 'patient-data'); assert.equal(await app.openVersions('patient'), true); });
+  await step('openen persoonsgegevens', async () => { app.showScreen('dossier', 'patient-data'); assert.equal(await app.openLoaded('versions', 'patient'), true); });
   await step('terugknop', async () => app.showSub('patient-data'));
-  await step('lint', async () => { await app.openVersions('patient'); app.showScreen('soep', null); app.showScreen('dossier', null); });
+  await step('lint', async () => { await app.openLoaded('versions', 'patient'); app.showScreen('soep', null); app.showScreen('dossier', null); });
 
   // 2. Via het loepje terug, bij de persoonsgegevens en bij een gegeven.
   for (const [target, parent] of [['patient', 'patient-data'], ['item', 'item']]) {
     app.state.openItemId = itemId;
     app.showScreen('dossier', parent);
-    await step('openen ' + target, async () => assert.equal(await app.openVersions(target), true));
+    await step('openen ' + target, async () => assert.equal(await app.openLoaded('versions', target), true));
     const screen = app.currentScreen();
     await step('loepje ' + target, async () => app.showSub('search'));
     await step('terug ' + target, async () => assert.equal(await app.returnTo(screen), true));
@@ -2949,11 +2895,11 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   const failRead = () => { app.session.subkeys = async () => { throw new Error('leesfout'); }; };
   app.showScreen('dossier', 'item');
   failRead();
-  await step('leesfout bij openen', async () => assert.equal(await app.openVersions('item'), false));
+  await step('leesfout bij openen', async () => assert.equal(await app.openLoaded('versions', 'item'), false));
   assert.deepEqual([app.state.work.sub, app.state.message.key], ['item', 'error.unexpected']);
   app.session.subkeys = original;
   app.say(null);
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   const screen = app.currentScreen();
   app.showSub('search');
   failRead();
@@ -2967,7 +2913,7 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
     app.state.openItemId = itemId;
     app.showScreen('dossier', 'item');
     const release = deferredSubkeys(app);
-    const pending = app.openVersions('item');
+    const pending = app.openLoaded('versions', 'item');
     versionsRule(app, 'laden');
     assert.equal(app.state.versions.list, null, 'Bezig');
     leave();
@@ -2982,30 +2928,30 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   // De app bezig: geweigerd zonder van scherm te wisselen.
   app.showScreen('dossier', 'item');
   app.state.busy = true;
-  await step('bezig', async () => assert.equal(await app.openVersions('item'), false));
+  await step('bezig', async () => assert.equal(await app.openLoaded('versions', 'item'), false));
   assert.equal(app.state.work.sub, 'item');
   app.state.busy = false;
 
   // Patiënt sluiten, dossier, andere patiënt, vernietigen, vergrendelen.
-  await app.openVersions('item');
+  await app.openLoaded('versions', 'item');
   await step('dossier', async () => app.showDossier());
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   await step('patiënt sluiten', async () => app.closePatient());
-  assert.equal(await app.openVersions('patient'), false, 'zonder patiënt');
+  assert.equal(await app.openLoaded('versions', 'patient'), false, 'zonder patiënt');
   versionsRule(app, 'zonder patiënt');
   assert.equal(await app.createPatient(SECOND_PATIENT), true);
   assert.equal(await app.openPatient(patientId), true);
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   const other = app.state.patients.find((p) => p.id !== patientId).id;
   await step('andere patiënt', async () => assert.equal(await app.openPatient(other), true));
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   const number = app.state.patients.find((p) => p.id === other).data.number;
   await step('vernietigen', async () => { app.showScreen('dossier', 'destroy'); assert.equal(await app.destroyDossier(number), true); });
   assert.equal(await app.openPatient(patientId), true);
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   const again = await relock(dev, app);
   versionsRule(app, 'vergrendeld');
-  const checkAgain = watchRule(again, versionsRule);   // review PR #90, R1
+  const checkAgain = watchRule(again, versionsRule);
   await again.unlock({ password: PASSWORD });
   versionsRule(again, 'ontgrendeld');
   assert.equal(again.state.work.sub, 'patient-data', 'versies worden na ontgrendelen Persoonsgegevens');
@@ -3014,7 +2960,7 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   checkAgain();
 });
 
-test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kiest, blijft daar', async () => {
+test('wie tijdens het herladen via Terug een ander scherm kiest, blijft daar', async () => {
   const { app } = await dossierApp();
   app.showItemForm(MED_KIND, 'new');
   assert.equal(await app.saveItem(HYP_INPUT), true);
@@ -3028,7 +2974,7 @@ test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kie
     for (const [label, leave, expected] of exits) {
       app.state.openItemId = itemId;
       app.showScreen('dossier', target === 'item' ? 'item' : 'patient-data');
-      assert.equal(await app.openVersions(target), true);
+      assert.equal(await app.openLoaded('versions', target), true);
       const screen = app.currentScreen();
       app.showSub('search');
       const release = deferredSubkeys(app);
@@ -3045,7 +2991,7 @@ test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kie
   // Vooraf geweigerd (gegeven niet meer open): wel naar de persoonsgegevens.
   app.state.openItemId = itemId;
   app.showScreen('dossier', 'item');
-  await app.openVersions('item');
+  await app.openLoaded('versions', 'item');
   const screen = app.currentScreen();
   app.showSub('search');
   app.state.openItemId = null;
@@ -3053,7 +2999,7 @@ test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kie
   assert.deepEqual([app.state.work.sub, app.state.versions], ['patient-data', null]);
 });
 
-// Vaste regel van Dossier log en Logboek (#79, zoals R4 van PR #78): staat
+// Vaste regel van Dossier log en Logboek (zoals die van Eerdere versies): staat
 // het scherm open, dan is de inhoud gezet (na het laden); staat het niet
 // open, dan is de inhoud leeg en loopt er geen leesactie meer.
 function logRule(app, label) {
@@ -3064,23 +3010,23 @@ function logRule(app, label) {
   assert.equal(sub === 'audit', app.auditOpen, label + ': auditOpen');
 }
 
-test('#79: één route voor Dossier log; de vaste regel geldt na elke route', async () => {
+test('één route voor Dossier log; de vaste regel geldt na elke route', async () => {
   const { dev, app, patientId } = await dossierApp();
   const checkEach = watchRule(app, logRuleLoading);
   const step = async (label, fn) => { await fn(); logRule(app, label); };
   const before = canon(dev.backend.disk);
 
   // 1. Openen, terugknop, lint; showScreen opent het scherm niet.
-  await step('openen', async () => assert.equal(await app.openDossierLog(), true));
+  await step('openen', async () => assert.equal(await app.openLoaded('dossier-log'), true));
   assert.equal(app.state.work.sub, 'dossier-log');
   await step('terugknop', async () => app.showDossier());
   await step('showScreen naar dossier log', async () => app.showScreen('dossier', 'dossier-log'));
   assert.equal(app.state.work.sub, null, 'showScreen weigert het scherm');
-  await step('lint', async () => { await app.openDossierLog(); app.showScreen('soep', null); });
+  await step('lint', async () => { await app.openLoaded('dossier-log'); app.showScreen('soep', null); });
   app.showScreen('dossier', null);
 
   // 2. Via het loepje terug: opnieuw ingelezen.
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const screen = app.currentScreen();
   await step('loepje', async () => app.showSub('search'));
   await step('terug', async () => assert.equal(await app.returnTo(screen), true));
@@ -3095,11 +3041,11 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   const restore = () => { delete app.backend; };
   app.showScreen('dossier', null);
   failRead();
-  await step('leesfout bij openen', async () => assert.equal(await app.openDossierLog(), false));
+  await step('leesfout bij openen', async () => assert.equal(await app.openLoaded('dossier-log'), false));
   assert.deepEqual([app.state.work.sub, app.state.message.key], [null, 'error.unexpected']);
   restore();
   app.say(null);
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const again = app.currentScreen();
   app.showSub('search');
   failRead();
@@ -3112,7 +3058,7 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   for (const leave of [() => app.showDossier(), () => app.showSub('search'), () => app.showScreen('more', null)]) {
     app.showScreen('dossier', null);
     const release = deferredSubkeys(app);
-    const pending = app.openDossierLog();
+    const pending = app.openLoaded('dossier-log');
     assert.deepEqual([app.state.work.sub, app.state.dossierLog], ['dossier-log', null], 'Bezig');
     leave();
     logRule(app, 'verlaten tijdens laden');
@@ -3126,28 +3072,28 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   // De app bezig: geweigerd zonder van scherm te wisselen.
   app.showScreen('dossier', null);
   app.state.busy = true;
-  await step('bezig', async () => assert.equal(await app.openDossierLog(), false));
+  await step('bezig', async () => assert.equal(await app.openLoaded('dossier-log'), false));
   assert.equal(app.state.work.sub, null);
   app.state.busy = false;
 
   // Patiënt sluiten, andere patiënt, vernietigen, vergrendelen en ontgrendelen.
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   await step('patiënt sluiten', async () => app.closePatient());
-  assert.equal(await app.openDossierLog(), false, 'zonder patiënt');
+  assert.equal(await app.openLoaded('dossier-log'), false, 'zonder patiënt');
   logRule(app, 'zonder patiënt');
   assert.equal(await app.createPatient(SECOND_PATIENT), true);
   assert.equal(await app.openPatient(patientId), true);
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const other = app.state.patients.find((p) => p.id !== patientId).id;
   await step('andere patiënt', async () => assert.equal(await app.openPatient(other), true));
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const number = app.state.patients.find((p) => p.id === other).data.number;
   await step('vernietigen', async () => { app.showScreen('dossier', 'destroy'); assert.equal(await app.destroyDossier(number), true); });
   assert.equal(await app.openPatient(patientId), true);
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const next = await relock(dev, app);
   logRule(app, 'vergrendeld');
-  const checkNext = watchRule(next, logRuleLoading);   // review PR #90, R1
+  const checkNext = watchRule(next, logRuleLoading);
   await next.unlock({ password: PASSWORD });
   logRule(next, 'ontgrendeld');
   assert.equal(next.state.work.sub, 'dossier-log', 'terug waar je was (#76), opnieuw ingelezen');
@@ -3156,7 +3102,7 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   checkNext();
 });
 
-test('#79: één route voor het Logboek; de vaste regel geldt na elke route', async () => {
+test('één route voor het Logboek; de vaste regel geldt na elke route', async () => {
   const { dev, app } = await dossierApp();
   const checkEach = watchRule(app, logRuleLoading);
   const step = async (label, fn) => { await fn(); logRule(app, label); };
@@ -3164,16 +3110,16 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
 
   // 1. Openen, terugknop, lint; showScreen opent het scherm niet.
   toData();
-  await step('openen', async () => assert.equal(await app.openAuditLog(), true));
+  await step('openen', async () => assert.equal(await app.openLoaded('audit'), true));
   assert.deepEqual([app.state.work.tab, app.state.work.sub], ['more', 'audit']);
   await step('terugknop', async () => app.showSub('data'));
   await step('showScreen naar logboek', async () => app.showScreen('more', 'audit'));
   assert.equal(app.state.work.sub, 'data', 'showScreen weigert het scherm');
-  await step('lint', async () => { await app.openAuditLog(); app.showScreen('dossier', null); });
+  await step('lint', async () => { await app.openLoaded('audit'); app.showScreen('dossier', null); });
 
   // 2. Via het loepje terug: opnieuw ingelezen.
   toData();
-  await app.openAuditLog();
+  await app.openLoaded('audit');
   const screen = app.currentScreen();
   await step('loepje', async () => app.showSub('search'));
   await step('terug', async () => assert.equal(await app.returnTo(screen), true));
@@ -3187,11 +3133,11 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   const restore = () => { delete app.backend; };
   toData();
   failRead();
-  await step('leesfout bij openen', async () => assert.equal(await app.openAuditLog(), false));
+  await step('leesfout bij openen', async () => assert.equal(await app.openLoaded('audit'), false));
   assert.deepEqual([app.state.work.sub, app.state.message.key], ['data', 'error.unexpected']);
   restore();
   app.say(null);
-  await app.openAuditLog();
+  await app.openLoaded('audit');
   const again = app.currentScreen();
   app.showSub('search');
   failRead();
@@ -3204,7 +3150,7 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   for (const leave of [() => app.showSub('data'), () => app.showSub('search'), () => app.showScreen('dossier', null)]) {
     toData();
     const release = deferredSubkeys(app);
-    const pending = app.openAuditLog();
+    const pending = app.openLoaded('audit');
     assert.deepEqual([app.state.work.sub, app.state.audit], ['audit', null], 'Bezig');
     leave();
     logRule(app, 'verlaten tijdens laden');
@@ -3218,15 +3164,15 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   // De app bezig: geweigerd zonder van scherm te wisselen.
   toData();
   app.state.busy = true;
-  await step('bezig', async () => assert.equal(await app.openAuditLog(), false));
+  await step('bezig', async () => assert.equal(await app.openLoaded('audit'), false));
   assert.equal(app.state.work.sub, 'data');
   app.state.busy = false;
 
   // Vergrendelen en ontgrendelen: terug op het logboek, opnieuw ingelezen.
-  await app.openAuditLog();
+  await app.openLoaded('audit');
   const next = await relock(dev, app);
   logRule(app, 'vergrendeld');
-  const checkNext = watchRule(next, logRuleLoading);   // review PR #90, R1
+  const checkNext = watchRule(next, logRuleLoading);
   await next.unlock({ password: PASSWORD });
   logRule(next, 'ontgrendeld');
   assert.deepEqual([next.state.work.tab, next.state.work.sub], ['more', 'audit']);
@@ -3235,14 +3181,14 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   checkNext();
 });
 
-// Review PR #90, R1: stopt de app (halt) terwijl een scherm open staat dat
+// Stopt de app (halt) terwijl een scherm open staat dat
 // zijn inhoud zelf inleest, dan gaan werkstand en inhoud in één melding.
-test('review PR #90, R1: halt vanaf Eerdere versies, Dossier log en Logboek houdt de vaste regel', async () => {
+test('halt vanaf Eerdere versies, Dossier log en Logboek houdt de vaste regel', async () => {
   for (const open of ['versions', 'dossier-log', 'audit']) {
     const { app } = await dossierApp();
-    if (open === 'versions') assert.equal(await app.openVersions('patient'), true);
-    else if (open === 'dossier-log') assert.equal(await app.openDossierLog(), true);
-    else assert.equal(await app.openAuditLog(), true);
+    if (open === 'versions') assert.equal(await app.openLoaded('versions', 'patient'), true);
+    else if (open === 'dossier-log') assert.equal(await app.openLoaded('dossier-log'), true);
+    else assert.equal(await app.openLoaded('audit'), true);
     assert.equal(app.state.work.sub, open);
     const checkLog = watchRule(app, logRuleLoading);
     const checkVersions = watchRule(app, versionsRule);
@@ -3253,9 +3199,9 @@ test('review PR #90, R1: halt vanaf Eerdere versies, Dossier log en Logboek houd
   }
 });
 
-// --- Review van de keten (#83) ------------------------------------------------------------
+// --- Schema's, teller en bevestigde back-up na terugzetten ------------------------------------------------------------
 
-test('#83 R1: het schema per kind in de modules is wat de kluis kent', async () => {
+test('het schema per kind in de modules is wat de kluis kent', async () => {
   const S = await import('../app/js/settings.js');
   const P = await import('../app/js/prescriber.js');
   const G = await import('../app/js/signature.js');
@@ -3270,7 +3216,7 @@ test('#83 R1: het schema per kind in de modules is wat de kluis kent', async () 
   });
 });
 
-test('#83 R1: gegevens van een nieuwer schema: vergrendeld blijven met de melding, niets bewerkt', async () => {
+test('gegevens van een nieuwer schema: vergrendeld blijven met de melding, niets bewerkt', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -3289,7 +3235,7 @@ test('#83 R1: gegevens van een nieuwer schema: vergrendeld blijven met de meldin
   assert.equal(canon(dev.backend.disk), before, 'niets geschreven: geen unlock, geen KDF-upgrade (review PR #84, R4)');
 });
 
-test('review PR #84, R5: teruggezette kluis met alleen een nieuwere teller: ontgrendelen geweigerd, niets geschreven', async () => {
+test('teruggezette kluis met alleen een nieuwere teller: ontgrendelen geweigerd, niets geschreven', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -3311,7 +3257,7 @@ test('review PR #84, R5: teruggezette kluis met alleen een nieuwere teller: ontg
   assert.equal(canon(other.backend.disk), before);
 });
 
-test('#83 R2: een datum in meta zonder bevestiging in het log zet de herinnering niet uit', async () => {
+test('een datum in meta zonder bevestiging in het log zet de herinnering niet uit', async () => {
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
@@ -3323,7 +3269,7 @@ test('#83 R2: een datum in meta zonder bevestiging in het log zet de herinnering
   assert.equal(again.state.backupConfirmedAt, null);
 });
 
-test('#83 R3: dossier vernietigen: elke regel destroy heeft de patient_id', async () => {
+test('dossier vernietigen: elke regel destroy heeft de patient_id', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(EPISODE_KIND, 'new');
   assert.equal(await app.saveItem({ name: 'Eigen proefomschrijving', icpc_code: 'R96', start_date: '2026-11-25' }), true);
@@ -3350,7 +3296,7 @@ async function medicinesApp(medicineStore = new MemoryNaslagStore()) {
   return { dev, app, medicineStore };
 }
 
-test('F1: CBG-bestand inladen, zoeken; niet in de kluis', async () => {
+test('CBG-bestand inladen, zoeken; niet in de kluis', async () => {
   const { dev, app, medicineStore } = await medicinesApp();
   assert.equal(app.state.medicinesStatus, 'none');
   assert.equal(app.state.medicines, null);
@@ -3377,7 +3323,7 @@ test('F1: CBG-bestand inladen, zoeken; niet in de kluis', async () => {
   assert.equal(again.searchMedicines('proefspray').items.length, 1);
 });
 
-test('F1: ongeldig bestand of mislukte opslag verandert niets', async () => {
+test('ongeldig bestand of mislukte opslag verandert niets', async () => {
   const { app, medicineStore } = await medicinesApp();
   assert.equal(await app.importMedicines(testCsv()), true);
   const stored = structuredClone(medicineStore.doc);
@@ -3396,7 +3342,7 @@ test('F1: ongeldig bestand of mislukte opslag verandert niets', async () => {
   assert.equal(app.state.busy, false);
 });
 
-test('F1: inladen alleen ontgrendeld', async () => {
+test('inladen alleen ontgrendeld', async () => {
   const dev = device();
   await onboard(dev);
   const store = new MemoryNaslagStore();
@@ -3406,7 +3352,7 @@ test('F1: inladen alleen ontgrendeld', async () => {
   assert.equal(store.doc, null);
 });
 
-test('F1: leesfout van de naslag geeft status error, de app werkt verder', async () => {
+test('leesfout van de naslag geeft status error, de app werkt verder', async () => {
   const store = new MemoryNaslagStore();
   store.failLoad = true;
   const { app } = await medicinesApp(store);
@@ -3417,7 +3363,7 @@ test('F1: leesfout van de naslag geeft status error, de app werkt verder', async
   assert.equal(app.state.medicinesStatus, 'ready');
 });
 
-test('F1: oudere wetlijsten worden bij het opstarten opnieuw afgeleid en bewaard', async () => {
+test('oudere wetlijsten worden bij het opstarten opnieuw afgeleid en bewaard', async () => {
   const store = new MemoryNaslagStore();
   const fresh = buildDocument(testCsv(), { loadedAt: 1, sha256: null });
   store.doc = Object.assign({}, fresh, { lists_version: 0, products: fresh.products.map((p) => Object.assign({}, p, { opium: false })) });
@@ -3426,7 +3372,7 @@ test('F1: oudere wetlijsten worden bij het opstarten opnieuw afgeleid en bewaard
   assert.ok(app.searchMedicines('proefmiddel oxy').items[0].opium);
 });
 
-test('F1: alles wissen wist ook de naslag geneesmiddelen', async () => {
+test('alles wissen wist ook de naslag geneesmiddelen', async () => {
   const { app, medicineStore } = await medicinesApp();
   assert.equal(await app.importMedicines(testCsv()), true);
   assert.equal(await app.eraseAll(ERASE_WORD), true);
@@ -3434,7 +3380,7 @@ test('F1: alles wissen wist ook de naslag geneesmiddelen', async () => {
   assert.deepEqual(app.searchMedicines('proef'), { total: 0, items: [] });
 });
 
-test('F1: alles wissen wacht op het wissen van de naslag en meldt een fout (review PR #98, R4)', async () => {
+test('alles wissen wacht op het wissen van de naslag en meldt een fout', async () => {
   const blocked = await medicinesApp();
   assert.equal(await blocked.app.importMedicines(testCsv()), true);
   blocked.medicineStore.blockClear = true;
@@ -3453,7 +3399,7 @@ test('F1: alles wissen wacht op het wissen van de naslag en meldt een fout (revi
   assert.equal(failing.app.state.message.key, 'erase.failed');
 });
 
-test('F1: meting van openen en zoeken op de ingeladen naslag', async () => {
+test('meting van openen en zoeken op de ingeladen naslag', async () => {
   const { app } = await medicinesApp();
   assert.equal(await app.measureMedicines(), false, 'zonder naslag niets te meten');
   assert.equal(await app.importMedicines(testCsv()), true);
@@ -3496,7 +3442,7 @@ async function addMedication(app, patientId) {
   return { agreementId, requestId };
 }
 
-test('F2: medicatie na ontgrendelen in het geheugen, na vergrendelen weg', async () => {
+test('medicatie na ontgrendelen in het geheugen, na vergrendelen weg', async () => {
   const { dev, app, patientId } = await dossierApp();
   const { agreementId, requestId } = await addMedication(app, patientId);
   const again = await relock(dev, app);
@@ -3511,7 +3457,7 @@ test('F2: medicatie na ontgrendelen in het geheugen, na vergrendelen weg', async
   assert.deepEqual(again.state.medication, [], 'alles wissen');
 });
 
-test('F2: in de opslag en de back-up geen leesbare naam van een middel of dosering', async () => {
+test('in de opslag en de back-up geen leesbare naam van een middel of dosering', async () => {
   const { dev, app, patientId } = await dossierApp();
   await addMedication(app, patientId);
   await app.queue.run(app.session, (store, s, now) => V.exportTx(store, s, { now }));
@@ -3521,7 +3467,7 @@ test('F2: in de opslag en de back-up geen leesbare naam van een middel of doseri
   }
 });
 
-test('F2: een nieuwer schema van med_agreement: eerst bijwerken, niets geschreven', async () => {
+test('een nieuwer schema van med_agreement: eerst bijwerken, niets geschreven', async () => {
   const { dev, app, patientId } = await dossierApp();
   await app.queue.run(app.session, (store, s, now) => V.putRecordTx(store, s, {
     kind: AGREEMENT_KIND, data: { patient_id: patientId }, schema: 2, now,
@@ -3533,7 +3479,7 @@ test('F2: een nieuwer schema van med_agreement: eerst bijwerken, niets geschreve
   assert.equal(canon(dev.backend.disk), before);
 });
 
-test('F2 (R1): terugzetten → dossier vernietigen laat niets met dat patient_id achter, ook geen onbekend kind', async () => {
+test('terugzetten → dossier vernietigen laat niets met dat patient_id achter, ook geen onbekend kind', async () => {
   const { dev, app, patientId } = await dossierApp();
   app.showItemForm(EPISODE_KIND, 'new');
   assert.equal(await app.saveItem({ name: 'Proef', icpc_code: 'R96', start_date: '2026-11-25' }), true);
@@ -3582,7 +3528,7 @@ test('F2 (R1): terugzetten → dossier vernietigen laat niets met dat patient_id
   assert.deepEqual(audit.map((e) => e.kind).sort(), [AGREEMENT_KIND, REQUEST_KIND, EPISODE_KIND, PATIENT_KIND, 'test_toekomst'].sort());
 });
 
-test('F2 (A1): een recept telt mee voor de bewaartermijn en staat in het dossierlog', async () => {
+test('een recept telt mee voor de bewaartermijn en staat in het dossierlog', async () => {
   const { dev, app, patientId } = await dossierApp();
   assert.equal(app.retentionDate(), '2046-11-25');
   dev.now = new Date('2027-05-06T10:00:00.000Z');
@@ -3592,12 +3538,12 @@ test('F2 (A1): een recept telt mee voor de bewaartermijn en staat in het dossier
   assert.equal(await again.unlock({ password: PASSWORD }), true);
   assert.equal(await again.openPatient(patientId), true);
   assert.equal(again.retentionDate(), '2047-05-06', '20 jaar na het recept');
-  assert.equal(await again.openDossierLog(), true);
+  assert.equal(await again.openLoaded('dossier-log'), true);
   const created = again.state.dossierLog.entries.filter((e) => e.action === 'create').map((e) => e.record_id);
   assert.ok(created.includes(agreementId) && created.includes(requestId));
 });
 
-test('review PR #100, R3: een patient_id met witruimte: getoond en dus ook vernietigd', async () => {
+test('een patient_id met witruimte: getoond en dus ook vernietigd', async () => {
   const { dev, app, patientId } = await dossierApp();
   const spaced = ' ' + patientId + '\n';
   const episodeId = 'a03f5e3c-1b2d-4a6f-8e9c-6a0c1b2f3e4d';
@@ -3626,7 +3572,7 @@ test('review PR #100, R3: een patient_id met witruimte: getoond en dus ook verni
 
 // --- Plan invoerregels, G2: één opruiming bij vergrendelen, stoppen en wissen ---------------
 
-test('G2: vergrendelen, stoppen en wissen laten dezelfde lege toestand achter (emptyUnlocked)', async () => {
+test('vergrendelen, stoppen en wissen laten dezelfde lege toestand achter (emptyUnlocked)', async () => {
   const { emptyUnlocked } = await import('../app/js/controller.js');
   const { PATIENT_DATA_STATES } = await import('../app/js/patientstore.js');
   const empty = emptyUnlocked();
@@ -3645,7 +3591,7 @@ test('G2: vergrendelen, stoppen en wissen laten dezelfde lege toestand achter (e
   }
 });
 
-test('G2: elk gegevensdeel bij een patiënt staat in de lege toestand', async () => {
+test('elk gegevensdeel bij een patiënt staat in de lege toestand', async () => {
   const { emptyUnlocked } = await import('../app/js/controller.js');
   const { PATIENT_DATA } = await import('../app/js/patientstore.js');
   for (const e of PATIENT_DATA) assert.ok(Object.prototype.hasOwnProperty.call(emptyUnlocked(), e.state), e.kind);

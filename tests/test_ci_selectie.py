@@ -1,4 +1,4 @@
-"""Tests van tools/ci_selectie.py (issue #26): bij twijfel draait alles."""
+"""Tests van tools/ci_selectie.py: bij twijfel draait alles."""
 import io
 import os
 import sys

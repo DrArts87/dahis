@@ -4,7 +4,7 @@
 // browser en Python (tests/test_vectoren.py) gecontroleerd.
 //
 // Bevroren bij het vaststellen van formaat 1 (formaat §14): het script
-// weigert een bestaand uitvoerbestand te overschrijven (#87).
+// weigert een bestaand uitvoerbestand te overschrijven.
 //
 // Gebruik:  node tests/maak_vectoren.mjs
 import * as C from '../app/js/crypto.js';

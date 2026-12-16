@@ -1,4 +1,4 @@
-// Tests van app/js/medicines.js (F1): het CBG-bestand strikt lezen, sterkte
+// Tests van app/js/medicines.js: het CBG-bestand strikt lezen, sterkte
 // en kenmerken afleiden, zoeken. Alleen een verzonnen bestand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -87,10 +87,10 @@ test('sterkte uit de productnaam', () => {
   assert.equal(parseStrength('Proef 10 Grazax').text, null, 'geen eenheid midden in een woord');
 });
 
-test('sterkte: punt als decimaalteken of duizendtal (review PR #98, R1)', () => {
+test('sterkte: punt als decimaalteken of duizendtal', () => {
   const v = (name) => parseStrength(name).parts.map((p) => p.value);
   assert.deepEqual(v('Proefmiddel 0.5 mg, capsules'), [0.5], 'niet 5 mg: niet alleen het laatste cijferdeel');
-  // Na een voorloopnul is de punt een decimaalteken (review PR #98, R5).
+  // Na een voorloopnul is de punt een decimaalteken.
   assert.deepEqual(v('Proefmiddel 0.125 mg'), [0.125], 'niet 125 mg');
   assert.deepEqual(v('Proefpil 0.075 mg/0.020 mg tabletten'), [0.075, 0.02]);
   assert.deepEqual(v('Proefmiddel 1.200 microgram, tabletten'), [1200], 'duizendtal (B1)');
@@ -107,7 +107,7 @@ test('sterkte: punt als decimaalteken of duizendtal (review PR #98, R1)', () => 
   assert.equal(doseMgOf(derive({ name: 'Proefmiddel Codeïne 0.5 mg, tabletten', form: 'Tablet', substances: ['CODEINE'], excipients: [] })), 0.5);
 });
 
-test('Opiumwetrecept: lijst I en hennep wel, voorvoegsels niet (O2)', () => {
+test('Opiumwetrecept: lijst I en hennep wel, voorvoegsels niet', () => {
   const d = doc();
   assert.equal(byName(d, 'Proefmiddel Oxy').opium, true);
   assert.equal(byName(d, 'Proefspray hennep').opium, true);
@@ -116,7 +116,7 @@ test('Opiumwetrecept: lijst I en hennep wel, voorvoegsels niet (O2)', () => {
   assert.equal(byName(d, 'Proefperidon').opium, false);
 });
 
-test('art. 8 lid 2 onder a (O1): combinatie tot 100 mg vrij, anders kenmerk', () => {
+test('art. 8 lid 2 onder a: combinatie tot 100 mg vrij, anders kenmerk', () => {
   const d = doc();
   const combo = byName(d, 'Proefparacetamol/codeïne Test');
   assert.equal(combo.opium, false);
@@ -177,7 +177,7 @@ test('zoeken: naam, woord, stof, meer woorden; leeg niets', () => {
   assert.ok(t.search('codeine').items[0].name.startsWith('Proefmiddel Codeïne'), 'woord in de naam vóór alleen de stof');
   assert.equal(t.search('oxycodonhydro').items[0].name.startsWith('Proefmiddel Oxy'), true, 'op stof');
   assert.equal(t.search('codeïne 150').total, 1, 'alle woorden');
-  // Op de ATC-code of -naam alleen (review PR #98, R3).
+  // Op de ATC-code of -naam alleen.
   assert.ok(t.search('N02AA05').items.some((p) => p.name.startsWith('Proefmiddel Oxy')));
   assert.equal(t.search('n03ag01').total, 1);
   assert.ok(t.search('follitropin').total >= 1);

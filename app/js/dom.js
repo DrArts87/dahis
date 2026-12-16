@@ -42,11 +42,11 @@ export function symbol(id, cls = 'icon') {
   return svg;
 }
 
-// --- Invoer bewaren bij opnieuw tekenen (review PR #23 P1-1) -------------------
+// --- Invoer bewaren bij opnieuw tekenen -------------------
 //
 // Een veld is geheim als het een wachtwoordveld is of data-secret heeft
 // (herstelsleutel, groepen). Waarden gaan alleen terug binnen hetzelfde
-// formulier (zelfde formuliersleutel; review PR #23, tweede ronde) en in een
+// formulier (zelfde formuliersleutel) en in een
 // veld met hetzelfde id, hetzelfde type en dezelfde geheimmarkering: een
 // wachtwoord komt zo nooit in een gewoon tekstveld of in een ander formulier
 // met hetzelfde veld-id terecht. Werkt op alles met {id, type, value, dataset}, zodat het
@@ -76,7 +76,7 @@ export function restoreInputs(saved, inputs, formKey = null) {
   }
 }
 
-// --- Scrollpositie bewaren bij opnieuw tekenen (#32) ---------------------------
+// --- Scrollpositie bewaren bij opnieuw tekenen ---------------------------
 //
 // Alleen het middendeel (.inner) scrolt. Omdat elk tekenen het scherm opnieuw
 // opbouwt, gaat de positie terug op hetzelfde scherm (zelfde sleutel); op een
@@ -101,7 +101,7 @@ export function clearSecretInputs(inputs) {
   return n;
 }
 
-// --- Cursor bewaren bij opnieuw tekenen (#62) ----------------------------------
+// --- Cursor bewaren bij opnieuw tekenen ----------------------------------
 //
 // Opnieuw tekenen maakt nieuwe invoervelden. De focus gaat terug naar het veld
 // met hetzelfde id, maar zonder dit zou de cursor naar het begin springen
@@ -131,8 +131,7 @@ export function restoreCaret(caret, node) {
   }
 }
 
-// Afbeeldingen van de app, op één plek (plan invoerregels, groep R). Een
-// test controleert dat elk bestand bestaat en dat elk bestand in img/ hier
+// Afbeeldingen van de app, op één plek. Een test controleert dat elk bestand bestaat en dat elk bestand in img/ hier
 // staat. De service worker cachet ze met de rest (tools/release.py).
 export const IMAGES = Object.freeze({
   fern: 'img/varen-mos.png',

@@ -1,4 +1,4 @@
-// Tests van de invoerhulpen in app/js/dom.js (review PR #23 P1-1): geheime
+// Tests van de invoerhulpen in app/js/dom.js: geheime
 // velden wissen bij verbergen, en waarden alleen terugzetten in een veld van
 // hetzelfde type en dezelfde geheimmarkering. Nagebootste invoervelden met
 // {id, type, value, dataset}, zoals in de browser.
@@ -55,7 +55,7 @@ test('ander formulier met hetzelfde veld-id: niets terugzetten (Ontgrendelen →
   assert.equal(sameField.value, 'verzonnen wachtwoord');
 });
 
-// Scrollpositie (#32): terug op hetzelfde scherm, bovenaan op een ander scherm.
+// Scrollpositie: terug op hetzelfde scherm, bovenaan op een ander scherm.
 test('scrollpositie: zelfde scherm houdt de positie', () => {
   const saved = collectScroll({ scrollTop: 240 }, 'ready||settings|');
   const next = { scrollTop: 0 };
@@ -76,7 +76,7 @@ test('scrollpositie: zonder scrollgebied gebeurt er niets', () => {
   assert.doesNotThrow(() => restoreScroll(saved, null, 'a'));
 });
 
-// --- Cursor (#62) ----------------------------------------------------------------------------
+// --- Cursor ----------------------------------------------------------------------------
 
 function caretInput(id, value, start, end = start) {
   const node = { id, value, selectionStart: start, selectionEnd: end, selectionDirection: 'none', set: null };
@@ -84,7 +84,7 @@ function caretInput(id, value, start, end = start) {
   return node;
 }
 
-test('#62: de cursor blijft na opnieuw tekenen op zijn plek (geen omgekeerde letters)', () => {
+test('de cursor blijft na opnieuw tekenen op zijn plek (geen omgekeerde letters)', () => {
   const before = caretInput('patient-search', 'er', 2);
   const caret = collectCaret(before);
   assert.deepEqual(caret, { id: 'patient-search', start: 2, end: 2, direction: 'none' });
@@ -98,7 +98,7 @@ test('#62: de cursor blijft na opnieuw tekenen op zijn plek (geen omgekeerde let
   assert.deepEqual(shorter.set, [2, 4, 'none']);
 });
 
-test('#62: ander veld of veld zonder cursor: niets terugzetten, geen fout', () => {
+test('ander veld of veld zonder cursor: niets terugzetten, geen fout', () => {
   const caret = collectCaret(caretInput('a', 'x', 1));
   const other = caretInput('b', 'x', 0);
   restoreCaret(caret, other);

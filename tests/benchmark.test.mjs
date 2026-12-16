@@ -1,4 +1,4 @@
-// Tests van app/js/benchmark.js (meting van de controles, taak 6), met
+// Tests van app/js/benchmark.js (meting van de controles), met
 // kleine aantallen. Alleen nepinhoud.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,7 +41,7 @@ test('measureBackup maakt en opent een kleine nep-back-up; te groot geeft een fo
   assert.deepEqual(tooBig, { error: 'RangeError' });
 });
 
-test('E2: meting patiënten op een nep-opslag', async () => {
+test('meting patiënten op een nep-opslag', async () => {
   const { measurePatients } = await import('../app/js/benchmark.js');
   const r = await measurePatients({ count: 20 });
   for (const key of ['buildMs', 'readMs', 'createMs']) assert.ok(Number.isInteger(r[key]) && r[key] >= 0, key);

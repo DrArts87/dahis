@@ -1,5 +1,5 @@
 // Verzonnen CBG-bestand (metadata.csv) voor de tests van de naslag
-// geneesmiddelen (F1). Productnamen, houders en nummers zijn verzonnen; de
+// geneesmiddelen. Productnamen, houders en nummers zijn verzonnen; de
 // werkzame stoffen zijn namen uit de openbare wetteksten (Opiumwet, Regeling
 // Gmw art. 6.11) zodat de kenmerken te toetsen zijn.
 import { CBG_COLUMNS } from '../../app/js/medicines.js';

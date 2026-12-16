@@ -3,7 +3,7 @@
 // en de herstelsleutel die erbij hoort. Elke versie van de app moet dit
 // bestand kunnen terugzetten (tests/testbestand.test.mjs, tests/browser.mjs).
 //
-// Het bestand is bevroren bij het vaststellen van formaat 1 (plan E6, E6d):
+// Het bestand is bevroren bij het vaststellen van formaat 1 (E6d):
 // een test controleert de SHA-256. Alleen opnieuw draaien bij een bewuste
 // formaatwijziging, en dan voor een nieuw bestand van het nieuwe formaat
 // naast dit bestand; dit bestand blijft. Het oudere testbestand uit fase 1
@@ -15,7 +15,7 @@
 // Het bestand staat als tekst in JSON, want .dahis-bestanden weigert
 // tools/privacy_check.py terecht.
 //
-// Het script weigert een bestaand uitvoerbestand te overschrijven (#87).
+// Het script weigert een bestaand uitvoerbestand te overschrijven.
 //
 // Gebruik:  node tests/maak_testbestand.mjs
 import { refuseIfExists, writeNew } from './helpers/bevroren.mjs';

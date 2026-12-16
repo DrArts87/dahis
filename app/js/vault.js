@@ -370,7 +370,7 @@ function validateRoute(meta, secret) {
 }
 
 // `iterations`: standaard DEFAULT_ITERATIONS. De app geeft het nooit mee;
-// alleen tests kiezen een lagere waarde (issue #26), en ook dan geldt de
+// alleen tests kiezen een lagere waarde, en ook dan geldt de
 // grens van het formaat (§2.4).
 function wrapIterations(iterations = DEFAULT_ITERATIONS) {
   if (!isUint(iterations, MIN_ITERATIONS, MAX_ITERATIONS)) throw new FormatError('iterations buiten de grenzen');
@@ -573,8 +573,7 @@ async function findLastFullCheck(store, session) {
 // integrity_check voegt buildTx zelf toe als ze openstaan.
 //
 // Met `password` en een wachtwoordwrap met minder rondes dan de standaard
-// gebeurt in dezelfde transactie de KDF-upgrade (§12.2 stap 6, review PR
-// #23 P1-3): unlock en password_change/kdf_upgrade worden samen geschreven
+// gebeurt in dezelfde transactie de KDF-upgrade (§12.2 stap 6): unlock en password_change/kdf_upgrade worden samen geschreven
 // of geen van beide. De ruwe DK wordt binnen deze handeling opnieuw
 // ontsleuteld met een KEK uit het net ingevoerde wachtwoord en de huidige
 // kdf (§3.7); de nieuwe wrap krijgt een nieuwe salt_w en DEFAULT_ITERATIONS.
@@ -605,7 +604,7 @@ function sortedAudit(audit) {
 // Ontsleutelt het opgeslagen controlepunt en eist dat het dezelfde toestand
 // beschrijft als het controlepunt waarop de sessie voortbouwt. Zo valt een
 // controlepunt op dat na het ontgrendelen in de opslag is vervangen, ook met
-// dezelfde kid (review PR #9).
+// dezelfde kid.
 const CHECKPOINT_KEYS = ['seq', 'h', 'state', 'records', 'counter', 'write_keys_digest', 'keyring_digest'];
 
 async function checkStoredCheckpoint(store, session) {
@@ -631,7 +630,7 @@ export async function quickCheck(store, session) {
 // backup = true alleen vanuit inspectBackup(): daar is de opslag de inhoud van
 // een back-up waarvan het bestand al is geauthenticeerd, en staat het
 // controlepunt onversleuteld in die inhoud. Bewust niet geëxporteerd, zodat
-// geen aanroeper dit pad voor de echte opslag kan gebruiken (review PR #9).
+// geen aanroeper dit pad voor de echte opslag kan gebruiken.
 async function quickCheckInner(store, session, backup) {
   const cp = session.checkpointContent;
   if (!backup) await checkStoredCheckpoint(store, session);
@@ -740,7 +739,7 @@ export async function readAuditPage(store, session, { before = null, limit = AUD
   return { entries, next: start > 0 ? start + 1 : null };
 }
 
-// Laatste bevestigde externe kopie (formaat §11.3 stap 6; review keten R2):
+// Laatste bevestigde externe kopie (formaat §11.3 stap 6):
 // het tijdstip (ms) van de nieuwste regel verify_backup met detail confirmed
 // ná de laatste regel import, of null. meta.backup_confirmed_at is niet
 // beschermd en dient alleen als hint: ontbreekt hij, dan is er geen
@@ -763,8 +762,8 @@ export async function lastConfirmedBackup(store, session) {
 
 // --- Records ----------------------------------------------------------------------------
 
-// Hoogste schema dat deze app per bekend kind kan lezen (formaat §6.3, §14;
-// review keten R1). Een hoger schema komt van een nieuwere app: niet tonen en
+// Hoogste schema dat deze app per bekend kind kan lezen (formaat §6.3,
+// §14). Een hoger schema komt van een nieuwere app: niet tonen en
 // niet bewerken, maar melden dat de app eerst moet worden bijgewerkt. Een
 // onbekend kind (bijvoorbeeld test_*) wordt hier niet gecontroleerd.
 export const RECORD_SCHEMAS = Object.freeze({
@@ -785,15 +784,14 @@ async function openKnown(session, row) {
 }
 
 // De patiënt waar een record bij hoort, voor het veld patient_id in de
-// logregel (formaat §8.2; review keten R3).
+// logregel (formaat §8.2).
 export function patientIdOf(kind, id, data) {
   if (kind === 'patient') return id;
   return data && typeof data === 'object' ? uuidOf(data.patient_id) : null;
 }
 
 // Het patient_id van één versie, zonder het schema te controleren: ook van
-// een onbekend kind of een nieuwer schema (vernietigen, plan F2 en R1 van
-// plan fase 3). Alleen het patient_id komt terug; een verwijderde versie
+// een onbekend kind of een nieuwer schema (vernietigen). Alleen het patient_id komt terug; een verwijderde versie
 // geeft null.
 export async function patientIdOfRow(session, row) {
   const content = await openRecord((await session.subkeys(row.kid)).record, session.epochOf(row.kid), row);
@@ -813,7 +811,7 @@ export async function readRecord(store, session, id) {
 
 // Alle bewaarde versies van een record, oudste eerst; alleen lezen. Versies
 // worden nooit overschreven (§6.2), dus eerdere standen blijven te lezen
-// (review PR #56: tellerhistorie van de patiëntnummers).
+// (tellerhistorie van de patiëntnummers).
 export async function readRecordVersions(store, session, id) {
   const out = [];
   for (const row of versionsOf(store, id)) {
@@ -849,7 +847,7 @@ export async function putRecordTx(store, session, { id = uuid(), kind, data, sch
 // Meerdere records in één transactie (alles of niets), elk met een eigen
 // regel create of update. items: [{id?, kind, data, schema?, detail?}] (0.5.2:
 // voorschrijver en handtekening samen). `detail` is een vaste code bij een
-// nieuwe versie, zoals `correction` (E3, R7: een fout herstellen).
+// nieuwe versie, zoals `correction` (een fout herstellen).
 export async function putRecordsTx(store, session, { items, now }) {
   if (!Array.isArray(items) || items.length === 0) throw new FormatError('Geen records');
   const records = items.map((it) => {
@@ -894,9 +892,9 @@ export async function destroyRecordTx(store, session, { id, patientId = null, no
   });
 }
 
-// Meerdere records in één transactie vernietigen (E3: een dossier op verzoek
+// Meerdere records in één transactie vernietigen (een dossier op verzoek
 // van de patiënt), met per record een regel destroy zonder inhoud. patientId
-// komt in elke regel (formaat §8.2, review keten R3), zodat de koppeling met
+// komt in elke regel (formaat §8.2), zodat de koppeling met
 // de patiënt na het vernietigen in het log blijft.
 export async function destroyRecordsTx(store, session, { ids, patientId = null, now }) {
   if (!Array.isArray(ids) || ids.length === 0) throw new FormatError('Geen records');
@@ -1229,7 +1227,7 @@ export async function verifyBackupTx(store, session, { detail = 'equal', now } =
   return buildTx(store, session, { auditItems: [{ action: 'verify_backup', detail }], putMeta, now: at });
 }
 
-// Bevestigde externe kopie (§11.3 stap 6, issue #24): de gebruiker vinkt na
+// Bevestigde externe kopie (§11.3 stap 6): de gebruiker vinkt na
 // het downloaden aan dat het bestand op de afgesproken plek staat. Een regel
 // verify_backup met detail confirmed en backup_confirmed_at, in één
 // transactie. Er wordt niets aan het bestand gecontroleerd: het is een
@@ -1241,7 +1239,7 @@ export async function confirmBackupTx(store, session, { now } = {}) {
   });
 }
 
-// --- Werkstand (§5.4, #76) ------------------------------------------------------------
+// --- Werkstand (§5.4) ------------------------------------------------------------
 
 // Schrijft de werkstand in meta (overschrijft de vorige): één versleuteling
 // binnen de reservering, geen auditregel, geen nieuw controlepunt. Weigert
