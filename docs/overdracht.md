@@ -180,13 +180,15 @@ Open issues (2026-12-16):
 - #54 (fase 3), #73 (alle patiënten sorteren), #77 (tekengrootte);
 - #92 (dosering met NHG-Tabel 25, na fase 3), #93 (hele verpakkingen, na
   fase 3);
-- #105 (canvas: kop, lint en randen één keer), #109 (NHG-Tabel 4 versie 6);
+- #105 (canvas: kop, lint en randen één keer; sluit met de docs-PR),
+  #109 (NHG-Tabel 4 versie 6);
 - #104, #106 en #111 sluiten met de merge van de derde refactorstap.
 
 Ontwerpcanvas: op Productie staan alle schermen, met in de titel de versie
 waarin ze voor het laatst veranderden. Ze zijn met een hulpscript uit de app
-gehaald (wegwerpprofiel, verzonnen gegevens; buiten de repository). Kop en
-lint staan nog in elk scherm apart (#105).
+gehaald (wegwerpprofiel, verzonnen gegevens; buiten de repository). Kop,
+lint en randen staan één keer op de pagina *Onderdelen* en elk scherm laadt
+ze in (#105, [werkwijze](ui/ontwerpcanvas.md#gedeelde-onderdelen)).
 
 ## Openstaande beslissingen
 

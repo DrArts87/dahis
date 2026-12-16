@@ -24,6 +24,8 @@ kop en lint).
     houden hun versie. Zo is per release te zien wat er anders is.
   - **Voorstellen**: ontwerpen in uitvoering, met het issuenummer in de
     titel, bijvoorbeeld *#29 Instellingen – voorstel*.
+  - **Onderdelen**: de vaste delen die elk scherm inlaadt (zie
+    *Gedeelde onderdelen*).
   - **Archief**: de opmerkingsdraden van afgeronde of afgewezen voorstellen,
     met een korte notitie. Oude versies van schermen worden niet bewaard (het
     canvas houdt zelf een versiegeschiedenis bij).
@@ -31,6 +33,42 @@ kop en lint).
   scrollen ertoe doet.
 - Stijl: kleuren uit `app/css/app.css`, teksten uit `app/js/i18n/nl.js`,
   iconen uit `app/index.html`, varen en randen uit `app/img/`.
+
+## Gedeelde onderdelen
+
+Kop, lint en randen staan één keer op het canvas, op de pagina
+*Onderdelen*. Een scherm kopieert ze niet, maar laadt ze in en geeft alleen
+door wat bij dat scherm hoort. Wijzig je een onderdeel, dan verandert het
+op alle schermen tegelijk. De onderdelen volgen de functies in
+`app/js/views/common.js`, zodat canvas en code naast elkaar te leggen zijn.
+
+| Onderdeel | In de app | Instellingen |
+|---|---|---|
+| `Onderdeel-Kop.dc.html` | `header()` | `titel`; `terug` (`actief`, `uit` of `geen`) met `terug-label` voor de schermlezer; `zoeken` (`actief`, `uit` of `geen`); `chip`; `regel` met `regel-stijl` (`groot` voor de hoogte van een patiëntregel); of de patiëntregel: `patient-naam`, `patient-rest`, `patient-teken` en `patient-geslacht` |
+| `Onderdeel-Lint.dc.html` | `nav()` | `actief` (`dossier`, `soep`, `medicatie`, `meer` of `geen`); `patient` (zonder patiënt zijn Dossier, SOEP en Medicatie vervaagd) |
+| `Onderdeel-Randen.dc.html` | de randen in `page()` | geen: boven en onder in de inhoud |
+
+De bestanden staan naast de schermen en niet in een eigen map: het canvas
+laadt een onderdeel alleen uit dezelfde map als het scherm.
+
+Een scherm gebruikt ze zo (verzonnen voorbeeld):
+
+```html
+<dc-import name="Onderdeel-Kop" titel="Logboek" terug="actief"
+  terug-label="Terug naar Gegevens" zoeken="actief"
+  hint-size="390px,112px"></dc-import>
+<main …><dc-import name="Onderdeel-Randen" hint-size="100%,100%"></dc-import>…</main>
+<dc-import name="Onderdeel-Lint" actief="meer" patient="{{ false }}"
+  hint-size="390px,78px"></dc-import>
+```
+
+- Een **nieuw scherm** laadt kop, lint en randen in en kopieert ze nooit.
+- Een **wijziging aan een onderdeel** (een knop, een kleur, een label) gaat
+  als voorstel: een kopie van het onderdeel op *Voorstellen*, met het
+  issuenummer in de titel. Na de merge komt de wijziging in het onderdeel
+  op *Onderdelen*, en daarmee op alle schermen.
+- Schermen zonder kop (opstarten, vergrendeld, al geopend) en de pagina's
+  *Voorstellen* en *Archief* gebruiken de onderdelen niet.
 
 ## Regels
 
@@ -70,11 +108,13 @@ kop en lint).
    veranderen. De opmerkingsdraden van het voorstel gaan met een korte
    notitie naar Archief (#48).
 
-**Uitzondering**: raakt een PR iets wat op alle schermen staat (kop, lint,
-kleuren, zoals #32), dan werkt Claude alle schermen op Productie in één keer
-bij. Dat gebeurt met een hulpscript dat de schermen uit de echte app haalt
-(wegwerpprofiel, verzonnen gegevens; buiten de repository, zoals de andere
-Playwright-scripts); de PR noemt dat.
+**Uitzondering**: raakt een PR kop, lint of randen, dan verandert alleen het
+onderdeel op *Onderdelen*; de schermen volgen vanzelf. Raakt een PR iets
+anders wat op alle schermen staat (zoals de kleuren van de inhoud), dan
+werkt Claude alle schermen op Productie in één keer bij met een hulpscript
+dat de schermen uit de echte app haalt (wegwerpprofiel, verzonnen gegevens;
+buiten de repository, zoals de andere Playwright-scripts). Dat script laat
+kop, lint en randen als onderdeel staan. De PR noemt dat.
 
 Het canvas is een kopie van de app en kan dus achterlopen. Twijfel je,
 vergelijk dan de versie in de titel met *Meer → Over deze app*.
