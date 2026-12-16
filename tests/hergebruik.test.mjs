@@ -262,9 +262,11 @@ test('imports zoeken: elke schrijfwijze van een relatieve import telt', () => {
     "export { PatientsPart } from './patients.js';",
     "const m = await import('./patients.js');",
     "import { AppController } from '../controller.js';",
+    "import './shared.js'; import { PatientsPart } from './patients.js';",
   ];
   for (const form of forms) assert.equal(partBoundaryViolations(form).length, 1, form);
   assert.deepEqual(relativeImports("import { x } from './shared.js';\nimport { y } from '../fields.js';"), ['./shared.js', '../fields.js']);
+  assert.deepEqual(relativeImports("import './a.js'; import { b } from './b.js'; export { c } from \"./c.js\";").sort(), ['./a.js', './b.js', './c.js']);
 });
 
 test('schermhulpen staan alleen in views/common.js', () => {
