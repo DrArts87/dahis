@@ -9,7 +9,7 @@ const REFERENCE = /(\/\/|^\s*\/?\*).*?(#\d+|\breview\b|\bPR\b|\b[RPWIEDB]\d+\b)/
 
 // Bij opschonen het getal verlagen; een nieuw bestand staat hier niet en heeft er dus 0.
 const ALLOWED = Object.freeze({
-  'js/app.js': 71,
+  'js/app.js': 8,
   'js/benchmark.js': 1,
   'js/controller.js': 81,
   'js/crypto.js': 5,
@@ -23,7 +23,15 @@ const ALLOWED = Object.freeze({
   'js/settings.js': 2,
   'js/signature.js': 1,
   'js/store.js': 3,
+  'js/update.js': 1,
   'js/vault.js': 15,
+  'js/views/common.js': 14,
+  'js/views/context.js': 7,
+  'js/views/dossier.js': 11,
+  'js/views/more.js': 8,
+  'js/views/patients.js': 9,
+  'js/views/prescriber.js': 10,
+  'js/views/unlock.js': 3,
   'sw.js': 4,
 });
 
@@ -33,7 +41,8 @@ function count(path) {
 
 function sources() {
   const dir = new URL('../app/js/', import.meta.url);
-  const files = readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => ['js/' + f, new URL(f, dir)]);
+  const files = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js') && !f.startsWith('i18n/'))
+    .sort().map((f) => ['js/' + f, new URL(f, dir)]);
   return files.concat([['sw.js', new URL('../app/sw.js', import.meta.url)]]);
 }
 

@@ -19,8 +19,10 @@ import {
 } from '../app/js/io.js';
 
 const JS_DIR = new URL('../app/js/', import.meta.url);
-const SOURCES = readdirSync(JS_DIR).filter((f) => f.endsWith('.js'))
+const SOURCES = readdirSync(JS_DIR, { recursive: true }).filter((f) => f.endsWith('.js') && !f.startsWith('i18n/')).sort()
   .map((name) => ({ name, text: readFileSync(new URL(name, JS_DIR), 'utf8') }));
+// De schermen: app.js kiest en tekent, views/ bevat de schermen zelf.
+const SCREEN_TEXT = SOURCES.filter((s) => s.name === 'app.js' || s.name.startsWith('views/')).map((s) => s.text).join('\n');
 
 // Patroon → het enige bestand waar het mag staan.
 const SINGLE_HOME = [
@@ -51,16 +53,16 @@ test('een gedeelde regel staat in één bestand', () => {
 test('geen vaste getallen of formatters naast de gedeelde', () => {
   for (const s of SOURCES) {
     assert.ok(!/\{ min: 14 \}/.test(s.text), s.name + ': minimale wachtwoordlengte uit crypto.js');
-    assert.ok(!/new Intl\.NumberFormat\('nl-NL'\)\.format/.test(s.text), s.name + ': count() in app.js');
-    assert.ok(!/const fmt = new Intl\.NumberFormat/.test(s.text), s.name + ': count() in app.js');
+    assert.ok(!/new Intl\.NumberFormat\('nl-NL'\)\.format/.test(s.text), s.name + ': count() in views/common.js');
+    assert.ok(!/const fmt = new Intl\.NumberFormat/.test(s.text), s.name + ': count() in views/common.js');
   }
-  const app = SOURCES.find((s) => s.name === 'app.js').text;
-  assert.equal((app.match(/new Intl\.NumberFormat\(/g) || []).length, 2, 'app.js: COUNT_FORMAT en number()');
-  assert.equal((app.match(/type: 'file'/g) || []).length, 1, 'app.js: bestandskiezers via filePicker()');
-  assert.equal((app.match(/new FileReader|\.arrayBuffer\(\)|\.text\(\)/g) || []).length, 0, 'app.js: bestanden via io.js');
-  assert.equal((app.match(/class: 'row-btn'/g) || []).length, 1, 'app.js: regels in een lijst via rowButton()');
-  assert.equal((app.match(/novalidate: true/g) || []).length, 3, 'app.js: form(), editForm() en het voorschrijversformulier (wacht op de handtekening)');
-  assert.equal((app.match(/ui\.lockedMode = /g) || []).length, 1, 'app.js: setLockedMode()');
+  const app = SCREEN_TEXT;
+  assert.equal((app.match(/new Intl\.NumberFormat\(/g) || []).length, 2, 'schermen: COUNT_FORMAT en number()');
+  assert.equal((app.match(/type: 'file'/g) || []).length, 1, 'schermen: bestandskiezers via filePicker()');
+  assert.equal((app.match(/new FileReader|\.arrayBuffer\(\)|\.text\(\)/g) || []).length, 0, 'schermen: bestanden via io.js');
+  assert.equal((app.match(/class: 'row-btn'/g) || []).length, 1, 'schermen: regels in een lijst via rowButton()');
+  assert.equal((app.match(/novalidate: true/g) || []).length, 3, 'schermen: form(), editForm() en het voorschrijversformulier (wacht op de handtekening)');
+  assert.equal((app.match(/ui\.lockedMode = /g) || []).length, 1, 'schermen: setLockedMode()');
   const controller = SOURCES.find((s) => s.name === 'controller.js').text;
   assert.equal((controller.match(/this\.say\('dossier\.invalid'\)/g) || []).length, 1, 'controller.js: rejectItem()');
   assert.equal((controller.match(/this\.state\.(patients|dossier)\.find\(/g) || []).length, 2, 'controller.js: patientById() en itemById()');
@@ -186,7 +188,7 @@ test('teksten met grenzen: dezelfde tekst als vóór de parameters', async () =>
   assert.equal(t('dossier.error.date', limits), 'Geen geldige datum (niet in de toekomst, niet vóór 1900).');
   assert.equal(t('retention.until', { date: '01-01-2046', years: RETENTION_YEARS }),
     'Ten minste tot 01-01-2046: 20 jaar na de laatste wijziging (WGBO)');
-  const app = readFileSync(new URL('../app/js/app.js', import.meta.url), 'utf8');
+  const app = SCREEN_TEXT;
   assert.match(app, /mib: MAX_BACKUP_BYTES \/ \(1024 \* 1024\)/);
   assert.match(app, /year: EARLIEST_DATE\.slice\(0, 4\)/);
 });

@@ -16,7 +16,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.3';
-const CODE_HASH = '2c835c38b91efaa19f9a35d25de393ad005dd748207db57ad62a3825dc23981c';
+const CODE_HASH = '0dccdcb8bf698fe8d7035a8aabe1f1fdae0e785908c18d2d2d0963ab550cb6b0';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -27,13 +27,14 @@ const FILES = {
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
   'index.html': '4cd8cfaca12e801a2d7ad780f821764cdd4cf8db9f63602d54d20f2118c65468',
-  'js/app.js': 'd085f21b8a9ad589bf19037a99e7fae08e4de89553175c47c21ac1f9419a36ca',
+  'js/app.js': '124fb374d5eeb5099041fd28b02e314930a9190e9eca19e8fc8995acd1920146',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
   'js/controller.js': '894eed850de0bb095db2c1174eff28cc0f2c043fc4aa6fc0b4194fba077fad5a',
   'js/crypto.js': '7aa21ad9a38dfcf7b1406d23874205cb157be3d2ccd6601f7f0a27faa64865fe',
   'js/dom.js': '8bcda80a0c15a8172b4d9961007ad9a9fd4731f367f78c773ac49788bd05d2bc',
   'js/dossier.js': '4415c51c7a67c987820aa9b3d7379db0a0642215d08da5f87e65bbdadf9557dd',
   'js/fields.js': 'eaf6488605b3794b27bb5baf0706ee1915de5682cf53ee1e634f58691c3f5f93',
+  'js/frame.js': 'b9c0073550e85bbf81c4c9ddec3b0bdd252fd7d6e8470dafae70f8af7a6aa14b',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
   'js/i18n/nl.js': '3e0444a800b486e5041446fb42b470691b5bd3bc6cf5b3fb9a8372a1df29d0e8',
   'js/icpc.js': '0321a833e5632de0b7992661c5671970ddc26551d9fc6cdeab32b3c10c65b6b1',
@@ -48,7 +49,17 @@ const FILES = {
   'js/settings.js': '21880f5f06ea53f9a24784bb19fe1b37c90df2ebec1abb4b28c3482892dffa6e',
   'js/signature.js': 'a0d2348f43f2b92c129e31f6fa86d1470266ab7dd0bdd5de4ec3784bc7931304',
   'js/store.js': '468345787c0d2c44ef9c5e22259ef730ca86b0f03a53121f78ccdd8343237422',
+  'js/update.js': 'be99b9f36b92fcf829c49bac2cb6425a162e5cb2abc3dbd6b04cf5c624261add',
   'js/vault.js': '01503068f23c5e4c7a4d32c84393fab44a89ffa17fd29520dfee282eae1cc1b1',
+  'js/views/common.js': '4722cb949967e1e939ea90398fd61eaa2607538184c5c23b07dd5a93f4fb9d42',
+  'js/views/context.js': '1ee55e2d10329b802edd7aa5c685eae4f0e61dc95f76547f6299202a7da9d28e',
+  'js/views/dossier.js': 'bccf3f5b05e4fb760a21d814a4b5c81afcfcb10d4dea52981dae25ca596ec4f9',
+  'js/views/medication.js': '1955c496632c16b9999cfa948bd38207962fd0093a52717910cfc10a918eca2c',
+  'js/views/more.js': 'a18119e30291542b6ffb446a6ac7d28ec2b0a9af3c54bfcec0f511c8c8a8afed',
+  'js/views/naslag.js': 'f421d194fc89058b712f71fb0379e7da8b44d464c86e03008626b94182f89cf7',
+  'js/views/patients.js': 'be3bc32029db062d476b79bd5c5c7abb9dc6e8438efd1ba0532a1c40e7e452d1',
+  'js/views/prescriber.js': '5633c0e64d08f788c2823dfceb493505349e7d00cc4bc57f59a59cb61fd01b1d',
+  'js/views/unlock.js': '955223505638e5bc78bfd93bdc3fc3de19be925fb6a719182593849d918b247e',
   'js/wetlijsten.js': '1d4c3c6f07df39ba1aa72f3294b8bef009c04378ab046ac8dc19fec723cc92d3',
   'manifest.webmanifest': 'f40056063d21cbfdf42cbf89d93f8d737f421ca41d3b789f34eab206e8e9a606',
   'naslag/nhg-04-v5.js': '068bd0fd2be2c90b76fa3998d8d7adba9bf23eec4db6f28ce1052a72f61a19e9',
