@@ -226,7 +226,7 @@ en `Onderdeel-Randen`.
   F3 biedt een selectie: per dag, om de dag, per week, per 2 weken, per
   maand, per 3 maanden en per jaar, met de memocode uit de tabel. Of de
   volledige lijst nodig is, en hoe (meegeleverd of in te laden onder fair
-  use), volgt later (issue voorstellen).
+  use), volgt later: #115.
 - Medicatie in het afdrukbare dossieroverzicht (E4, in F4).
 
 ## Risico's
