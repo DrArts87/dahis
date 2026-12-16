@@ -39,7 +39,7 @@ import { defaultSettings } from './settings.js';
 import { measureChecks, measureBackup, measurePatients } from './benchmark.js';
 import { PATIENT_DATA_STATES } from './patientstore.js';
 import { NaslagStore } from './naslag.js';
-import { WORK_SUBS, SECRET_SUBS, PATIENT_SUBS, loadedScreen, emptyLoaded } from './screens.js';
+import { WORK_SUBS, SECRET_SUBS, PATIENT_SUBS, loadedScreen, loadedTab, emptyLoaded } from './screens.js';
 import { sha256Hex } from './medicines.js';
 import { MAX_WORK_FIELD, defaultWork, normalizeWork, patientFormClear, noItem, noMedForm } from './controller/shared.js';
 import { UnlockPart } from './controller/unlock.js';
@@ -438,7 +438,7 @@ export class AppController {
     const leave = this.leaveLoaded(this.state.work.sub);
     const token = ++this.loadToken;
     this.loadedOpen = sub;
-    this.set(Object.assign({}, leave, { work: { tab: screen.tab, sub, form: null }, [screen.state]: initial }));
+    this.set(Object.assign({}, leave, { work: { tab: loadedTab(screen, target), sub, form: null }, [screen.state]: initial }));
     const ok = await screen.read(this, token, target);
     const current = token === this.loadToken;
     if (!ok && current && this.state.view === 'ready' && this.state.work.sub === sub) {

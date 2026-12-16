@@ -7,7 +7,7 @@ import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import { readAmount, readWhole } from '../fields.js';
 import {
-  DAYPARTS, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, reasonCodes, reasonText,
+  DAYPARTS, DOSE_PERIODS, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, reasonCodes, reasonText,
   startAhead, treatmentState, unitCodes, unitText, currentAgreement,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
@@ -16,7 +16,7 @@ import {
   backLink, button, count, editForm, focusFirstError, formInput, hintFor, knownError, kv, openPatient, page, rowButton,
   workValue,
 } from './common.js';
-import { closePatientBack, itemRow, patientHeader } from './dossier.js';
+import { closePatientBack, itemRow, patientHeader, versionsButton } from './dossier.js';
 import { standText } from './naslag.js';
 import { searchScreen } from './patients.js';
 
@@ -290,7 +290,7 @@ export function treatmentScreen() {
   const group = app.openTreatment();
   const today = app.today();
   const state = group.problem ? 'problem' : treatmentState(group, today);
-  const shown = app.targetAgreement(group) || group.chain[group.chain.length - 1] || null;
+  const shown = app.shownAgreement();
   const isCurrent = shown && currentAgreement(group, today) && currentAgreement(group, today).id === shown.id;
   const d = shown ? shown.data : null;
   const canAct = shown && (state === 'active' || state === 'planned');
@@ -322,6 +322,7 @@ export function treatmentScreen() {
       group.problem ? el('p', { class: 'muted' }, t('med.problemOpen'))
         : el('section', { class: 'card' }, historyList(group, today)),
       el('p', { class: 'hint' }, t('med.historyHint')),
+      shown ? versionsButton(shown.id, 'agreement') : null,
     ],
     navbar: true,
   });
@@ -426,7 +427,11 @@ function updatePreview() {
   node.textContent = text ? t('med.preview', { text }) : '';
 }
 
-const PER_OPTIONS = [['day', k('med.per.day')], ['week', k('med.per.week')], ['dayparts', k('med.per.dayparts')]];
+const PER_LABEL = {
+  day: k('med.per.day'), other_day: k('med.per.other_day'), week: k('med.per.week'), two_weeks: k('med.per.two_weeks'),
+  month: k('med.per.month'), three_months: k('med.per.three_months'), year: k('med.per.year'),
+};
+const PER_OPTIONS = DOSE_PERIODS.map((per) => [per, PER_LABEL[per]]).concat([['dayparts', k('med.per.dayparts')]]);
 const DAYPART_LABEL = { morning: k('med.daypart.morning'), noon: k('med.daypart.noon'), evening: k('med.daypart.evening'), night: k('med.daypart.night') };
 
 function doseGroup(start) {

@@ -26,7 +26,7 @@ import { icpcDocument, ICPC_KEY } from '../app/js/icpc.js';
 import { MED_KIND, OTHER_KIND, EPISODE_KIND } from '../app/js/dossier.js';
 import { AGREEMENT_KIND, REQUEST_KIND, validateAgreement, validateRequest } from '../app/js/medication.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, MAX_PATIENT_NUMBER } from '../app/js/patient.js';
-import { LOADED_SCREENS, SCREENS, WORK_SUBS as REGISTER_SUBS } from '../app/js/screens.js';
+import { LOADED_SCREENS, SCREENS, WORK_SUBS as REGISTER_SUBS, loadedTab } from '../app/js/screens.js';
 
 const PASSWORD = 'correct paard batterij nietje';
 const PASSWORD2 = 'een heel ander wachtwoord 2';
@@ -3729,7 +3729,7 @@ test('eachLatestRecord geeft elk record door zodra het ontsleuteld is', async ()
 // --- Laadschermen uit het register (screens.js) -----------------------------------------------
 // Eén set routes voor elk laadscherm. Een nieuw laadscherm in het register
 // moet hier een doel krijgen; daarna gelden alle routes vanzelf.
-const LOADED_TARGETS = Object.freeze({ 'dossier-log': [null], versions: ['patient', 'item'], audit: [null] });
+const LOADED_TARGETS = Object.freeze({ 'dossier-log': [null], versions: ['patient', 'item', 'agreement'], audit: [null] });
 
 function loadedRule(app, label, { loading = false } = {}) {
   const sub = app.state.work.sub;
@@ -3754,8 +3754,15 @@ function gateReads(app) {
   return () => { release(); delete app.guard; };
 }
 
+// Een gegeven en een behandeling met een afspraak, beide geopend.
 async function loadedApp() {
   const { dev, app, patientId } = await dossierApp();
+  app.showItemForm(EPISODE_KIND, 'new');
+  assert.equal(await app.saveItem({ name: 'Proefepisode', icpc_code: 'R96', start_date: '2026-11-25' }), true);
+  const episodeId = app.state.openItemId;
+  app.showMedForm('new');
+  assert.equal(await app.saveAgreement({ product: MED_PRODUCT, dose: MED_DOSE, episode_id: episodeId, start_date: '2026-11-25' }), true);
+  app.showTreatment(app.medicationGroups()[0].treatmentId);
   app.showItemForm(MED_KIND, 'new');
   assert.equal(await app.saveItem(HYP_INPUT), true);
   return { dev, app, patientId, itemId: app.state.openItemId };
@@ -3799,14 +3806,15 @@ test('laadschermen: openen, weigeren via showScreen, terugknop, loepje, bezig en
       loadedRule(app, label + ': open');
       if (sub === 'versions') {
         assert.equal(app.state.versions.target, target, label + ': doel');
-        assert.equal(app.state.versions.id, target === 'item' ? itemId : app.state.openPatientId, label + ': record');
+        const record = { item: itemId, patient: app.state.openPatientId, agreement: app.shownAgreement() && app.shownAgreement().id };
+        assert.equal(app.state.versions.id, record[target], label + ': record');
       }
       assert.equal(app.state.work.sub, sub);
-      assert.deepEqual(app.currentScreen(), { tab: screen.tab, sub, versions: target }, label + ': currentScreen');
+      assert.deepEqual(app.currentScreen(), { tab: loadedTab(screen, target), sub, versions: target }, label + ': currentScreen');
 
       app.showScreen(parent.tab, parent.sub);
       loadedRule(app, label + ': terugknop');
-      app.showScreen(screen.tab, sub);
+      app.showScreen(loadedTab(screen, target), sub);
       assert.equal(app.state.work.sub, parent.sub, label + ': showScreen weigert');
 
       await app.openLoaded(sub, target);
@@ -3854,7 +3862,8 @@ test('laadschermen: na vergrendelen en ontgrendelen opnieuw geladen of het scher
       assert.equal(await again.unlock({ password: PASSWORD }), true, label);
       for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
       const screen = LOADED_SCREENS[sub];
-      const expected = screen.reopen ? sub : screen.parentAfterUnlock({ item: target === 'item' });
+      // Na ontgrendelen komt een scherm van het tabblad Medicatie terug als het overzicht.
+      const expected = screen.reopen ? sub : loadedTab(screen, target) === 'medication' ? null : screen.parentAfterUnlock({ item: target === 'item' });
       assert.equal(again.state.work.sub, expected, label + ': scherm na ontgrendelen');
       loadedRule(again, label + ': ontgrendeld');
       await again.lock();
@@ -4076,4 +4085,39 @@ test('medicatie corrigeren: zelfde afspraak met detail correction, niet meer na 
   assert.equal(app.canCorrect(first.id), false);
   assert.equal(app.showMedForm('correct'), false);
   assert.equal(app.state.message.key, 'med.correctBlocked');
+});
+
+test('eerdere versies van een afspraak: gecorrigeerd en vervallen, terug naar de behandeling', async () => {
+  const { app, episodeId } = await medicationApp('2027-03-01');
+  assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);
+  const treatmentId = onlyGroup(app).treatmentId;
+  app.showTreatment(treatmentId);
+  app.showMedForm('change');
+  assert.equal(await app.saveAgreement({ dose: MED_DOSE, start_date: '2027-03-15', reason_code: '5', confirm_start: true }), true);
+  const planned = onlyGroup(app).chain[1].id;
+  app.showTreatment(treatmentId);
+  app.showMedForm('correct');
+  assert.equal(await app.saveAgreement({ instructions: 'proefopmerking' }), true);
+  const first = app.shownAgreement();
+  assert.equal(await app.openLoaded('versions', 'agreement'), true);
+  assert.deepEqual(app.state.work, { tab: 'medication', sub: 'versions', form: null });
+  assert.deepEqual(app.state.versions.list.map((v) => v.type), ['corrected', 'created']);
+  assert.equal(app.state.versions.id, first.id);
+  app.showTreatment(treatmentId);
+  app.showMedForm('stop');
+  assert.equal(await app.saveAgreement({ start_date: '2027-03-05', reason_code: '10', confirm_start: true, confirm_cancel: true }), true);
+  app.state.medTreatmentId = treatmentId;
+  const group = onlyGroup(app);
+  assert.equal(group.cancelled[0].id, planned);
+  app.state.versions = null;
+  app.loadedOpen = null;
+  // De vervallen afspraak zelf: versie 2 heet vervallen.
+  app.state.versions = { id: planned, target: 'agreement', kind: null, list: null };
+  app.loadedOpen = 'versions';
+  app.state.work = { tab: 'medication', sub: 'versions', form: null };
+  const token = ++app.loadToken;
+  assert.equal(await app.readVersions(token, 'agreement'), true);
+  assert.deepEqual(app.state.versions.list.map((v) => v.type), ['cancelled', 'created']);
+  const parent = LOADED_SCREENS.versions.parent(app, 'agreement');
+  assert.deepEqual(parent, { tab: 'medication', sub: 'med-treatment' });
 });

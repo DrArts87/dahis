@@ -4,7 +4,7 @@ import { el, symbol } from '../dom.js';
 import { t } from '../i18n.js';
 import { MULTIPLE_BIRTH, displayName, formatDate, PATIENT_KIND } from '../patient.js';
 import { RETENTION_YEARS, MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, overviewNameData, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL } from '../dossier.js';
-import { AGREEMENT_KIND, REQUEST_KIND } from '../medication.js';
+import { AGREEMENT_KIND, REQUEST_KIND, doseText, reasonText } from '../medication.js';
 import { app, k, render, ui } from './context.js';
 import { NAV, auditLabel, backLink, button, dateTime, editForm, emptyState, field, focusFirstError, form, formInput, go, goSub, header, knownError, listItem, logList, openPatient, page, rowButton, value, workValue } from './common.js';
 import { RELATION_LABEL, codeLabel, patientLine, searchScreen } from './patients.js';
@@ -247,7 +247,7 @@ export function itemScreen() {
 
 // Ingang bij een gegeven of de persoonsgegevens; alleen als er een eerdere
 // versie is.
-function versionsButton(id, target) {
+export function versionsButton(id, target) {
   const n = app.versionCount(id);
   if (n < 2) return null;
   return button(t('versions.open', { n }), () => { ui.closing = false; app.say(null); app.openLoaded('versions', target); }, 'secondary');
@@ -261,6 +261,21 @@ function versionRows(kind, d) {
   const flag = d.attention ? t('common.yes') : t('common.no');
   if (kind === PATIENT_KIND) {
     return personalRows(d, 'full').map(([key, v]) => [key, Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : (v || '')]);
+  }
+  if (kind === AGREEMENT_KIND) {
+    const ep = app.state.dossier.find((it) => it.id === d.episode_id);
+    const reason = d.reason_code ? (reasonText(d.reason_code, d.reason_version) || d.reason_code) : '';
+    return [
+      [k('med.field.product'), d.product ? d.product.name : ''],
+      [k('med.field.dose'), d.stopped ? t('med.stoppedWord') : doseText(d.dose)],
+      [k('med.field.instructions'), d.instructions || ''],
+      [k('med.field.start'), date(d.start_date)],
+      [k('med.field.end'), date(d.end_date)],
+      [k('med.field.episode'), ep ? ep.data.icpc_code + ' · ' + ep.data.name : ''],
+      [k('med.field.reason'), [reason, d.reason_text].filter(Boolean).join(' · ')],
+      [k('med.field.agreementDate'), date(d.agreement_date)],
+      [k('med.status.cancelled'), d.cancelled ? t('common.yes') : t('common.no')],
+    ];
   }
   if (kind === EPISODE_KIND) {
     return [
@@ -289,6 +304,7 @@ function versionRows(kind, d) {
 const VERSION_TYPE = {
   created: k('versions.type.created'), updated: k('versions.type.updated'), corrected: k('versions.type.corrected'),
   closed: k('versions.type.closed'), reopened: k('versions.type.reopened'), deleted: k('versions.type.deleted'),
+  cancelled: k('versions.type.cancelled'),
 };
 
 function emptyText(v) {
@@ -322,7 +338,9 @@ function versionCard(kind, v, older, current) {
 export function versionsScreen() {
   const vs = app.state.versions;
   const target = vs ? vs.target : (app.openItem() ? 'item' : 'patient');
-  const back = target === 'item' && app.openItem()
+  const back = target === 'agreement'
+    ? backLink(t('med.treatment'), () => { app.say(null); app.showTreatment(app.state.medTreatmentId); })
+    : target === 'item' && app.openItem()
     ? backLink(app.openItem().kind === EPISODE_KIND ? t('dossier.episode') : t('dossier.hypersensitivity'), () => {
       goSub('item');
     })

@@ -84,7 +84,20 @@ export const MAX_TIMES = 24;
 export const MAX_DURATION_DAYS = 366;
 const MAX_SUBSTANCES = 20;
 export const DOSE_TYPES = Object.freeze(['frequency', 'dayparts']);
-export const DOSE_PERIODS = Object.freeze(['day', 'week']);
+// Tijdseenheden van de frequentie: een selectie uit NHG-Tabel 25 versie 12
+// (Tijdseenheden), met de memocode uit die tabel. `days` is de lengte voor
+// de hoeveelheid; bij een maand of jaar is die niet vast, en vult de arts
+// de hoeveelheid zelf in.
+export const DOSE_PERIOD_TABLE = Object.freeze({
+  day: Object.freeze({ code: 'D', days: 1, text: k('med.dose.per.day') }),
+  other_day: Object.freeze({ code: 'O', days: 2, text: k('med.dose.per.other_day') }),
+  week: Object.freeze({ code: 'W', days: 7, text: k('med.dose.per.week') }),
+  two_weeks: Object.freeze({ code: 'WT', days: 14, text: k('med.dose.per.two_weeks') }),
+  month: Object.freeze({ code: 'M', days: null, text: k('med.dose.per.month') }),
+  three_months: Object.freeze({ code: 'MD', days: null, text: k('med.dose.per.three_months') }),
+  year: Object.freeze({ code: 'J', days: null, text: k('med.dose.per.year') }),
+});
+export const DOSE_PERIODS = Object.freeze(Object.keys(DOSE_PERIOD_TABLE));
 export const DAYPARTS = Object.freeze(['morning', 'noon', 'evening', 'night']);
 export const PRODUCT_SOURCES = Object.freeze(['cbg', 'free']);
 
@@ -435,7 +448,9 @@ export function doseText(dose) {
   if (dose.type === 'frequency') {
     const unitName = unitText(dose.unit, dose.unit_version, many(dose.amount));
     if (!unitName) return '';
-    text = t(dose.per === 'week' ? k('med.dose.perWeek') : k('med.dose.perDay'), {
+    const period = DOSE_PERIOD_TABLE[dose.per];
+    if (!period) return '';
+    text = t(period.text, {
       times: dose.times, amount: formatAmount(dose.amount), unit: unitName,
     });
   } else if (dose.type === 'dayparts') {
@@ -461,8 +476,9 @@ function dailyMilli(dose) {
   const milli = (n) => Math.round(n * 1000);
   if (dose.as_needed) return Number.isFinite(dose.max_per_day) ? { num: milli(dose.max_per_day), den: 1 } : null;
   if (dose.type === 'frequency') {
-    if (!Number.isFinite(dose.amount) || !Number.isSafeInteger(dose.times)) return null;
-    return { num: milli(dose.amount) * dose.times, den: dose.per === 'week' ? 7 : 1 };
+    const period = DOSE_PERIOD_TABLE[dose.per];
+    if (!period || !period.days || !Number.isFinite(dose.amount) || !Number.isSafeInteger(dose.times)) return null;
+    return { num: milli(dose.amount) * dose.times, den: period.days };
   }
   if (dose.type === 'dayparts') {
     const sum = DAYPARTS.reduce((s, p) => s + (Number.isFinite(dose[p]) ? milli(dose[p]) : 0), 0);

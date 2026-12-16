@@ -338,6 +338,7 @@ export class DossierPart {
         if (row.version === 1) type = 'created';
         else if (!data) type = 'deleted';
         else if (details.get(row.version) === 'correction') type = 'corrected';
+        else if (details.get(row.version) === 'cancelled') type = 'cancelled';
         else if (prev && prev.end_date && !data.end_date) type = 'reopened';
         else if (prev && !prev.end_date && data.end_date) type = 'closed';
         list.push({ version: row.version, at: row.updated_at, type, data });

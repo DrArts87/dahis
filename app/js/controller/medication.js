@@ -75,6 +75,14 @@ export class MedicationPart {
     return live.length ? live[live.length - 1] : null;
   }
 
+  // De afspraak op het scherm Med. afspraak: waar de knoppen over gaan, en
+  // anders de laatste afspraak van de behandeling.
+  shownAgreement() {
+    const group = this.openTreatment();
+    if (!group || group.problem) return null;
+    return this.targetAgreement(group) || group.chain[group.chain.length - 1] || null;
+  }
+
   // Open episodes van de geopende patiënt: de reden van voorschrijven.
   openEpisodes() {
     const patientId = this.state.openPatientId;

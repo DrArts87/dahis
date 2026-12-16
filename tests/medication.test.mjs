@@ -8,7 +8,7 @@ import {
   AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
-  effectivePeriods, treatmentState, currentAgreement, planSuccessor, startAhead,
+  effectivePeriods, treatmentState, currentAgreement, planSuccessor, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -301,6 +301,24 @@ test('hoeveelheid = dosering × duur, niet afgerond; zo nodig met het maximum', 
   assert.equal(quantityFor(d({ type: 'frequency', amount: 0.1, times: 3, per: 'day', unit: 'ML' }), 7), 2.1, 'geen afrondingsruis');
   assert.equal(dailyAmount(d({ type: 'frequency', amount: 1, times: 2, per: 'week', unit: 'T' })), 2 / 7);
   assert.equal(dailyAmount(d({ type: 'dayparts', morning: 1, evening: 2, unit: 'T' })), 3);
+});
+
+test('tijdseenheden: een selectie uit NHG-Tabel 25 met de memocode, in zinnen en hoeveelheden', () => {
+  assert.deepEqual(Object.fromEntries(DOSE_PERIODS.map((per) => [per, DOSE_PERIOD_TABLE[per].code])),
+    { day: 'D', other_day: 'O', week: 'W', two_weeks: 'WT', month: 'M', three_months: 'MD', year: 'J' });
+  const text = (per) => doseText(d({ type: 'frequency', amount: 1, times: 1, per, unit: 'T' }));
+  assert.deepEqual(DOSE_PERIODS.map(text), [
+    '1 maal daags 1 tablet', '1 maal om de dag 1 tablet', '1 maal per week 1 tablet', '1 maal per 2 weken 1 tablet',
+    '1 maal per maand 1 tablet', '1 maal per 3 maanden 1 tablet', '1 maal per jaar 1 tablet',
+  ]);
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per: 'other_day', unit: 'T' }), 14), 7);
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per: 'two_weeks', unit: 'T' }), 28), 2);
+  for (const per of ['month', 'three_months', 'year']) {
+    assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per, unit: 'T' }), 90), null, per + ': de arts vult zelf in');
+    assert.equal(dailyAmount(d({ type: 'frequency', amount: 1, times: 1, per, unit: 'T' })), null, per);
+  }
+  assert.ok(validateAgreement(agreement({ dose: { type: 'frequency', amount: 1, times: 1, per: 'month', unit: 'T' } })).data);
+  assert.equal(validateAgreement(agreement({ dose: { type: 'frequency', amount: 1, times: 1, per: 'fortnight', unit: 'T' } })).errors['dose.per'], 'dossier.error.choice');
 });
 
 test('geen hoeveelheid bij staken, een eenheid zonder factor of een ongeldige duur', () => {

@@ -222,6 +222,11 @@ en `Onderdeel-Randen`.
 - Verstrekkingsverzoek, afdrukken en herhalen (F4).
 - Contra-indicaties (issue voorstellen).
 - Episode voorladen vanuit decursus of dossier.
+- Alle tijdseenheden uit NHG-Tabel 25 (per uur tot per 8 jaar, eenmalig).
+  F3 biedt een selectie: per dag, om de dag, per week, per 2 weken, per
+  maand, per 3 maanden en per jaar, met de memocode uit de tabel. Of de
+  volledige lijst nodig is, en hoe (meegeleverd of in te laden onder fair
+  use), volgt later (issue voorstellen).
 - Medicatie in het afdrukbare dossieroverzicht (E4, in F4).
 
 ## Risico's
