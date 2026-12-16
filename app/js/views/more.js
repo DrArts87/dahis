@@ -5,7 +5,7 @@ import { t } from '../i18n.js';
 import { ERASE_WORD, MEASURE_ITERATIONS, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, MEASURE_PATIENTS } from '../controller.js';
 import { SETTINGS, PRESETS, isPreset } from '../settings.js';
 import { app, render, ui } from './context.js';
-import { auditLabel, backLink, button, checkValue, count, dateTime, field, fileSize, form, goSub, header, installCard, lawListsCard, leaveBackup, listItem, logList, megabytes, newPasswordFields, page, passwordInput, seconds, secretModeToggle, submit, textInput, value } from './common.js';
+import { auditLabel, backLink, button, count, dateTime, field, fileSize, form, goSub, header, installCard, lastCheckText, lawListsCard, leaveBackup, listItem, logList, megabytes, newPasswordFields, page, passwordInput, seconds, secretModeToggle, submit, textInput, value } from './common.js';
 import { medicinesCard, naslagCard } from './naslag.js';
 import { checkForUpdate, registration, sw } from '../update.js';
 
@@ -127,7 +127,7 @@ export function dataScreen() {
       el('h3', {}, t('more.storageGroup')),
       el('section', { class: 'card' }, el('ul', { class: 'list' },
         listItem('i-db', t('more.storage'), { value: storageText() }),
-        listItem('i-shield', t('more.check'), { value: checkValue(), onclick: () => app.runFullCheck() }))),
+        listItem('i-shield', t('more.check'), { value: lastCheckText(), onclick: () => app.runFullCheck() }))),
       el('h3', {}, t('more.audit')),
       el('section', { class: 'card' }, el('ul', { class: 'list' },
         listItem('i-clock', t('more.audit'), {

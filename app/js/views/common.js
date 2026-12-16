@@ -82,7 +82,7 @@ export function dateTime(ms) {
   return new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms));
 }
 
-export function checkValue() {
+export function lastCheckText() {
   const when = dateTime(app.state.lastFullCheckAt);
   const ms = app.state.lastCheckMs;
   return ms === null || ms === undefined ? when : t('check.withDuration', { when, s: seconds(ms, 2) });
