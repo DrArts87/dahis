@@ -36,7 +36,7 @@ const SINGLE_HOME = [
   [/function own\(/, 'fields.js'],
   [/function (isObject|isDataObject)\(/, 'fields.js'],
   [/function isPlainObject\(/, 'crypto.js'],
-  [/function (readDate|readText|readAmount|readWhole|readVersion|readRef|readUuid|addDays|formatAmount|formatDate)\(/, 'fields.js'],
+  [/function (readDate|readText|readAmount|readWhole|readVersion|readRef|readUuid|addDays|daysBetween|formatAmount|formatDate)\(/, 'fields.js'],
   [/function (request|deleteDatabase|readChosenFile|isTooLarge)\(/, 'io.js'],
   [/function hex\(/, 'crypto.js'],
   [/function newMeta\(/, 'vault.js'],

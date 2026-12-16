@@ -15,7 +15,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.4';
-const CODE_HASH = '4f49679a071593fb119117677e027b2ecd83dc40b40fe79a198b87ddccac8f6b';
+const CODE_HASH = 'e13e971d206f09a53b5ea8b8cdae672f66567b8491614846dff443264801c9b6';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -39,13 +39,13 @@ const FILES = {
   'js/crypto.js': '475add86b492fce07e8edf5b75109c3cfc46ce5d7f296a753f08da77f42309c0',
   'js/dom.js': '9be91296f2d86ffbc250a4f77527a357b409e83820581d1585e350f5301b3d65',
   'js/dossier.js': '4803ded7e362664a703fb6ab042f765b0aeb158bc571a94c9d1ef0e56db266bf',
-  'js/fields.js': '95f0a127d5644229ade7b8a93e228d81929c08557ef7e0f063f19db87091d385',
+  'js/fields.js': 'dc48ede25c72023bf66db97d38b69c9c4c6f3b9b9895c7ca781b255e931e713b',
   'js/frame.js': 'b9c0073550e85bbf81c4c9ddec3b0bdd252fd7d6e8470dafae70f8af7a6aa14b',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
-  'js/i18n/nl.js': '3e0444a800b486e5041446fb42b470691b5bd3bc6cf5b3fb9a8372a1df29d0e8',
+  'js/i18n/nl.js': '6a6f3ccc4a1bb3d4ca70caba0b01a750d7f82dfd0252b4e6c90727278c7e834c',
   'js/icpc.js': '1c5408f2d43c43c6ce3caa8eed48e9223743b22313d4c60a0a76b7c8cc2b3906',
   'js/io.js': '0bc040bc69382a8d4ee39e8302b5288f452108e34c1f53ad7b9f0f77aafcd522',
-  'js/medication.js': '44b0e54275cc004b13fddaa60f2080f1182d86a943df716ac7a9ca9c87ece928',
+  'js/medication.js': '37e9c3243eeeea165b740ae62ba95766c2bc414ade26ef25fc5258ff1c03969d',
   'js/medicines.js': '5e90d7a6ffd4c7ca1bbe56fc15d0abed2b97cf5f5534a029d95c1be283ebdeb5',
   'js/naslag.js': '3f91cbf8cbb387f82d9224cff8e665d092b053cfac1a36131afe64cbde180cbd',
   'js/patient.js': '116fbf671ff675212e5f94c88741c935b1be52b61befd135ce4fa2957cb5e834',

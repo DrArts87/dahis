@@ -21,7 +21,7 @@
 import { t } from './i18n.js';
 import { CURRENT, codes, entry, text as naslagText } from './naslag.js';
 import {
-  own, isDataObject as isObject, readText, readDate, readRef, readAmount, readWhole, readVersion, addDays, formatAmount,
+  own, isDataObject as isObject, readText, readDate, readRef, readAmount, readWhole, readVersion, addDays, daysBetween, formatAmount,
 } from './fields.js';
 
 // Gedeeld (fields.js); hier ook te importeren.
@@ -82,8 +82,6 @@ export const MAX_AMOUNT = 10000;
 export const MAX_QUANTITY = 100000;
 export const MAX_TIMES = 24;
 export const MAX_DURATION_DAYS = 366;
-// Ingangsdatum hooguit een jaar vooruit.
-export const MAX_START_AHEAD_DAYS = 366;
 const MAX_SUBSTANCES = 20;
 export const DOSE_TYPES = Object.freeze(['frequency', 'dayparts']);
 export const DOSE_PERIODS = Object.freeze(['day', 'week']);
@@ -94,14 +92,15 @@ const ERR = Object.freeze({
   required: k('dossier.error.required'),
   text: k('dossier.error.text'),
   choice: k('dossier.error.choice'),
-  date: k('dossier.error.date'),
+  date: k('med.error.date'),
+  agreementFuture: k('med.error.agreementFuture'),
+  requestFuture: k('med.error.requestFuture'),
   unknown: k('dossier.error.unknown'),
   endBeforeStart: k('dossier.error.endBeforeStart'),
   number: k('med.error.number'),
   decimalComma: k('med.error.decimalComma'),
   unitMismatch: k('med.error.unitMismatch'),
   whole: k('med.error.whole'),
-  startAhead: k('med.error.startAhead'),
   maxPerDay: k('med.error.maxPerDay'),
   maxNotAsNeeded: k('med.error.maxNotAsNeeded'),
   dayparts: k('med.error.dayparts'),
@@ -114,9 +113,12 @@ const ERR = Object.freeze({
   previous: k('med.error.previous'),
   previousStopped: k('med.error.previousStopped'),
   previousTaken: k('med.error.previousTaken'),
+  previousCancelled: k('med.error.previousCancelled'),
   beforePrevious: k('med.error.beforePrevious'),
   agreement: k('med.error.agreement'),
   agreementStopped: k('med.error.agreementStopped'),
+  agreementCancelled: k('med.error.agreementCancelled'),
+  cancelStarted: k('med.error.cancelStarted'),
   agreementUnreadable: k('med.error.agreementUnreadable'),
 });
 
@@ -253,13 +255,15 @@ function readDose(c, src) {
 // Uitkomst {data} of {errors} (pad -> tekstsleutel). `data` bevat alleen
 // ingevulde velden; onbekende velden vallen weg.
 // ctx:
-// - today (jjjj-mm-dd): afspraakdatum niet later, ingangsdatum hooguit een
-// jaar later;
+// - today (jjjj-mm-dd): afspraakdatum niet later; de ingangsdatum mag elke
+//   datum vooruit (zie startAhead voor de waarschuwing);
 // - previous: {id, data} van de voorganger als `previous_id` is ingevuld:
-//   zelfde patiënt en behandeling, niet gestaakt, en de opvolger begint niet
-// eerder;
-// - successorOf(id): geeft true als de voorganger al een opvolger heeft
-//   (anders dan het record zelf, bij een correctie).
+//   zelfde patiënt en behandeling, niet gestaakt of vervallen, en de
+//   opvolger begint niet eerder;
+// - successorOf(id): geeft true als de voorganger al een opvolger heeft die
+//   niet vervallen is (anders dan het record zelf, bij een correctie).
+// `cancelled: true`: een geplande afspraak die is vervallen voordat ze
+// inging; ze blijft bewaard, maar telt in de keten niet mee.
 export function validateAgreement(input, ctx = {}) {
   const src = isObject(input) ? input : {};
   const c = new Collector();
@@ -282,14 +286,14 @@ export function validateAgreement(input, ctx = {}) {
   c.date(out, src, 'agreement_date', { required: true });
   c.date(out, src, 'start_date', { required: true });
   c.date(out, src, 'end_date');
+  if (own(src, 'cancelled') === true) out.cancelled = true;
   if (stopped) {
     out.stopped = true;
     if (out.end_date !== undefined) { c.fail('end_date', ERR.notWhenStopped); delete out.end_date; }
     if (!out.previous_id && !c.errors.previous_id) c.fail('previous_id', ERR.stopNeedsPrevious);
   }
   if (ctx.today) {
-    if (out.agreement_date && out.agreement_date > ctx.today) c.fail('agreement_date', ERR.date);
-    if (out.start_date && out.start_date > addDays(ctx.today, MAX_START_AHEAD_DAYS)) c.fail('start_date', ERR.startAhead);
+    if (out.agreement_date && out.agreement_date > ctx.today) c.fail('agreement_date', ERR.agreementFuture);
   }
   if (out.end_date && out.start_date && out.end_date < out.start_date) c.fail('end_date', ERR.endBeforeStart);
   // Reden van wijzigen of stoppen (NHG-Tabel 54).
@@ -327,6 +331,8 @@ export function validateAgreement(input, ctx = {}) {
       c.fail('previous_id', ERR.previous);
     } else if (prev.data.stopped === true) {
       c.fail('previous_id', ERR.previousStopped);
+    } else if (prev.data.cancelled === true) {
+      c.fail('previous_id', ERR.previousCancelled);
     } else if (out.start_date && prev.data.start_date && out.start_date < prev.data.start_date) {
       c.fail('start_date', ERR.beforePrevious);
     }
@@ -351,7 +357,7 @@ export function validateRequest(input, ctx = {}) {
   c.uuid(out, src, 'treatment_id', { required: true });
   c.uuid(out, src, 'agreement_id', { required: true });
   c.date(out, src, 'request_date', { required: true });
-  if (ctx.today && out.request_date && out.request_date > ctx.today) c.fail('request_date', ERR.date);
+  if (ctx.today && out.request_date && out.request_date > ctx.today) c.fail('request_date', ERR.requestFuture);
   c.amount(out, src, 'quantity', MAX_QUANTITY, { required: true });
   c.unit(out, src);
   c.whole(out, src, 'duration_days', 1, MAX_DURATION_DAYS);
@@ -363,6 +369,8 @@ export function validateRequest(input, ctx = {}) {
       c.fail('agreement_id', ERR.agreement);
     } else if (a.data.stopped === true) {
       c.fail('agreement_id', ERR.agreementStopped);
+    } else if (a.data.cancelled === true) {
+      c.fail('agreement_id', ERR.agreementCancelled);
     } else {
       // De afspraak moet zelf geldig zijn volgens dezelfde regels als bij het
       // opslaan (zonder datumgrens), met een volledige dosering; anders geen
@@ -480,12 +488,15 @@ export function quantityFor(dose, days) {
 // --- Effectieve periode ----------------------------------------------------------------
 
 // Problemen in een keten: gemeld, niet geraden.
-export const CHAIN_PROBLEMS = Object.freeze(['invalid', 'no_start', 'two_starts', 'unknown_previous', 'two_successors', 'loop', 'after_stop', 'order']);
+export const CHAIN_PROBLEMS = Object.freeze(['invalid', 'no_start', 'two_starts', 'unknown_previous', 'two_successors', 'loop', 'after_stop', 'order', 'after_cancelled']);
 
 // Per behandeling de afspraken in volgorde, elk met de periode waarin ze
 // gelden. `agreements`: [{id, data, valid?}] van één patiënt.
-// Uitkomst: [{treatmentId, problem, chain: [{id, data, from, to, stopped}]}],
-// gesorteerd op de ingangsdatum van de eerste afspraak.
+// Uitkomst: [{treatmentId, problem, chain: [{id, data, from, to, stopped}],
+// cancelled: [{id, data}]}], gesorteerd op de ingangsdatum van de eerste
+// afspraak. Vervallen afspraken staan alleen in `cancelled` (op
+// ingangsdatum); een afspraak die op een vervallen afspraak volgt, is een
+// probleem, want vervallen gaat altijd met alles wat erna gepland stond.
 // Een afspraak geldt van haar start_date tot de dag vóór de start_date van
 // haar opvolger, of tot haar end_date als die eerder is (to = null:
 // onbepaald). Een staking (stopped) geldt vanaf haar start_date. Een
@@ -501,15 +512,20 @@ export function effectivePeriods(agreements) {
   }
   const out = [];
   for (const [treatmentId, list] of groups) out.push(chainOf(treatmentId, list));
-  const first = (g) => (g.chain.length ? g.chain[0].from : (g.items[0] && g.items[0].data.start_date) || '');
+  const first = (g) => (g.chain.length ? g.chain[0].from : (g.all[0] && g.all[0].data.start_date) || '');
   out.sort((a, b) => first(a).localeCompare(first(b)) || a.treatmentId.localeCompare(b.treatmentId));
-  return out.map(({ treatmentId, problem, chain }) => ({ treatmentId, problem, chain }));
+  return out.map(({ treatmentId, problem, chain, cancelled }) => ({ treatmentId, problem, chain, cancelled }));
 }
 
 function chainOf(treatmentId, list) {
-  const items = list.slice().sort((a, b) => (a.data.start_date || '').localeCompare(b.data.start_date || '') || a.id.localeCompare(b.id));
-  const fail = (problem) => ({ treatmentId, problem, chain: [], items });
-  if (items.some((a) => a.valid === false)) return fail('invalid');
+  const all = list.slice().sort((a, b) => (a.data.start_date || '').localeCompare(b.data.start_date || '') || a.id.localeCompare(b.id));
+  const cancelled = all.filter((a) => a.valid !== false && a.data.cancelled === true).map((a) => ({ id: a.id, data: a.data }));
+  const items = all.filter((a) => !(a.valid !== false && a.data.cancelled === true));
+  const fail = (problem) => ({ treatmentId, problem, chain: [], cancelled, all });
+  if (all.some((a) => a.valid === false)) return fail('invalid');
+  const cancelledIds = new Set(cancelled.map((a) => a.id));
+  if (items.some((a) => cancelledIds.has(a.data.previous_id))) return fail('after_cancelled');
+  if (!items.length) return { treatmentId, problem: null, chain: [], cancelled, all };
   const byId = new Map(items.map((a) => [a.id, a]));
   const roots = items.filter((a) => !a.data.previous_id);
   if (roots.length === 0) return fail(items.some((a) => !byId.has(a.data.previous_id)) ? 'unknown_previous' : 'loop');
@@ -539,13 +555,14 @@ function chainOf(treatmentId, list) {
     }
     return { id: a.id, data: a.data, from, to, stopped };
   });
-  return { treatmentId, problem: null, chain, items };
+  return { treatmentId, problem: null, chain, cancelled, all };
 }
 
 // Toestand van een behandeling op `today`: 'active' (een afspraak geldt),
 // 'planned' (de eerstvolgende afspraak begint later), 'stopped' (gestaakt),
-// 'ended' (einddatum voorbij) of 'problem' (keten niet te volgen).
-export const TREATMENT_STATES = Object.freeze(['active', 'planned', 'stopped', 'ended', 'problem']);
+// 'ended' (einddatum voorbij), 'cancelled' (alle afspraken vervallen
+// voordat ze ingingen) of 'problem' (keten niet te volgen).
+export const TREATMENT_STATES = Object.freeze(['active', 'planned', 'stopped', 'ended', 'cancelled', 'problem']);
 
 // Een afspraak die op haar eigen ingangsdatum is vervangen, geldt geen dag.
 function lasts(entry) {
@@ -557,6 +574,7 @@ function covers(entry, today) {
 }
 
 export function treatmentState(group, today) {
+  if (group && !group.problem && !group.chain.length && group.cancelled && group.cancelled.length) return 'cancelled';
   if (!group || group.problem || !group.chain.length) return 'problem';
   const now = group.chain.find((e) => covers(e, today));
   if (now) return now.stopped ? 'stopped' : 'active';
@@ -570,4 +588,28 @@ export function currentAgreement(group, today) {
   if (!group || group.problem) return null;
   const now = group.chain.find((e) => covers(e, today));
   return now && !now.stopped ? now : null;
+}
+
+// Waar een nieuwe afspraak (wijzigen of stoppen) per `startDate` aan hangt.
+// De voorganger is de laatste afspraak die vóór `startDate` begint, of de
+// eerste als er geen eerdere is; alles wat daarna gepland staat, vervalt.
+// Een afspraak die op `today` al is ingegaan, laat de app niet vervallen:
+// dan `error`. Uitkomst {previous, cancel: [entries], error}.
+export function planSuccessor(group, startDate, today) {
+  if (!group || group.problem || !group.chain.length) return { previous: null, cancel: [], error: ERR.previous };
+  const chain = group.chain;
+  let at = 0;
+  for (let i = 1; i < chain.length; i++) if (chain[i].from < startDate) at = i;
+  const previous = chain[at];
+  const cancel = chain.slice(at + 1);
+  if (previous.stopped) return { previous: null, cancel: [], error: ERR.previousStopped };
+  if (cancel.some((e) => e.from <= today)) return { previous: null, cancel: [], error: ERR.cancelStarted };
+  return { previous, cancel, error: null };
+}
+
+// Waarschuwing bij een ingangsdatum na `today`: {date, days}, anders null.
+// Geen grens: alleen het aantal dagen maakt een typefout zichtbaar.
+export function startAhead(startDate, today) {
+  const days = daysBetween(today, startDate);
+  return days > 0 ? { date: startDate, days } : null;
 }
