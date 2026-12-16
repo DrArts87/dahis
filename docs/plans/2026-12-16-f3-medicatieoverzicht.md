@@ -51,7 +51,7 @@ Opmerkingen van de gebruiker op het canvas, verwerkt in de voorstellen:
 | ID | Bevinding | Uitkomst |
 |---|---|---|
 | R1 | Na een correctie van het middel tonen overzicht en detail verschillende middelen; het voorgevulde middel komt uit de eerste afspraak | **Verwerkt**: naam, dosering en voorgevuld middel uit dezelfde afspraak (`focusAgreement`); het middel corrigeren alleen zonder opvolger (B6) |
-| R2 | Een eerdere bevestiging geldt ook voor extra afspraken die vervallen | **Verwerkt**: een bevestiging is de datum of de lijst van id's die het formulier toonde; de controller slaat alleen op als die precies kloppen, en een andere datum zet de vakjes uit |
+| R2 | Een eerdere bevestiging geldt ook voor extra afspraken die vervallen | **Verwerkt**: een bevestiging is de datum of de lijst van id's die het formulier toonde; de controller slaat alleen op als die precies kloppen, en een andere datum zet de vakjes uit. Ronde 2: bij opnieuw tekenen zette de app de oude sleutel van een vinkje terug; `restoreInputs` slaat vinkjes en keuzerondjes nu over |
 | R3 | Stoppen op de ingangsdag van een wijziging wordt geweigerd | **Verwerkt**: een afspraak die op dezelfde dag begint en vandaag al geldt, is de voorganger (`planSuccessor`) |
 | R4 | Bij twee geplande afspraken kiest *Corrigeren* een andere afspraak dan het overzicht | **Verwerkt**: één regel (`focusAgreement`): de afspraak van vandaag, anders de eerstvolgende geplande, anders de laatste die niet gestopt is |
 

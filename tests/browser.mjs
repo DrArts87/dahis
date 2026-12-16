@@ -21,6 +21,7 @@ import { AppController } from '../app/js/controller.js';
 import { EPISODE_KIND, HYPERSENSITIVITY_KINDS } from '../app/js/dossier.js';
 import { doseText } from '../app/js/medication.js';
 import { bindViews, ui } from '../app/js/views/context.js';
+import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
 import { versionsScreen } from '../app/js/views/dossier.js';
 
@@ -837,8 +838,17 @@ test('medicatie op het scherm: bevestigen hoort bij de datum, middel vast na een
   const box = document.createElement('div');
   box.hidden = true;
   document.body.append(box);
-  const shown = () => { const s = screenOf(); box.replaceChildren(s.node); return s; };
+  // Opnieuw tekenen zoals de app: de invoer van dit moment bewaren en
+  // terugzetten.
+  const shown = () => {
+    const saved = collectInputs(box.querySelectorAll('input[id]'));
+    const s = screenOf();
+    box.replaceChildren(s.node);
+    restoreInputs(saved, box.querySelectorAll('input[id]'));
+    return s;
+  };
   const checkbox = (id) => box.querySelector('#' + id);
+  bindViews(app, shown);
   try {
     assert(await startMed(app, { episode_id: episodeId, start_date: MED_TODAY }), 'starten');
     const b = treatmentIdOf(app, MED_B.name);
@@ -846,22 +856,38 @@ test('medicatie op het scherm: bevestigen hoort bij de datum, middel vast na een
       assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: date, reason_code: '5', confirm_start: date }), 'wijziging ' + date);
     }
 
-    // Stoppen per 20 maart, beide vakjes aan; daarna 5 maart: beide weer uit.
+    // Stoppen per 20 maart, beide vakjes aan; daarna 5 maart: beide weer uit,
+    // opnieuw aanvinken en versturen.
+    const [, march15, march25] = app.treatmentGroup(b).chain.map((e) => e.id);
     app.showTreatment(b);
     assert(app.showMedForm('stop'), 'formulier stoppen');
-    app.setWorkField('med-start_date', '2027-03-20');
+    app.setWorkField('med-reason_code', '8');
     let s = shown();
+    const chooseDate = (value) => {
+      const input = checkbox('med-start_date');
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('change'));
+    };
+    chooseDate('2027-03-20');
     const cancelList = () => Array.from(box.querySelectorAll('section.warn ul.plain li')).map((li) => li.textContent);
     assert(cancelList().length === 1 && cancelList()[0].startsWith('Gepland vanaf 25-03-2027'), 'bij 20 maart vervalt alleen 25 maart');
     checkbox('med-confirm_start').click();
     checkbox('med-confirm_cancel').click();
     s = shown();
     assert(checkbox('med-confirm_start').checked && checkbox('med-confirm_cancel').checked, 'beide bevestigd');
-    app.setWorkField('med-start_date', '2027-03-05');
-    s = shown();
+    chooseDate('2027-03-05');
     assert(cancelList().length === 2, 'bij 5 maart vervallen beide');
     assert(!checkbox('med-confirm_start').checked, 'datum opnieuw bevestigen');
     assert(!checkbox('med-confirm_cancel').checked, 'vervallen opnieuw bevestigen');
+    checkbox('med-confirm_start').click();
+    checkbox('med-confirm_cancel').click();
+    box.querySelector('form').requestSubmit();
+    for (let i = 0; i < 100 && app.state.medForm; i++) await new Promise((r) => setTimeout(r, 20));
+    assert(!app.state.medForm, 'opgeslagen na opnieuw bevestigen: ' + JSON.stringify(app.state.medErrors));
+    const stopped = app.treatmentGroup(b);
+    assert(stopped.cancelled.map((e) => e.id).sort().join() === [march15, march25].sort().join(), 'beide geplande wijzigingen vervallen');
+    assert(stopped.chain[stopped.chain.length - 1].stopped && stopped.chain[stopped.chain.length - 1].from === '2027-03-05', 'gestopt per 5 maart');
 
     // Corrigeren van de eerste afspraak: het middel staat vast.
     app.showTreatment(b);
