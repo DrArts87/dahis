@@ -433,7 +433,7 @@ test('logboek: regels nieuwste eerst, bladeren, en er wordt niets geschreven', a
   for (let i = 0; i < 3; i++) await app.saveSetting('lock.idleMinutes', 4 + i);
   const total = dev.backend.disk.audit.length;
   const before = canon(dev.backend.disk);
-  assert.equal(await app.openAuditLog(), true);
+  assert.equal(await app.openLoaded('audit'), true);
   const first = app.state.audit.entries;
   assert.equal(first[0].seq, total);
   assert.equal(first[0].action, 'update');
@@ -455,7 +455,7 @@ test('logboek: een onleesbare regel stopt de app (chain), opslag ongewijzigd', a
   row.ct = row.ct.slice();
   row.ct[0] ^= 1;
   const before = canon(dev.backend.disk);
-  assert.equal(await app.openAuditLog(), false);
+  assert.equal(await app.openLoaded('audit'), false);
   assert.equal(app.state.view, 'halted');
   assert.equal(app.state.haltCode, 'chain');
   assert.equal(canon(dev.backend.disk), before);
@@ -577,19 +577,19 @@ test('P3: een leesactie van vóór het sluiten vult het logboek niet opnieuw', a
   const dev = device();
   await onboard(dev);
   const app = await unlocked(dev);
-  const first = app.openAuditLog();
+  const first = app.openLoaded('audit');
   app.showSub('data');
   assert.equal(await first, false);
   assert.equal(app.state.audit, null, 'gesloten blijft gesloten');
 
   // Verlaten en meteen weer openen terwijl de oude leesactie loopt: de app is
   // bezig, dus geweigerd zonder van scherm te wisselen (#79); daarna lukt het.
-  const old = app.openAuditLog();
+  const old = app.openLoaded('audit');
   app.showSub('data');
-  assert.equal(await app.openAuditLog(), false);
+  assert.equal(await app.openLoaded('audit'), false);
   assert.deepEqual([app.state.work.sub, app.state.audit, app.auditOpen], ['data', null, false]);
   assert.equal(await old, false);
-  assert.equal(await app.openAuditLog(), true);
+  assert.equal(await app.openLoaded('audit'), true);
   assert.ok(app.state.audit && app.state.audit.entries.length > 0, 'nieuwe lijst geladen');
 
   // Bladeren na verlaten doet niets.
@@ -1053,7 +1053,7 @@ test('D1/#76: werkstand: scherm en id\'s bij vergrendelen, nooit formuliervelden
   assert.equal(app.state.work.form, null, 'ander scherm: formulier vervalt');
   app.showScreen('nergens', 'onbekend');
   assert.deepEqual([app.state.work.tab, app.state.work.sub], ['dossier', 'search']);
-  assert.equal(await app.openAuditLog(), true);   // alleen via openAuditLog (#79)
+  assert.equal(await app.openLoaded('audit'), true);   // alleen via openLoaded
   app.setWorkField('veld', 'verzonnen tekst');
   await app.lock();
   assert.equal(saved.length, 1);
@@ -2568,7 +2568,7 @@ test('E4: dossier log toont alleen regels van deze patiënt, nieuwste eerst; bek
   assert.equal(await app.openPatient(other), true);
   assert.equal(await app.openPatient(patientId), true);
   const before = canon(dev.backend.disk);
-  assert.equal(await app.openDossierLog(), true);
+  assert.equal(await app.openLoaded('dossier-log'), true);
   assert.equal(app.state.work.sub, 'dossier-log');
   const log = app.state.dossierLog;
   assert.deepEqual(log.entries.map((e) => [e.action, e.record_id]), [
@@ -2583,7 +2583,7 @@ test('E4: dossier log toont alleen regels van deze patiënt, nieuwste eerst; bek
 test('E4: dossier log per 50 regels met meer laden', async () => {
   const { app, patientId } = await dossierApp();
   for (let i = 0; i < 60; i++) assert.equal(await app.openPatient(patientId), true);
-  assert.equal(await app.openDossierLog(), true);
+  assert.equal(await app.openLoaded('dossier-log'), true);
   assert.equal(app.state.dossierLog.entries.length, V.AUDIT_PAGE_SIZE);
   assert.notEqual(app.state.dossierLog.next, null);
   assert.equal(await app.moreDossierLog(), true);
@@ -2648,7 +2648,7 @@ test('review PR #74 R3: dossier log precies 50 per keer bij gemengde regels, zon
   const all = [];
   const page = await V.readAuditPage(app.backend.store, app.session, { limit: 100000 });
   for (const e of page.entries) if (e.record_id === patientId) all.push(e.seq);
-  assert.equal(await app.openDossierLog(), true);
+  assert.equal(await app.openLoaded('dossier-log'), true);
   assert.equal(app.state.dossierLog.entries.length, 50);
   assert.notEqual(app.state.dossierLog.next, null);
   while (app.state.dossierLog.next !== null) assert.equal(await app.moreDossierLog(), true);
@@ -2685,7 +2685,7 @@ test('#76: terug bij de patiënt en het gegeven, met eerst een nieuwe regel view
   assert.ok(!JSON.stringify(dev.backend.disk.meta.work_state).includes('verzonnen'));
 
   // Eerdere versies → terug bij het gegeven; Persoonsgegevens blijven Persoonsgegevens.
-  assert.equal(await again.openVersions('item'), true);
+  assert.equal(await again.openLoaded('versions', 'item'), true);
   assert.equal(again.state.work.sub, 'versions');
   const third = await relock(dev, again);
   await third.unlock({ password: PASSWORD });
@@ -2781,21 +2781,21 @@ test('#75: eerdere versies nieuwste eerst met de soort wijziging; bekijken schri
   assert.equal(await app.reopenItem(), true);
   assert.equal(app.versionCount(id), 5);
   const before = canon(dev.backend.disk);
-  assert.equal(await app.openVersions('item'), true);
+  assert.equal(await app.openLoaded('versions', 'item'), true);
   assert.equal(canon(dev.backend.disk), before, 'niets in het logboek (V4)');
   const v = app.state.versions;
   assert.deepEqual([v.id, v.kind, v.target], [id, EPISODE_KIND, 'item']);
   assert.deepEqual(v.list.map((x) => [x.version, x.type]), [[5, 'reopened'], [4, 'closed'], [3, 'corrected'], [2, 'updated'], [1, 'created']]);
   assert.equal(v.list[4].data.name, 'Eigen proefomschrijving');
   assert.equal(app.state.work.sub, 'versions');
-  assert.equal(await app.openVersions('onzin'), false);
+  assert.equal(await app.openLoaded('versions', 'onzin'), false);
   // Persoonsgegevens; sluiten van de patiënt haalt de versies uit het geheugen.
   app.showScreen('dossier', 'patient-data');
-  assert.equal(await app.openVersions('patient'), true);
+  assert.equal(await app.openLoaded('versions', 'patient'), true);
   assert.deepEqual([app.state.versions.id, app.state.versions.target, app.state.versions.list.length], [patientId, 'patient', app.versionCount(patientId)]);
   app.closePatient();
   assert.equal(app.state.versions, null);
-  assert.equal(await app.openVersions('patient'), false, 'zonder patiënt');
+  assert.equal(await app.openLoaded('versions', 'patient'), false, 'zonder patiënt');
   await app.lock();
   assert.equal(app.state.versions, null);
 });
@@ -2808,7 +2808,7 @@ test('review PR #78, R1: de werkstand bewaart alleen het gegeven van het actieve
   // Via het lint naar Dossier, dan Eerdere versies van de persoonsgegevens.
   app.showScreen('dossier', null);
   app.showScreen('dossier', 'patient-data');
-  assert.equal(await app.openVersions('patient'), true);
+  assert.equal(await app.openLoaded('versions', 'patient'), true);
   assert.equal(app.workEntry().item_id, null);
   const again = await relock(dev, app);
   await again.unlock({ password: PASSWORD });
@@ -2826,7 +2826,7 @@ test('review PR #78, R1: de werkstand bewaart alleen het gegeven van het actieve
   third.showItemForm(MED_KIND, 'edit');
   assert.equal(third.workEntry().item_id, itemId);
   third.showScreen('dossier', 'item');
-  assert.equal(await third.openVersions('item'), true);
+  assert.equal(await third.openLoaded('versions', 'item'), true);
   assert.equal(third.workEntry().item_id, itemId);
   await third.lock();
 });
@@ -2834,12 +2834,12 @@ test('review PR #78, R1: de werkstand bewaart alleen het gegeven van het actieve
 test('review PR #78, R2: wie Eerdere versies verlaat, laat de versies los; ook vóór vernietigen', async () => {
   const { app } = await dossierApp();
   app.showScreen('dossier', 'patient-data');
-  assert.equal(await app.openVersions('patient'), true);
+  assert.equal(await app.openLoaded('versions', 'patient'), true);
   assert.ok(app.state.versions);
   app.showScreen('dossier', null);   // via het lint
   assert.equal(app.state.versions, null);
   app.showScreen('dossier', 'patient-data');
-  assert.equal(await app.openVersions('patient'), true);
+  assert.equal(await app.openLoaded('versions', 'patient'), true);
   const number = app.state.patients[0].data.number;
   app.showScreen('dossier', 'destroy');
   assert.equal(app.state.versions, null);
@@ -2855,7 +2855,7 @@ test('review PR #78, R3: terug vanuit het zoekscherm leest Eerdere versies opnie
   const itemId = app.state.openItemId;
   for (const target of ['item', 'patient']) {
     app.showScreen('dossier', target === 'item' ? 'item' : 'patient-data');
-    assert.equal(await app.openVersions(target), true);
+    assert.equal(await app.openLoaded('versions', target), true);
     const before = canon(dev.backend.disk);
     const screen = app.currentScreen();
     assert.deepEqual(screen, { tab: 'dossier', sub: 'versions', versions: target });
@@ -2868,7 +2868,7 @@ test('review PR #78, R3: terug vanuit het zoekscherm leest Eerdere versies opnie
   }
   // Gegeven niet meer geopend: naar de persoonsgegevens in plaats van een leeg scherm.
   app.showScreen('dossier', 'item');
-  assert.equal(await app.openVersions('item'), true);
+  assert.equal(await app.openLoaded('versions', 'item'), true);
   const screen = app.currentScreen();
   app.showSub('search');
   app.state.openItemId = null;
@@ -2924,19 +2924,19 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   const versionsOpen = (target) => app.state.work.sub === 'versions' && app.state.versions.target === target && app.state.versions.list !== null;
 
   // 1. Rechtstreeks openen, en het scherm is niet via showScreen te openen.
-  await step('openen gegeven', async () => assert.equal(await app.openVersions('item'), true));
+  await step('openen gegeven', async () => assert.equal(await app.openLoaded('versions', 'item'), true));
   assert.ok(versionsOpen('item'));
   await step('showScreen naar versies', async () => { app.showScreen('dossier', 'item'); app.showScreen('dossier', 'versions'); });
   assert.equal(app.state.work.sub, 'item', 'showScreen weigert het versiescherm');
-  await step('openen persoonsgegevens', async () => { app.showScreen('dossier', 'patient-data'); assert.equal(await app.openVersions('patient'), true); });
+  await step('openen persoonsgegevens', async () => { app.showScreen('dossier', 'patient-data'); assert.equal(await app.openLoaded('versions', 'patient'), true); });
   await step('terugknop', async () => app.showSub('patient-data'));
-  await step('lint', async () => { await app.openVersions('patient'); app.showScreen('soep', null); app.showScreen('dossier', null); });
+  await step('lint', async () => { await app.openLoaded('versions', 'patient'); app.showScreen('soep', null); app.showScreen('dossier', null); });
 
   // 2. Via het loepje terug, bij de persoonsgegevens en bij een gegeven.
   for (const [target, parent] of [['patient', 'patient-data'], ['item', 'item']]) {
     app.state.openItemId = itemId;
     app.showScreen('dossier', parent);
-    await step('openen ' + target, async () => assert.equal(await app.openVersions(target), true));
+    await step('openen ' + target, async () => assert.equal(await app.openLoaded('versions', target), true));
     const screen = app.currentScreen();
     await step('loepje ' + target, async () => app.showSub('search'));
     await step('terug ' + target, async () => assert.equal(await app.returnTo(screen), true));
@@ -2949,11 +2949,11 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   const failRead = () => { app.session.subkeys = async () => { throw new Error('leesfout'); }; };
   app.showScreen('dossier', 'item');
   failRead();
-  await step('leesfout bij openen', async () => assert.equal(await app.openVersions('item'), false));
+  await step('leesfout bij openen', async () => assert.equal(await app.openLoaded('versions', 'item'), false));
   assert.deepEqual([app.state.work.sub, app.state.message.key], ['item', 'error.unexpected']);
   app.session.subkeys = original;
   app.say(null);
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   const screen = app.currentScreen();
   app.showSub('search');
   failRead();
@@ -2967,7 +2967,7 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
     app.state.openItemId = itemId;
     app.showScreen('dossier', 'item');
     const release = deferredSubkeys(app);
-    const pending = app.openVersions('item');
+    const pending = app.openLoaded('versions', 'item');
     versionsRule(app, 'laden');
     assert.equal(app.state.versions.list, null, 'Bezig');
     leave();
@@ -2982,27 +2982,27 @@ test('review PR #78, R4: één route voor Eerdere versies; de vaste regel geldt 
   // De app bezig: geweigerd zonder van scherm te wisselen.
   app.showScreen('dossier', 'item');
   app.state.busy = true;
-  await step('bezig', async () => assert.equal(await app.openVersions('item'), false));
+  await step('bezig', async () => assert.equal(await app.openLoaded('versions', 'item'), false));
   assert.equal(app.state.work.sub, 'item');
   app.state.busy = false;
 
   // Patiënt sluiten, dossier, andere patiënt, vernietigen, vergrendelen.
-  await app.openVersions('item');
+  await app.openLoaded('versions', 'item');
   await step('dossier', async () => app.showDossier());
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   await step('patiënt sluiten', async () => app.closePatient());
-  assert.equal(await app.openVersions('patient'), false, 'zonder patiënt');
+  assert.equal(await app.openLoaded('versions', 'patient'), false, 'zonder patiënt');
   versionsRule(app, 'zonder patiënt');
   assert.equal(await app.createPatient(SECOND_PATIENT), true);
   assert.equal(await app.openPatient(patientId), true);
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   const other = app.state.patients.find((p) => p.id !== patientId).id;
   await step('andere patiënt', async () => assert.equal(await app.openPatient(other), true));
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   const number = app.state.patients.find((p) => p.id === other).data.number;
   await step('vernietigen', async () => { app.showScreen('dossier', 'destroy'); assert.equal(await app.destroyDossier(number), true); });
   assert.equal(await app.openPatient(patientId), true);
-  await app.openVersions('patient');
+  await app.openLoaded('versions', 'patient');
   const again = await relock(dev, app);
   versionsRule(app, 'vergrendeld');
   const checkAgain = watchRule(again, versionsRule);   // review PR #90, R1
@@ -3028,7 +3028,7 @@ test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kie
     for (const [label, leave, expected] of exits) {
       app.state.openItemId = itemId;
       app.showScreen('dossier', target === 'item' ? 'item' : 'patient-data');
-      assert.equal(await app.openVersions(target), true);
+      assert.equal(await app.openLoaded('versions', target), true);
       const screen = app.currentScreen();
       app.showSub('search');
       const release = deferredSubkeys(app);
@@ -3045,7 +3045,7 @@ test('review PR #78, R5: wie tijdens het herladen via Terug een ander scherm kie
   // Vooraf geweigerd (gegeven niet meer open): wel naar de persoonsgegevens.
   app.state.openItemId = itemId;
   app.showScreen('dossier', 'item');
-  await app.openVersions('item');
+  await app.openLoaded('versions', 'item');
   const screen = app.currentScreen();
   app.showSub('search');
   app.state.openItemId = null;
@@ -3071,16 +3071,16 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   const before = canon(dev.backend.disk);
 
   // 1. Openen, terugknop, lint; showScreen opent het scherm niet.
-  await step('openen', async () => assert.equal(await app.openDossierLog(), true));
+  await step('openen', async () => assert.equal(await app.openLoaded('dossier-log'), true));
   assert.equal(app.state.work.sub, 'dossier-log');
   await step('terugknop', async () => app.showDossier());
   await step('showScreen naar dossier log', async () => app.showScreen('dossier', 'dossier-log'));
   assert.equal(app.state.work.sub, null, 'showScreen weigert het scherm');
-  await step('lint', async () => { await app.openDossierLog(); app.showScreen('soep', null); });
+  await step('lint', async () => { await app.openLoaded('dossier-log'); app.showScreen('soep', null); });
   app.showScreen('dossier', null);
 
   // 2. Via het loepje terug: opnieuw ingelezen.
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const screen = app.currentScreen();
   await step('loepje', async () => app.showSub('search'));
   await step('terug', async () => assert.equal(await app.returnTo(screen), true));
@@ -3095,11 +3095,11 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   const restore = () => { delete app.backend; };
   app.showScreen('dossier', null);
   failRead();
-  await step('leesfout bij openen', async () => assert.equal(await app.openDossierLog(), false));
+  await step('leesfout bij openen', async () => assert.equal(await app.openLoaded('dossier-log'), false));
   assert.deepEqual([app.state.work.sub, app.state.message.key], [null, 'error.unexpected']);
   restore();
   app.say(null);
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const again = app.currentScreen();
   app.showSub('search');
   failRead();
@@ -3112,7 +3112,7 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   for (const leave of [() => app.showDossier(), () => app.showSub('search'), () => app.showScreen('more', null)]) {
     app.showScreen('dossier', null);
     const release = deferredSubkeys(app);
-    const pending = app.openDossierLog();
+    const pending = app.openLoaded('dossier-log');
     assert.deepEqual([app.state.work.sub, app.state.dossierLog], ['dossier-log', null], 'Bezig');
     leave();
     logRule(app, 'verlaten tijdens laden');
@@ -3126,25 +3126,25 @@ test('#79: één route voor Dossier log; de vaste regel geldt na elke route', as
   // De app bezig: geweigerd zonder van scherm te wisselen.
   app.showScreen('dossier', null);
   app.state.busy = true;
-  await step('bezig', async () => assert.equal(await app.openDossierLog(), false));
+  await step('bezig', async () => assert.equal(await app.openLoaded('dossier-log'), false));
   assert.equal(app.state.work.sub, null);
   app.state.busy = false;
 
   // Patiënt sluiten, andere patiënt, vernietigen, vergrendelen en ontgrendelen.
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   await step('patiënt sluiten', async () => app.closePatient());
-  assert.equal(await app.openDossierLog(), false, 'zonder patiënt');
+  assert.equal(await app.openLoaded('dossier-log'), false, 'zonder patiënt');
   logRule(app, 'zonder patiënt');
   assert.equal(await app.createPatient(SECOND_PATIENT), true);
   assert.equal(await app.openPatient(patientId), true);
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const other = app.state.patients.find((p) => p.id !== patientId).id;
   await step('andere patiënt', async () => assert.equal(await app.openPatient(other), true));
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const number = app.state.patients.find((p) => p.id === other).data.number;
   await step('vernietigen', async () => { app.showScreen('dossier', 'destroy'); assert.equal(await app.destroyDossier(number), true); });
   assert.equal(await app.openPatient(patientId), true);
-  await app.openDossierLog();
+  await app.openLoaded('dossier-log');
   const next = await relock(dev, app);
   logRule(app, 'vergrendeld');
   const checkNext = watchRule(next, logRuleLoading);   // review PR #90, R1
@@ -3164,16 +3164,16 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
 
   // 1. Openen, terugknop, lint; showScreen opent het scherm niet.
   toData();
-  await step('openen', async () => assert.equal(await app.openAuditLog(), true));
+  await step('openen', async () => assert.equal(await app.openLoaded('audit'), true));
   assert.deepEqual([app.state.work.tab, app.state.work.sub], ['more', 'audit']);
   await step('terugknop', async () => app.showSub('data'));
   await step('showScreen naar logboek', async () => app.showScreen('more', 'audit'));
   assert.equal(app.state.work.sub, 'data', 'showScreen weigert het scherm');
-  await step('lint', async () => { await app.openAuditLog(); app.showScreen('dossier', null); });
+  await step('lint', async () => { await app.openLoaded('audit'); app.showScreen('dossier', null); });
 
   // 2. Via het loepje terug: opnieuw ingelezen.
   toData();
-  await app.openAuditLog();
+  await app.openLoaded('audit');
   const screen = app.currentScreen();
   await step('loepje', async () => app.showSub('search'));
   await step('terug', async () => assert.equal(await app.returnTo(screen), true));
@@ -3187,11 +3187,11 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   const restore = () => { delete app.backend; };
   toData();
   failRead();
-  await step('leesfout bij openen', async () => assert.equal(await app.openAuditLog(), false));
+  await step('leesfout bij openen', async () => assert.equal(await app.openLoaded('audit'), false));
   assert.deepEqual([app.state.work.sub, app.state.message.key], ['data', 'error.unexpected']);
   restore();
   app.say(null);
-  await app.openAuditLog();
+  await app.openLoaded('audit');
   const again = app.currentScreen();
   app.showSub('search');
   failRead();
@@ -3204,7 +3204,7 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   for (const leave of [() => app.showSub('data'), () => app.showSub('search'), () => app.showScreen('dossier', null)]) {
     toData();
     const release = deferredSubkeys(app);
-    const pending = app.openAuditLog();
+    const pending = app.openLoaded('audit');
     assert.deepEqual([app.state.work.sub, app.state.audit], ['audit', null], 'Bezig');
     leave();
     logRule(app, 'verlaten tijdens laden');
@@ -3218,12 +3218,12 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
   // De app bezig: geweigerd zonder van scherm te wisselen.
   toData();
   app.state.busy = true;
-  await step('bezig', async () => assert.equal(await app.openAuditLog(), false));
+  await step('bezig', async () => assert.equal(await app.openLoaded('audit'), false));
   assert.equal(app.state.work.sub, 'data');
   app.state.busy = false;
 
   // Vergrendelen en ontgrendelen: terug op het logboek, opnieuw ingelezen.
-  await app.openAuditLog();
+  await app.openLoaded('audit');
   const next = await relock(dev, app);
   logRule(app, 'vergrendeld');
   const checkNext = watchRule(next, logRuleLoading);   // review PR #90, R1
@@ -3240,9 +3240,9 @@ test('#79: één route voor het Logboek; de vaste regel geldt na elke route', as
 test('review PR #90, R1: halt vanaf Eerdere versies, Dossier log en Logboek houdt de vaste regel', async () => {
   for (const open of ['versions', 'dossier-log', 'audit']) {
     const { app } = await dossierApp();
-    if (open === 'versions') assert.equal(await app.openVersions('patient'), true);
-    else if (open === 'dossier-log') assert.equal(await app.openDossierLog(), true);
-    else assert.equal(await app.openAuditLog(), true);
+    if (open === 'versions') assert.equal(await app.openLoaded('versions', 'patient'), true);
+    else if (open === 'dossier-log') assert.equal(await app.openLoaded('dossier-log'), true);
+    else assert.equal(await app.openLoaded('audit'), true);
     assert.equal(app.state.work.sub, open);
     const checkLog = watchRule(app, logRuleLoading);
     const checkVersions = watchRule(app, versionsRule);
@@ -3592,7 +3592,7 @@ test('F2 (A1): een recept telt mee voor de bewaartermijn en staat in het dossier
   assert.equal(await again.unlock({ password: PASSWORD }), true);
   assert.equal(await again.openPatient(patientId), true);
   assert.equal(again.retentionDate(), '2047-05-06', '20 jaar na het recept');
-  assert.equal(await again.openDossierLog(), true);
+  assert.equal(await again.openLoaded('dossier-log'), true);
   const created = again.state.dossierLog.entries.filter((e) => e.action === 'create').map((e) => e.record_id);
   assert.ok(created.includes(agreementId) && created.includes(requestId));
 });
