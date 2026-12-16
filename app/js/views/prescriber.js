@@ -40,7 +40,7 @@ function prescriberValues() {
 // handtekening (editing). Alleen in het geheugen; herladen bij vergrendelen
 // wist het.
 // Elk concept heeft een eigen nummer: de uitkomst van een verwerking voor een
-// verlaten of geannuleerd concept wordt genegeerd (review PR #47, 2).
+// verlaten of geannuleerd concept wordt genegeerd.
 let sigSerial = 0;
 
 function freshSignature() {
@@ -55,7 +55,7 @@ export function resetSignature() {
 }
 
 // Is het formulier met de handtekening zichtbaar? Zo niet, dan vervalt een
-// concept, hoe de gebruiker het formulier ook verliet (review PR #47, 1).
+// concept, hoe de gebruiker het formulier ook verliet.
 export function signatureFormVisible() {
   const s = app.state;
   return s.view === 'prescriber' || (s.view === 'ready' && s.work.sub === 'prescriber');
@@ -173,7 +173,7 @@ function signatureBlock() {
     accept: 'image/*', class: 'file-hidden', tabindex: '-1', 'aria-hidden': 'true',
   }, (file) => pickSignatureFile(file));
   // Wissen begint een nieuw concept: een opslag die nog op de omzetting van
-  // de oude tekening wacht, slaat dan niets op (review PR #47, ronde 3).
+  // de oude tekening wacht, slaat dan niets op.
   const clear = () => {
     const editing = ui.sig.editing;
     resetSignature();
@@ -192,7 +192,7 @@ function signatureBlock() {
       el('div', { class: 'sig-actions' },
         button(t('signature.clear'), clear, 'small', { disabled: busy }),
         button(ui.sig.working ? t('signature.working') : t('signature.pick'), () => {
-          app.armPicker();   // bestandskiezer: tijdelijk niet vergrendelen (review PR #47, 3)
+          app.armPicker();   // bestandskiezer: tijdelijk niet vergrendelen
           document.getElementById('sig-file').click();
         }, 'small', { disabled: busy })),
       fileInput,
@@ -214,9 +214,9 @@ function prescriberForm(submitLabel, after) {
   const errors = app.state.prescriberErrors;
   const fields = PRESCRIBER_FIELDS.map((f) => {
     const id = 'p-' + f.field;
-    const extra = PRESCRIBER_INPUT[f.field] || {};   // zonder maxlength (review PR #39, P1)
+    const extra = PRESCRIBER_INPUT[f.field] || {};   // zonder maxlength
     const err = errors[f.field];
-    // Fout in rood (canvas-voorstel D2).
+    // Fout in rood.
     return formInput(id, t(PRESCRIBER_LABEL[f.field]), {
       value: start[f.field], error: err ? errorText(err) : null,
       hint: PRESCRIBER_HINT[f.field] ? t(PRESCRIBER_HINT[f.field]) : null,
@@ -227,7 +227,7 @@ function prescriberForm(submitLabel, after) {
     novalidate: true,
     onsubmit: async (event) => {
       event.preventDefault();
-      if (ui.sig.working || app.state.busy) return;   // afbeelding nog in verwerking (review PR #47, 2)
+      if (ui.sig.working || app.state.busy) return;   // afbeelding nog in verwerking
       const draft = ui.sig;
       let sig = null;
       try {
@@ -238,7 +238,7 @@ function prescriberForm(submitLabel, after) {
         render();
         return;
       }
-      // Intussen geannuleerd of verlaten: niet opslaan (review PR #47, ronde 2).
+      // Intussen geannuleerd of verlaten: niet opslaan.
       if (ui.sig !== draft) return;
       const wasSetup = app.state.view === 'prescriber';
       if (await app.savePrescriber(prescriberValues(), sig)) {
@@ -284,9 +284,9 @@ export function prescriberEditScreen() {
   });
 }
 
-// --- Schermen: patiënten (fase 2, E2) ------------------------------------------------------
+// --- Schermen: patiënten ------------------------------------------------------
 //
 // Formulier volgens patient.js (NHG HIS-Referentiemodel, dossierdeel
 // Persoonsgegevens). Velden zijn werkvelden (alleen in het geheugen; bij
-// vergrendelen bewaart de werkstand geen formuliervelden, #76); keuzelijsten, relatie en de vlag meerling staan ook in de
+// vergrendelen bewaart de werkstand geen formuliervelden); keuzelijsten, relatie en de vlag meerling staan ook in de
 // werkstand, zodat ze opnieuw tekenen overleven.

@@ -6,8 +6,7 @@
 // - Een nieuwe versie wordt pas gebruikt na een tik op "Bijwerken". Chrome
 //   kan een wachtende worker ook zelf activeren zodra alle vensters dicht
 //   zijn; daarom onthoudt de worker in een eigen cache welke versie is
-//   goedgekeurd en serveert hij die, tot de gebruiker de nieuwe goedkeurt
-//   (review codebase PR #12, 3).
+//   goedgekeurd en serveert hij die, tot de gebruiker de nieuwe goedkeurt.
 // - Beantwoordt verzoeken alleen uit de cache en gaat nooit zelf het netwerk
 //   op; wat niet in de cache staat, krijgt een 404.
 // - Zet de beveiligingsheaders op elk antwoord, omdat GitHub Pages dat niet
@@ -16,7 +15,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.3';
-const CODE_HASH = 'b7744e79a29be7d3b2f85977421b7f31a3a36a7bb326199183a472e09d7b1e60';
+const CODE_HASH = 'a86f7fa5de7a9ceb7a31b0a197e39c8a679aa52ed0413f32639b1a176ce023b6';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -27,46 +26,46 @@ const FILES = {
   'img/rand-onder.svg': 'f75a8bc82a75f09d636a48b82a5cf0c0d409a18ab28175e6e32984811a8be26e',
   'img/varen-mos.png': '78513f78acfa8a13bb62ff74f5dd030ce6b34f4034f24d120ffbcfc254011f84',
   'index.html': '4cd8cfaca12e801a2d7ad780f821764cdd4cf8db9f63602d54d20f2118c65468',
-  'js/app.js': '124fb374d5eeb5099041fd28b02e314930a9190e9eca19e8fc8995acd1920146',
-  'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': '552b9b68da3451dae7d66ef0cb65b3131032a8e7760435b21409ba5ce2e51a01',
-  'js/controller/data.js': '4f184e1f9066af0541349a8d3ea38997ebc70c3372eba171f4428f3a8c25a0e7',
-  'js/controller/dossier.js': '9069d2e126b25cad8243ce687e6b27aeb249720b5c1d2b5832bec2fe8da8dab2',
-  'js/controller/naslag.js': '577fbede801c2e3bc273a0370fb8e12c2ae6c69f4d571a53be3ac2ebed1ae332',
-  'js/controller/patients.js': '7e6dbd6b905a63d0a3a5114d6391c6cb61f7935fac420664fe1ff6c85424da4a',
-  'js/controller/prescriber.js': 'd860efc2abfc117014706bc4fe7224d4d041a32cd24b8eaad40dbaa2190cab24',
-  'js/controller/shared.js': '88e0003228deb5a62756d809bbe93c18f26e0725c8ecb7a57597c50cf95ee75d',
-  'js/controller/unlock.js': '20a5c58602ed9bfc8dd78d43981125ad275d2ec3fd0357d5064fa98032f04478',
-  'js/crypto.js': '7aa21ad9a38dfcf7b1406d23874205cb157be3d2ccd6601f7f0a27faa64865fe',
-  'js/dom.js': '8bcda80a0c15a8172b4d9961007ad9a9fd4731f367f78c773ac49788bd05d2bc',
-  'js/dossier.js': '4415c51c7a67c987820aa9b3d7379db0a0642215d08da5f87e65bbdadf9557dd',
-  'js/fields.js': 'eaf6488605b3794b27bb5baf0706ee1915de5682cf53ee1e634f58691c3f5f93',
+  'js/app.js': 'd108ff816555b6f1a375e4511b9cfd27e2100d95b52d86a2fa1eadec0164cc07',
+  'js/benchmark.js': '2908a920e848b23652939e22702847fea035739fa21ba31aa0f0086475fe5ef1',
+  'js/controller.js': '86298c836043c5992f3c14ca5d945fbcdd603460bafecd02ad1035def8a148b0',
+  'js/controller/data.js': '5601cc97a2ed88403c3d1c7c7bbc49c01dff8a9fe58ae540cfaad1d5a347faca',
+  'js/controller/dossier.js': '3c32277ec1904ed4fc580604cacb3d1f3d6f81a489aeb67413648765316b4eae',
+  'js/controller/naslag.js': '7b379950322fc39b7e01c7de14f00e656bfd582c201c91958a3b6dced9af5d2d',
+  'js/controller/patients.js': '86cdfe49e68b444e85fc6aa09ae2bd0a47d8c27354cb2dec1ac648b350d999c6',
+  'js/controller/prescriber.js': '70eca433d98ec547010eee0f39622456fe9220ff24fef8ba79f631d36daa8853',
+  'js/controller/shared.js': 'acb97d8fc3560d22b8af29dfc74c31534ae4c1092e55dabe0b97b00ee149edc9',
+  'js/controller/unlock.js': '35342638e9688da7d254e4c3eac23706c05f9ddf3b3ba9b5f69ac049c815d512',
+  'js/crypto.js': '475add86b492fce07e8edf5b75109c3cfc46ce5d7f296a753f08da77f42309c0',
+  'js/dom.js': '9be91296f2d86ffbc250a4f77527a357b409e83820581d1585e350f5301b3d65',
+  'js/dossier.js': '4803ded7e362664a703fb6ab042f765b0aeb158bc571a94c9d1ef0e56db266bf',
+  'js/fields.js': '95f0a127d5644229ade7b8a93e228d81929c08557ef7e0f063f19db87091d385',
   'js/frame.js': 'b9c0073550e85bbf81c4c9ddec3b0bdd252fd7d6e8470dafae70f8af7a6aa14b',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
   'js/i18n/nl.js': '3e0444a800b486e5041446fb42b470691b5bd3bc6cf5b3fb9a8372a1df29d0e8',
   'js/icpc.js': '1c5408f2d43c43c6ce3caa8eed48e9223743b22313d4c60a0a76b7c8cc2b3906',
-  'js/io.js': 'f71efd45f150c864ce8957d099f0ae51e46f41b22acb2241e035e1fce20c8e73',
-  'js/medication.js': '22aa6a5f6807435a7acdcbc7f11996bc4d009477b339faadb6806e3b23be2498',
-  'js/medicines.js': '25efd98402ec643215d3a9f4cd10633ddaec6d7bbdd7f00a1973bb7721b04f2b',
+  'js/io.js': '0bc040bc69382a8d4ee39e8302b5288f452108e34c1f53ad7b9f0f77aafcd522',
+  'js/medication.js': '44b0e54275cc004b13fddaa60f2080f1182d86a943df716ac7a9ca9c87ece928',
+  'js/medicines.js': '5e90d7a6ffd4c7ca1bbe56fc15d0abed2b97cf5f5534a029d95c1be283ebdeb5',
   'js/naslag.js': '3f91cbf8cbb387f82d9224cff8e665d092b053cfac1a36131afe64cbde180cbd',
-  'js/patient.js': '6694c0dde84fa93b113dfb94ee5e030ca07ab40c497464a94dec9206235955ed',
-  'js/patientstore.js': 'e74cce028fccc3d07c5d4609c832c8a15c544094adbd5b312fdc942b0b38a718',
-  'js/prescriber.js': 'd65fe7d622e75fe59ae03cb118181fb77233087d16ea239d65956917773c446f',
+  'js/patient.js': '116fbf671ff675212e5f94c88741c935b1be52b61befd135ce4fa2957cb5e834',
+  'js/patientstore.js': 'c67bb7d0305e612907d8bc280bc670fe377e04080ec43b258aac5a0eedd2658f',
+  'js/prescriber.js': 'fa88a6c1cd1db00b8631e4669195b2a5156563ce78de493e64ce2050e024200e',
   'js/screens.js': 'dd0d2a5754b64a9f85dfb8b5d4a5463bfe8a6619cf1a924251934d577f2dbc51',
-  'js/settings.js': '21880f5f06ea53f9a24784bb19fe1b37c90df2ebec1abb4b28c3482892dffa6e',
-  'js/signature.js': 'a0d2348f43f2b92c129e31f6fa86d1470266ab7dd0bdd5de4ec3784bc7931304',
-  'js/store.js': '468345787c0d2c44ef9c5e22259ef730ca86b0f03a53121f78ccdd8343237422',
-  'js/update.js': 'be99b9f36b92fcf829c49bac2cb6425a162e5cb2abc3dbd6b04cf5c624261add',
-  'js/vault.js': '01503068f23c5e4c7a4d32c84393fab44a89ffa17fd29520dfee282eae1cc1b1',
-  'js/views/common.js': '72045c5366b191cc417b0ea04939b50ce04970ba9473b9673b577ceba759203b',
-  'js/views/context.js': '1ee55e2d10329b802edd7aa5c685eae4f0e61dc95f76547f6299202a7da9d28e',
-  'js/views/dossier.js': '0030f9116d4d7624fb32533d2facf4f999e23a8200f6d50ca74efa3c0ae08d6d',
-  'js/views/medication.js': '1955c496632c16b9999cfa948bd38207962fd0093a52717910cfc10a918eca2c',
-  'js/views/more.js': '335557626f9d165a39589a49097d2b39ac57e619d726accfade530ec3945bf32',
+  'js/settings.js': '8d8be977f4418b4efe09d4e56e5c3fd54fb21b2d680dece4884c5777a441feda',
+  'js/signature.js': '69440331c01f38593305db6da71b80a460231979c000a939c007439d208679ea',
+  'js/store.js': '05976d2f9e6e1d46b862326d810652442c8d561de12da4a335b98c99de1d2c10',
+  'js/update.js': '26286f2bf62f6750ef1d8ec0c66ee3452620b1d7b2eaadae589d93bd65018303',
+  'js/vault.js': '664efb7b307f06f499a57d6d2cfdf44eeb0988e525194e5d73ce6b2210706399',
+  'js/views/common.js': '65ea3a5c65343d89706e68b45440905225aba36e105fca3a2dae13d5079bbb33',
+  'js/views/context.js': 'a7177f489bd891179d49e5190e265dc9efd04b0291d386ae4fe7411d38c28acd',
+  'js/views/dossier.js': 'e68d99efe8cf71e90e0a4e6f85b98bcb6bb70adfd09cc7c0322510c61c8cc54f',
+  'js/views/medication.js': 'fe58b53e3270221d9b25fa7c471b96178e9fcef30a9bd134c981e48bfd55dc54',
+  'js/views/more.js': 'e10ab412348bd27314eb9f1d02a8341db26db3b6ba94a35827d5c6669f8c7e15',
   'js/views/naslag.js': 'f421d194fc89058b712f71fb0379e7da8b44d464c86e03008626b94182f89cf7',
-  'js/views/patients.js': 'be3bc32029db062d476b79bd5c5c7abb9dc6e8438efd1ba0532a1c40e7e452d1',
-  'js/views/prescriber.js': '5633c0e64d08f788c2823dfceb493505349e7d00cc4bc57f59a59cb61fd01b1d',
-  'js/views/unlock.js': '955223505638e5bc78bfd93bdc3fc3de19be925fb6a719182593849d918b247e',
+  'js/views/patients.js': '5cbefedcbe14319b6b345a908329ebf10f2c9e93eda58ccffcbaaf62311b615f',
+  'js/views/prescriber.js': '12f269676e181298ec37be490eea0fd5977c0fdaeef5e74ac557233df5ced8aa',
+  'js/views/unlock.js': '34d7e418a17c5a73eacba85836bd2d461e85c1897fa3e318b989b8f0816d043c',
   'js/wetlijsten.js': '1d4c3c6f07df39ba1aa72f3294b8bef009c04378ab046ac8dc19fec723cc92d3',
   'manifest.webmanifest': 'f40056063d21cbfdf42cbf89d93f8d737f421ca41d3b789f34eab206e8e9a606',
   'naslag/nhg-04-v5.js': '068bd0fd2be2c90b76fa3998d8d7adba9bf23eec4db6f28ce1052a72f61a19e9',
@@ -224,14 +223,12 @@ async function register() {
 
 // Ruimt alleen caches op van installaties van vóór deze versie (en van
 // versies zonder registratie, zoals 0.1.0), behalve de goedgekeurde. Een
-// nieuwere versie die nog wordt geïnstalleerd of wacht, blijft dus staan
-// (review PR #12, ronde 3).
+// nieuwere versie die nog wordt geïnstalleerd of wacht, blijft dus staan.
 //
 // Volgorde van lezen: eerst de caches, dan het register. Een installatie
 // registreert zich vóór ze haar cache aanmaakt; elke cache in de eerste lijst
 // staat dus ook in het daarna gelezen register. Andersom kon een installatie
-// die tussen de twee leesacties begon, als onbekend worden verwijderd (review
-// PR #12, ronde 4).
+// die tussen de twee leesacties begon, als onbekend worden verwijderd.
 async function removeOlderCaches(approvedCache) {
   const names = await caches.keys();
   const list = await readRegistry();

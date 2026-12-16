@@ -7,7 +7,7 @@
 const subtle = globalThis.crypto.subtle;
 
 export const FORMAT = 1;
-export const DEFAULT_ITERATIONS = 2000000;   // stap D1 (besluit 2026-11-26)
+export const DEFAULT_ITERATIONS = 2000000;   // besluit gebruiker 2026-11-26
 export const MIN_ITERATIONS = 600000;
 export const MAX_ITERATIONS = 10000000;
 export const MIN_PASSWORD_LENGTH = 14;
@@ -133,7 +133,7 @@ for (let i = 0; i < B64_ALPHABET.length; i++) B64_INDEX[B64_ALPHABET.charCodeAt(
 
 // Schrijft de tekens als ASCII-bytes en decodeert die in één keer: geen
 // string die teken voor teken groeit (dat kostte bij een back-up van 64 MiB
-// enkele GB geheugen; meting taak 7).
+// enkele GB geheugen).
 const B64_CODES = new TextEncoder().encode(B64_ALPHABET);
 const ASCII = new TextDecoder();
 
@@ -238,7 +238,7 @@ export const KIND_RE = /^[a-z][a-z_]{0,31}$/;
 // een UUIDv4 in kleine letters. Geeft de UUID of null. Gebruikt door de kluis
 // (patient_id in het log en bij vernietigen) en door de lezers van het
 // dossier en de medicatie, zodat wat de app aan een patiënt koppelt, ook bij
-// vernietigen wordt gevonden (review PR #100, R3).
+// vernietigen wordt gevonden.
 export function uuidOf(v) {
   if (typeof v !== 'string') return null;
   const t = v.trim();
@@ -754,7 +754,7 @@ export async function openCheckpoint(key, epoch, wrapper) {
 
 // --- Werkstand (§5.4, app 0.8.0) ---------------------------------------------------------
 
-// Het scherm waar de gebruiker was bij vergrendelen (#76): alleen namen en
+// Het scherm waar de gebruiker was bij vergrendelen: alleen namen en
 // id's, nooit inhoud. Versleuteld met de recordsubsleutel van de actuele
 // schrijfsleutel, met een eigen AAD; geen deel van controlepunt of back-up.
 export const WORK_STATE_BLOCK = 256;
@@ -902,8 +902,7 @@ export async function backupAad(epoch, line1) {
 
 // Bouwt het bestand uit een header (met bytes) en een JSON-inhoud.
 // Dezelfde grenzen als splitBackupFile, aan de schrijvende kant: een bestand
-// dat de eigen import zou weigeren, wordt niet gemaakt (audit A3; review
-// codebase PR #12, 2). maxBytes alleen lager zetten in tests.
+// dat de eigen import zou weigeren, wordt niet gemaakt. maxBytes alleen lager zetten in tests.
 export async function encodeBackupFile(dataKey, header, payload, iv, { maxBytes = MAX_BACKUP_BYTES } = {}) {
   const line1 = serializeHeader(header);
   require(utf8(line1).length <= MAX_HEADER_BYTES, 'bestand: header te lang');

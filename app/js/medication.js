@@ -1,9 +1,9 @@
-// Medicatie van een patiënt (fase 3, taak F2: docs/plans/2026-12-13-f2-gegevensmodel.md).
+// Medicatie van een patiënt (docs/plans/2026-12-13-f2-gegevensmodel.md).
 //
-// Twee soorten records met `patient_id` in de versleutelde inhoud (M1):
+// Twee soorten records met `patient_id` in de versleutelde inhoud:
 // - `med_agreement`: medicatieafspraak (NHG HIS-Referentiemodel). Wijzigen en
 //   staken zijn een nieuwe afspraak die met `previous_id` naar haar voorganger
-//   wijst; een oude afspraak wordt nooit overschreven (P3). Alle afspraken van
+// wijst; een oude afspraak wordt nooit overschreven. Alle afspraken van
 //   één middel hebben dezelfde `treatment_id` (de medicamenteuze behandeling).
 // - `dispense_request`: verstrekkingsverzoek, het recept bij een afspraak.
 //
@@ -12,7 +12,7 @@
 //   (juni 2024); de sortering is de code (besluit U9).
 // - NHG-Tabel 25 *Gebruiksvoorschrift*, versie 12, deel *Eenheden
 //   gebruiksadvies*: code, eenheid in de G-Standaard en de hoeveelheid in die
-//   eenheid (besluit P5). Alleen de gegevens, in verwerkte vorm.
+// eenheid. Alleen de gegevens, in verwerkte vorm.
 // De omschrijvingen staan in i18n/nl.js.
 //
 // De app rekent alleen de hoeveelheid uit (dosering × duur, niet afgerond,
@@ -82,7 +82,7 @@ export const MAX_AMOUNT = 10000;
 export const MAX_QUANTITY = 100000;
 export const MAX_TIMES = 24;
 export const MAX_DURATION_DAYS = 366;
-// Ingangsdatum hooguit een jaar vooruit (besluit P4).
+// Ingangsdatum hooguit een jaar vooruit.
 export const MAX_START_AHEAD_DAYS = 366;
 const MAX_SUBSTANCES = 20;
 export const DOSE_TYPES = Object.freeze(['frequency', 'dayparts']);
@@ -167,7 +167,7 @@ class Collector {
   }
 }
 
-// --- Product (momentopname, besluit P1) ------------------------------------------------
+// --- Product (momentopname) ------------------------------------------------
 
 function readProduct(c, src) {
   if (!isObject(src)) { c.fail('product', ERR.required); return null; }
@@ -209,7 +209,7 @@ function readProduct(c, src) {
   return out;
 }
 
-// --- Dosering (besluit V1) ---------------------------------------------------------------
+// --- Dosering ---------------------------------------------------------------
 
 function readDose(c, src) {
   if (!isObject(src)) { c.fail('dose', ERR.required); return null; }
@@ -235,8 +235,7 @@ function readDose(c, src) {
     c.amount(out, src, 'max_per_day', MAX_AMOUNT, { required: true, path: 'dose.max_per_day' });
     if (c.errors['dose.max_per_day'] === ERR.required) c.errors['dose.max_per_day'] = ERR.maxPerDay;
     // Samenhang van de invoer, geen medisch maximum: één gift (bij dagdelen
-    // elk ingevuld dagdeel) past binnen het eigen maximum per dag (review
-    // PR #100, R1).
+    // elk ingevuld dagdeel) past binnen het eigen maximum per dag.
     const gifts = type === 'frequency' ? [out.amount] : DAYPARTS.map((p) => out[p]);
     if (out.max_per_day !== undefined && gifts.some((g) => g !== undefined && g > out.max_per_day)) {
       c.fail('dose.max_per_day', ERR.maxPerDay);
@@ -255,10 +254,10 @@ function readDose(c, src) {
 // ingevulde velden; onbekende velden vallen weg.
 // ctx:
 // - today (jjjj-mm-dd): afspraakdatum niet later, ingangsdatum hooguit een
-//   jaar later (P4);
+// jaar later;
 // - previous: {id, data} van de voorganger als `previous_id` is ingevuld:
 //   zelfde patiënt en behandeling, niet gestaakt, en de opvolger begint niet
-//   eerder (P3, P4);
+// eerder;
 // - successorOf(id): geeft true als de voorganger al een opvolger heeft
 //   (anders dan het record zelf, bij een correctie).
 export function validateAgreement(input, ctx = {}) {
@@ -293,7 +292,7 @@ export function validateAgreement(input, ctx = {}) {
     if (out.start_date && out.start_date > addDays(ctx.today, MAX_START_AHEAD_DAYS)) c.fail('start_date', ERR.startAhead);
   }
   if (out.end_date && out.start_date && out.end_date < out.start_date) c.fail('end_date', ERR.endBeforeStart);
-  // Reden van wijzigen of stoppen (NHG-Tabel 54, P6, P7).
+  // Reden van wijzigen of stoppen (NHG-Tabel 54).
   const needsReason = !!out.previous_id || stopped;
   const code = readText(own(src, 'reason_code') === undefined || own(src, 'reason_code') === null
     ? '' : String(own(src, 'reason_code')), 3);
@@ -320,7 +319,7 @@ export function validateAgreement(input, ctx = {}) {
     c.fail('reason_text', ERR.reasonText);
   }
   c.text(out, src, 'note', 500);
-  // De keten (P3): de voorganger hoort bij dezelfde patiënt en behandeling.
+  // De keten: de voorganger hoort bij dezelfde patiënt en behandeling.
   if (out.previous_id && ctx.previous !== undefined) {
     const prev = ctx.previous;
     if (!prev || prev.id !== out.previous_id || !isObject(prev.data)
@@ -367,14 +366,13 @@ export function validateRequest(input, ctx = {}) {
     } else {
       // De afspraak moet zelf geldig zijn volgens dezelfde regels als bij het
       // opslaan (zonder datumgrens), met een volledige dosering; anders geen
-      // verzoek, en dus ook geen eenheidscontrole die overgeslagen wordt
-      // (review PR #100, R4).
+      // verzoek, en dus ook geen eenheidscontrole die overgeslagen wordt.
       const checked = a.valid === false ? null : validateAgreement(a.data).data;
       if (!checked || !checked.dose) {
         c.fail('agreement_id', ERR.agreementUnreadable);
       } else if (out.unit && (checked.dose.unit !== out.unit || checked.dose.unit_version !== out.unit_version)) {
         // Zelfde eenheid als de dosering, zodat de hoeveelheid en de
-        // berekening over hetzelfde gaan (review PR #100, rekenpunt 2).
+        // berekening over hetzelfde gaan.
         c.fail('unit', ERR.unitMismatch);
       }
     }
@@ -439,7 +437,7 @@ export function doseText(dose) {
 }
 
 // Hoeveelheid per dag in duizendsten, als breuk {num, den}; null als het
-// niet te berekenen is. Bij 'zo nodig' het maximum per dag (besluit V2).
+// niet te berekenen is. Bij 'zo nodig' het maximum per dag.
 function dailyMilli(dose) {
   if (!isObject(dose)) return null;
   const milli = (n) => Math.round(n * 1000);
@@ -461,13 +459,13 @@ export function dailyAmount(dose) {
   return d ? d.num / d.den / 1000 : null;
 }
 
-// Hoeveelheid voor `days` dagen: dosering × duur, niet afgerond (besluit V2),
+// Hoeveelheid voor `days` dagen: dosering × duur, niet afgerond,
 // in de eenheid van de dosering. null bij staken, zonder dosering, bij een
 // eenheid zonder G-Standaardeenheid of hoeveelheid (de arts vult zelf in), of
 // een ongeldige duur. Alleen bij 'per week' kan de uitkomst een breuk zijn;
 // die wordt op drie decimalen weergegeven. Ook null als de uitkomst niet in
 // een verstrekkingsverzoek past (0 na weergave, of meer dan MAX_QUANTITY):
-// dan vult de arts de hoeveelheid zelf in (review PR #100, R2).
+// dan vult de arts de hoeveelheid zelf in.
 export function quantityFor(dose, days) {
   if (!isObject(dose) || !unitCountable(dose.unit, dose.unit_version)) return null;
   if (!Number.isSafeInteger(days) || days < 1 || days > MAX_DURATION_DAYS) return null;
@@ -479,7 +477,7 @@ export function quantityFor(dose, days) {
   return milli / 1000;
 }
 
-// --- Effectieve periode (P3) ----------------------------------------------------------------
+// --- Effectieve periode ----------------------------------------------------------------
 
 // Problemen in een keten: gemeld, niet geraden.
 export const CHAIN_PROBLEMS = Object.freeze(['invalid', 'no_start', 'two_starts', 'unknown_previous', 'two_successors', 'loop', 'after_stop', 'order']);

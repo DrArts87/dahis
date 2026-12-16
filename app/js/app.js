@@ -18,25 +18,23 @@ import { initServiceWorker, quietUpdateCheck } from './update.js';
 
 bindViews(new AppController(), render);
 
-// De beslissingen staan in de controller (stap D1): wachttijd na wisselen
+// De beslissingen staan in de controller: wachttijd na wisselen
 // van app in 'ready', anders direct; inactiviteit; pagehide altijd.
 for (const type of ['pointerdown', 'keydown', 'input', 'touchstart', 'wheel']) {
   window.addEventListener(type, () => app.activity(), { capture: true, passive: true });
 }
 
-// Bij verbergen eerst geheime invoer wissen, in elke toestand (review PR
-// #23 P1-1); daarna beslist de controller over vergrendelen.
+// Bij verbergen eerst geheime invoer wissen, in elke toestand; daarna beslist de controller over vergrendelen.
 //
-// Afdekken (0.4.2): Android maakt het voorbeeld in Recente apps zodra de app
-// naar de achtergrond gaat, vóór vergrendelen of herladen (proef D1, stap
-// 10). Daarom eerst de inhoud verbergen; bij terugkomen binnen de wachttijd
+// Afdekken: Android maakt het voorbeeld in Recente apps zodra de app naar
+// de achtergrond gaat, vóór vergrendelen of herladen. Daarom eerst de inhoud verbergen; bij terugkomen binnen de wachttijd
 // weer tonen. Een web-app kan het voorbeeld niet blokkeren; of Android de
 // afgedekte pagina vastlegt, blijkt uit de proef.
 function cover(on) {
   document.body.classList.toggle('covered', on);
 }
 
-// Overgangen van de app (plan invoerregels, G1), één functie per overgang;
+// Overgangen van de app, één functie per overgang;
 // de beslissing over vergrendelen staat in de controller.
 // - uit beeld (wisselen van app, sluiten of in de cache): afdekken en geheime
 //   invoer wissen, in elke toestand;
@@ -145,8 +143,8 @@ function view() {
   }
 }
 
-// Welk formulier staat er? Ander formulier: geen invoer terugzetten (review
-// PR #23, tweede ronde: Ontgrendelen en Back-up controleren delen veld-id's).
+// Welk formulier staat er? Ander formulier: geen invoer terugzetten
+// (Ontgrendelen en Back-up controleren delen veld-id's).
 let lastFormKey = null;
 
 function formKey() {
@@ -160,11 +158,11 @@ function render() {
   if (app.state.view === 'locked') quietUpdateCheck();
   if (app.state.view !== 'ready' || app.state.work.sub !== 'overview' || ui.printAsk) allowPrint(false);
   const focused = document.activeElement && document.activeElement.id;
-  const caret = collectCaret(document.activeElement);   // cursor in het veld met focus (#62)
+  const caret = collectCaret(document.activeElement);   // cursor in het veld met focus
   const saved = ui.clearInputs ? new Map() : collectInputs(root.querySelectorAll('input[id]'), lastFormKey);
   const scroll = collectScroll(root.querySelector('.inner'), lastFormKey);
   replace(root, view());
-  // Werkvelden uit de werkstand (stap D1); de invoer van dit moment gaat voor.
+  // Werkvelden uit de werkstand; de invoer van dit moment gaat voor.
   const form = app.state.work.form;
   if (form) {
     for (const input of root.querySelectorAll('input[data-work]')) {

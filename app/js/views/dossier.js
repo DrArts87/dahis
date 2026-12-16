@@ -23,7 +23,7 @@ export function patientHeader(title, back) {
 }
 
 // Op het eerste scherm van een tab met patiënt betekent terug: de patiënt
-// sluiten (#72, analyse 4).
+// sluiten.
 export function closePatientBack() {
   return backLink(t('nav.patients'), () => {
     ui.closedOpen = {}; ui.closing = false; ui.medicineQuery = ''; ui.medicineOpen = null; app.say(null); app.closePatient();
@@ -134,7 +134,7 @@ export function dossierScreen() {
   });
 }
 
-// Alle persoonsgegevens (het scherm van vóór E3), met Wijzigen.
+// Alle persoonsgegevens, met Wijzigen.
 export function patientDataScreen() {
   const p = openPatient();
   const d = p.data;
@@ -242,7 +242,7 @@ export function itemScreen() {
   });
 }
 
-// --- Eerdere versies (#75) ------------------------------------------------------------------
+// --- Eerdere versies ------------------------------------------------------------------
 
 // Ingang bij een gegeven of de persoonsgegevens; alleen als er een eerdere
 // versie is.
@@ -317,7 +317,7 @@ function versionCard(kind, v, older, current) {
 }
 
 // Alleen via app.openLoaded; state.versions is gezet zolang dit scherm open
-// is (review PR #78, R4). Terug gaat via showSub, dat de versies loslaat.
+// is. Terug gaat via showSub, dat de versies loslaat.
 export function versionsScreen() {
   const vs = app.state.versions;
   const target = vs ? vs.target : (app.openItem() ? 'item' : 'patient');
@@ -477,7 +477,7 @@ function episodeGroups(start, errors, mode) {
   const table = app.state.naslag;
   const chosen = ui.icpcChoice;
   // Zonder nieuwe keuze het bewaarde paar tonen, zoals het wordt opgeslagen;
-  // na een keuze in de lijst de ingeladen tabel (review PR #65, R2).
+  // na een keuze in de lijst de ingeladen tabel.
   const keep = !ui.icpcPicked && chosen && start.icpc_code === chosen;
   const row = !keep && chosen ? app.lookupIcpc(chosen) : null;
   const chosenTitle = keep ? start.icpc_title : (row ? row.title : null);
@@ -567,7 +567,7 @@ export function destroyedScreen() {
   });
 }
 
-// --- Dossieroverzicht, inzage en bewaartermijn (E4) ----------------------------------------
+// --- Dossieroverzicht, inzage en bewaartermijn ----------------------------------------
 
 function retentionText() {
   const date = app.retentionDate();
@@ -578,7 +578,7 @@ const OVERVIEW_EXPLAIN = { full: k('overview.fullText'), summary: k('overview.su
 
 // Regel in een overzicht: altijd zichtbaar (geen knop), met attentievlag.
 // Welke velden erin staan, hangt af van de soort overzicht
-// (OVERVIEW_ITEM_FIELDS; review PR #74, R2).
+// (OVERVIEW_ITEM_FIELDS).
 function overviewRow(it, mode) {
   const d = it.data;
   const isEpisode = it.kind === EPISODE_KIND;
@@ -618,7 +618,7 @@ function overviewPart(title, part, closedKey, mode) {
   ];
 }
 
-// Persoonsgegevens per soort overzicht (OVERVIEW_PERSONAL; review PR #74, R2).
+// Persoonsgegevens per soort overzicht (OVERVIEW_PERSONAL).
 function personalRows(d, mode) {
   const join = (...parts) => parts.filter(Boolean).join(' ');
   const value = {
@@ -646,11 +646,11 @@ function personalRows(d, mode) {
   return OVERVIEW_PERSONAL[mode].map((f) => [label[f] || 'patient.field.' + f, value[f]()]);
 }
 
-// Afdrukken: eerst de melding dat de afdruk niet versleuteld is (besluit 4),
+// Afdrukken: eerst de melding dat de afdruk niet versleuteld is,
 // dan de regel `print` in het logboek, en pas daarna het afdrukvenster.
 // De afdrukweergave staat alleen open tussen de regel `print` en het sluiten
 // van het afdrukvenster (of het verlaten van het overzicht); anders geeft
-// afdrukken een leeg blad (review PR #74, R1).
+// afdrukken een leeg blad.
 export function allowPrint(on) {
   document.body.classList.toggle('print-ok', on);
 }
@@ -728,7 +728,7 @@ function logLabel(e) {
   return what + ' ' + did;
 }
 
-// Dossier log (E4): regels uit het logboek over deze patiënt.
+// Dossier log: regels uit het logboek over deze patiënt.
 export function dossierLogScreen() {
   const log = app.state.dossierLog;
   const entries = log ? log.entries : [];
@@ -746,9 +746,9 @@ export function dossierLogScreen() {
   });
 }
 
-// --- Naslag geneesmiddelen (F1) --------------------------------------------------------------
+// --- Naslag geneesmiddelen --------------------------------------------------------------
 
-// SOEP (#72): lege pagina; SOEP na fase 3.
+// SOEP: lege pagina; SOEP na fase 3.
 export function laterScreen(tab, title, text) {
   const p = openPatient();
   if (!p) return searchScreen();

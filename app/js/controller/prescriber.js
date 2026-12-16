@@ -6,7 +6,7 @@ import { SIGNATURE_KIND, SIGNATURE_SCHEMA, readSignature, isValidSignature } fro
 import { readSingle } from './shared.js';
 
 export class PrescriberPart {
-  // --- Voorschrijver (stap D2) ----------------------------------------------------------
+  // --- Voorschrijver ----------------------------------------------------------
 
   // Na ontgrendelen: eerst de gegevens van de voorschrijver als die nog niet
   // compleet zijn (vaste stap, besluit gebruiker 2026-11-26).

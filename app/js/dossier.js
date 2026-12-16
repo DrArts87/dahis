@@ -1,13 +1,12 @@
-// Dossier van een patiënt (fase 2, taak E3: docs/plans/2026-11-28-e3-dossier.md).
+// Dossier van een patiënt (docs/plans/2026-11-28-e3-dossier.md).
 //
-// Elk gegeven is een eigen record met `patient_id` in de versleutelde inhoud
-// (raakpunt R1, optie B):
+// Elk gegeven is een eigen record met `patient_id` in de versleutelde inhoud:
 // - `med_hypersensitivity`: medicatie-overgevoeligheid (NHG: Contra-indicaties
 //   en overgevoeligheden), het middel als tekst; geen medicatiebewaking (MDR);
 // - `other_hypersensitivity`: overige overgevoeligheid;
 // - `episode`: episode met verplichte ICPC-code uit de naslag (besluit 10,
 //   bewuste afwijking van het referentiemodel), plus de ICPC-titel en de
-//   tabelversie op het moment van kiezen (besluit 9).
+// tabelversie op het moment van kiezen.
 // Niet meer actueel = afsluiten met een einddatum; verwijderen kan niet.
 // Ernst volgens NHG-Tabel 55: 1 licht, 2 matig, 3 ernstig.
 //
@@ -41,13 +40,13 @@ function date() {
   return Object.assign(dateRule(), { error: 'dossier.error.date' });
 }
 
-// Via uuidOf, dezelfde regel als de kluis bij vernietigen (review PR #100, R3).
+// Via uuidOf, dezelfde regel als de kluis bij vernietigen.
 const PATIENT_ID = Object.freeze({ field: 'patient_id', max: 36, required: true, uuid: true, error: 'dossier.error.unknown' });
 const SEVERITY = Object.freeze({ field: 'severity', max: 1, check: (v) => SEVERITIES.includes(v), error: 'dossier.error.choice' });
 const REACTION = Object.freeze(Object.assign({ field: 'reaction', error: 'dossier.error.text' }, text(200)));
 const START = Object.freeze(Object.assign({ field: 'start_date', required: true }, date()));
 const END = Object.freeze(Object.assign({ field: 'end_date' }, date()));
-// Bron: bij beide soorten overgevoeligheid (#70).
+// Bron: bij beide soorten overgevoeligheid.
 const SOURCE = Object.freeze(Object.assign({ field: 'source', error: 'dossier.error.text' }, text(100)));
 
 // Overgevoeligheid voor een geneesmiddel of iets anders: dezelfde velden.
@@ -91,7 +90,7 @@ function fieldsOf(kind) {
 }
 
 // Eén veld: getrimd en genormaliseerd ({value}, leeg = ''), of een fout.
-// Een verwijzing via readRef, dezelfde regel als de kluis (R3); een getal
+// Een verwijzing via readRef, dezelfde regel als de kluis; een getal
 // dat geen geheel getal is, telt als leeg.
 function checkValue(f, raw, ctx) {
   if (f.uuid) {
@@ -159,9 +158,9 @@ export function mergeInput(kind, { inputs = {}, saved = null } = {}) {
   return mergeForm(fieldsOf(kind), FLAGS[kind], { inputs, saved });
 }
 
-// --- Dossieroverzicht (E4) ---------------------------------------------------------
+// --- Dossieroverzicht ---------------------------------------------------------
 
-// Soort overzicht bij het afdrukken (besluit 1 plan E4): het volledige
+// Soort overzicht bij het afdrukken: het volledige
 // dossier (inzage of afschrift, WGBO 7:456) of een samenvatting zoals de
 // medische samenvatting van het NHG.
 export const OVERVIEW_MODES = Object.freeze(['full', 'summary']);
@@ -204,8 +203,8 @@ export function retentionUntil(updatedAt) {
 }
 
 // Wat er per soort overzicht van elk gegeven en van de persoonsgegevens op
-// het scherm en de afdruk staat (review PR #74, R2; tabel besloten door de
-// gebruiker 2026-11-29). Volledig dossier: alle vastgelegde velden (inzage
+// het scherm en de afdruk staat (tabel besloten door de gebruiker
+// 2026-11-29). Volledig dossier: alle vastgelegde velden (inzage
 // en afschrift). Samenvatting: wat een andere zorgverlener nodig heeft.
 export const OVERVIEW_ITEM_FIELDS = Object.freeze({
   hyp: Object.freeze({
@@ -247,8 +246,8 @@ export const OVERVIEW_PERSONAL = Object.freeze({
     'address', 'phone', 'gp', 'pharmacy', 'insurer']),
 });
 
-// Naam in de kop van de afdruk (review PR #74, R4). De samenvatting laat
-// het pseudoniem weg (besluit 10): bij naamgebruik "pseudoniem" geldt daar
+// Naam in de kop van de afdruk. De samenvatting laat
+// het pseudoniem weg: bij naamgebruik "pseudoniem" geldt daar
 // de eigen naam. Het volledig dossier volgt het naamgebruik.
 export function overviewNameData(data, mode) {
   if (mode !== 'summary') return data;

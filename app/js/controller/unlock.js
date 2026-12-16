@@ -15,11 +15,11 @@ import { lastBackupOf, RECENT_PATIENTS, defaultWork, normalizeWork } from './sha
 
 export const RECOVERY_GROUPS = 14;
 
-// Terug waar je was (#76, besluit W3): binnen deze termijn na het
+// Terug waar je was: binnen deze termijn na het
 // vergrendelen, daarna het zoekscherm.
 export const WORK_RESTORE_MS = 8 * 60 * 60 * 1000;
 
-// Wat er na ontgrendelen terugkomt (#76): {work, patientId, itemId}. Alleen
+// Wat er na ontgrendelen terugkomt: {work, patientId, itemId}. Alleen
 // bestaande patiënten en gegevens van die patiënt; anders het zoekscherm.
 export function planRestore(entry, { now, patients, dossier }) {
   const start = { work: defaultWork(), patientId: null, itemId: null };
@@ -198,10 +198,10 @@ export class UnlockPart {
       // en niets schrijven.
       this.alive(gen);
       // Eerst inlezen, pas na alive(gen) in de toestand zetten: wie tijdens
-      // het ontsleutelen vergrendelt, krijgt niets terug in het geheugen
-      // (review PR #39, P2). Alle records worden vóór de regel unlock gelezen:
+      // het ontsleutelen vergrendelt, krijgt niets terug in het geheugen.
+      // Alle records worden vóór de regel unlock gelezen:
       // een record van een nieuwer schema (NewerSchemaError) weigert de
-      // ontgrendeling dan zonder iets te schrijven (review PR #84, R4).
+      // ontgrendeling dan zonder iets te schrijven.
       const settings = await this.readSettings(session);
       this.alive(gen);
       const prescriber = await this.readPrescriber(session);
@@ -218,11 +218,10 @@ export class UnlockPart {
       const saved = await this.loadWork(session);
       this.alive(gen);
       // Ook de teller van de patiëntnummers, die anders pas bij Nieuwe patiënt
-      // wordt gelezen (review PR #84, R5).
+      // wordt gelezen.
       await readCounterRecords(this.backend.store, session);
       this.alive(gen);
-      // Met de KDF-upgrade in dezelfde transactie (§12.2 stap 6, review PR
-      // #23 P1-3): mislukt het schrijven, dan staat er niets in het log en
+      // Met de KDF-upgrade in dezelfde transactie (§12.2 stap 6): mislukt het schrijven, dan staat er niets in het log en
       // kan de gebruiker het gewoon opnieuw proberen.
       await this.queue.run(session, (store, s, now) => V.unlockTx(store, s, {
         now, password: secret.password, iterations: this.deps.kdfIterations,
@@ -233,12 +232,12 @@ export class UnlockPart {
       let recentPatients = await this.readRecentPatients(session, patients.patients);
       this.alive(gen);
       // De herinnering telt vanaf de beschermde regel, niet vanaf het veld in
-      // meta (#24; review keten R2).
+      // meta.
       const confirmedAt = await V.lastConfirmedBackup(this.backend.store, session);
       this.alive(gen);
       // Terug waar je was: alleen ontgrendeld met het wachtwoord en met
       // complete gegevens van de voorschrijver; bij een patiënt eerst een
-      // nieuwe regel `view` (W4). Mislukt die, dan het zoekscherm.
+      // nieuwe regel `view`. Mislukt die, dan het zoekscherm.
       let plan = planRestore(saved, { now: this.now(), patients: patients.patients, dossier: patientData.dossier });
       const complete = isComplete(prescriber.prescriber) && isValidSignature(signature.signature);
       if (session.route !== 'password' || !complete) plan = planRestore(null, {});

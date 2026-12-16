@@ -1,4 +1,4 @@
-// Handtekening van de voorschrijver (0.5.2, plan D2 en docs/plans/2026-11-26-d2-voorschrijver.md).
+// Handtekening van de voorschrijver (docs/plans/2026-11-26-d2-voorschrijver.md).
 //
 // Eén record van kind 'signature' in de versleutelde kluis, met inhoud
 // {schema: 1, data: {type: 'image/png', width, height, png: base64}}. Verplicht

@@ -12,7 +12,7 @@ export const SETTINGS_SCHEMA = 1;
 // gewijzigde opslag kan de app er niet buiten zetten).
 export const SETTINGS = Object.freeze({
   'lock.idleMinutes': Object.freeze({ type: 'int', min: 1, max: 15, default: 3 }),
-  // Wachttijd na wisselen van app (stap D1); 0 = direct vergrendelen.
+  // Wachttijd na wisselen van app; 0 = direct vergrendelen.
   'lock.awayMinutes': Object.freeze({ type: 'int', min: 0, max: 15, default: 5 }),
 });
 
@@ -48,7 +48,7 @@ export function normalizeSettings(data) {
   return out;
 }
 
-// Vaste keuzes op het instellingenscherm (#29); de overige toegestane waarden
+// Vaste keuzes op het instellingenscherm; de overige toegestane waarden
 // staan onder "Anders" in een keuzelijst. Alleen schermkeuzes: de grenzen
 // blijven die van SETTINGS.
 export const PRESETS = Object.freeze({

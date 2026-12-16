@@ -21,16 +21,16 @@ export const ui = {
   lockedMode: 'unlock',     // unlock | file (back-up controleren op het vergrendelscherm)
   file: null,               // gekozen back-upbestand (File); overleeft opnieuw tekenen
   clearInputs: false,
-  other: {},                // instellingen waarbij "Anders" open staat (#29); per tabblad
-  patientQuery: '',         // zoektekst patiënten: alleen in het geheugen, nooit in de werkstand (E2)
-  closedOpen: {},           // afgesloten gegevens uitgeklapt: {hyp, ep} (E3)
+  other: {},                // instellingen waarbij "Anders" open staat; per tabblad
+  patientQuery: '',         // zoektekst patiënten: alleen in het geheugen, nooit in de werkstand
+  closedOpen: {},           // afgesloten gegevens uitgeklapt: {hyp, ep}
   closing: false,           // paneel "afsluiten" open bij het geopende gegeven
   icpcQuery: '',            // zoektekst ICPC in het formulier van een episode
   icpcChoice: null,         // gekozen ICPC-code in het formulier
-  icpcPicked: false,        // code in dit formulier opnieuw gekozen in de lijst (review PR #65, R2)
-  beforeSearch: null,       // {tab, sub, versions} vóór het loepje (#72; review PR #78, R3)
-  overviewMode: 'full',     // dossieroverzicht: full | summary (E4)
-  printAsk: false,          // melding "niet versleuteld" vóór het afdrukken staat open (E4)
-  medicineQuery: '',        // zoektekst naslag geneesmiddelen (F1); geen patiëntgegeven
+  icpcPicked: false,        // code in dit formulier opnieuw gekozen in de lijst
+  beforeSearch: null,       // {tab, sub, versions} vóór het loepje
+  overviewMode: 'full',     // dossieroverzicht: full | summary
+  printAsk: false,          // melding "niet versleuteld" vóór het afdrukken staat open
+  medicineQuery: '',        // zoektekst naslag geneesmiddelen; geen patiëntgegeven
   medicineOpen: null,       // uitgeklapt product in de zoekresultaten (sleutel)
 };

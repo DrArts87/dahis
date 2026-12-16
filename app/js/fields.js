@@ -1,5 +1,5 @@
-// Gedeelde regels voor invoer en opgeslagen velden (#101; plan
-// docs/plans/2026-12-13-invoerregels.md, groep A).
+// Gedeelde regels voor invoer en opgeslagen velden
+// (docs/plans/2026-12-13-invoerregels.md).
 //
 // Eén plek per regel: wat een geldig teken is, hoe tekst wordt opgeschoond,
 // wat een geldige datum, getal of verwijzing is, en hoe een formulier zijn
@@ -112,7 +112,7 @@ export function addDays(date, days) {
 // --- Verwijzing -------------------------------------------------------------------------
 
 // Een verwijzing naar een record (patient_id, previous_id, …): dezelfde regel
-// als de kluis bij vernietigen (uuidOf, review PR #100, R3).
+// als de kluis bij vernietigen (uuidOf).
 // {value} ('' = leeg) of {error: 'ref'}.
 export function readRef(raw) {
   if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) return { value: '' };
@@ -125,7 +125,7 @@ export function readRef(raw) {
 // Getal > 0 met hooguit drie decimalen, tot `max`. {value: number} (null =
 // leeg) of {error}. Tekst uit een formulier heeft alleen de komma als
 // decimaalteken: een punt geeft 'decimalComma', zodat "1.000" (duizend met
-// scheidingsteken) nooit stil 1 wordt (review PR #100, rekenpunt 1).
+// scheidingsteken) nooit stil 1 wordt.
 // Opgeslagen waarden zijn getallen (type number).
 export function readAmount(raw, max) {
   if (raw === undefined || raw === null || raw === '') return { value: null };
@@ -140,8 +140,7 @@ export function readAmount(raw, max) {
   if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > max) return { error: 'number' };
   const milli = Math.round(v * 1000);
   if (Math.abs(milli - v * 1000) > 1e-6) return { error: 'number' };
-  // De afgeronde waarde opnieuw tegen de grenzen: 1e-10 wordt anders 0
-  // (review PR #100, R5).
+  // De afgeronde waarde opnieuw tegen de grenzen: 1e-10 wordt anders 0.
   if (milli < 1 || milli > max * 1000) return { error: 'number' };
   return { value: milli / 1000 };
 }
@@ -253,7 +252,7 @@ export function formStart(fields, data) {
   return out;
 }
 
-// Invoer van een formulier samenstellen (review PR #59, R1). Bron per veld:
+// Invoer van een formulier samenstellen. Bron per veld:
 // 1. het invoerveld op het scherm (`inputs`, alleen velden die er staan);
 // 2. anders de werkstand (`work`, sleutels `prefix` + veld; alleen met prefix);
 // 3. anders de bewaarde waarde (`saved`) bij wijzigen.

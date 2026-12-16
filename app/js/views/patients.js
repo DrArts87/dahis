@@ -59,7 +59,7 @@ function patientField(name, start) {
 }
 
 // Invoer van het formulier: wat op het scherm staat, anders de werkstand,
-// anders het bewaarde dossier (review PR #59, R1).
+// anders het bewaarde dossier.
 function patientValues(saved = null) {
   const inputs = {};
   for (const f of PATIENT_FIELDS) {
@@ -73,7 +73,7 @@ function patientValues(saved = null) {
 }
 
 // Na een wijziging in het formulier vervalt een getoonde waarschuwing: er
-// kan alleen bevestigd worden wat er staat (review PR #59, R2).
+// kan alleen bevestigd worden wat er staat.
 function patientFormChanged() {
   if (Object.keys(app.state.patientWarnings).length) app.clearPatientMessages();
 }
@@ -221,10 +221,10 @@ export function patientFormScreen(mode) {
   });
 }
 
-// --- Dossier van de geopende patiënt (E3) ------------------------------------------------
+// --- Dossier van de geopende patiënt ------------------------------------------------
 //
 // Alle patiëntschermen tonen in de kop de schermtitel en daaronder één regel:
-// geslachtssymbool, naam, geboortedatum en patiëntnummer (canvas E3).
+// geslachtssymbool, naam, geboortedatum en patiëntnummer.
 
 const SEX_SYMBOL = { M: '\u2642\uFE0E', V: '\u2640\uFE0E', N: '\u26A7\uFE0E' };   // N: transgendersymbool (besluit 2026-11-28)
 export function patientLine(d) {
@@ -237,7 +237,7 @@ export function patientLine(d) {
   ];
 }
 
-// De herinnering telt vanaf de laatste bevestigde externe kopie (#24, X3).
+// De herinnering telt vanaf de laatste bevestigde externe kopie.
 function backupReminder() {
   const confirmed = app.state.backupConfirmedAt;
   if (!backupDue(confirmed)) return null;
@@ -286,9 +286,9 @@ function whenText(ts) {
   return Number.isFinite(ms) ? dateTime(ms) : null;
 }
 
-// Het loepje (#72, analyse 2): laatst geopende patiënten (hooguit 10);
+// Het loepje: laatst geopende patiënten (hooguit 10);
 // typen zoekt in alle patiënten.
-// Ook het startscherm (#76, W5): zonder geopende patiënt, of na
+// Ook het startscherm: zonder geopende patiënt, of na
 // ontgrendelen zonder werkstand. Terug gaat naar het scherm vóór het loepje,
 // of naar het dossier van de geopende patiënt; anders is er geen terug.
 function searchTarget() {
@@ -305,7 +305,7 @@ export function searchScreen() {
     ui.patientQuery = '';
     ui.beforeSearch = null;
     app.say(null);
-    app.returnTo(target);   // versies, Dossier log en Logboek opnieuw inlezen (review PR #78, R3; #79)
+    app.returnTo(target);   // versies, Dossier log en Logboek opnieuw inlezen
     onTab();
     render();
   }) : null;
@@ -337,7 +337,7 @@ export function searchScreen() {
   });
 }
 
-// Meer → Patiënten (#72): Nieuwe patiënt, zoeken, en alle patiënten op naam.
+// Meer → Patiënten: Nieuwe patiënt, zoeken, en alle patiënten op naam.
 export function allPatientsScreen() {
   const all = app.state.patients;
   const back = backLink(t('nav.more'), () => { ui.patientQuery = ''; goSub(null); });

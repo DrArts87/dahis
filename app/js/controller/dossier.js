@@ -9,12 +9,12 @@ import {
 } from '../dossier.js';
 import { noItem } from './shared.js';
 
-// Formulier van een dossiergegeven (E3): nieuw, wijzigen (nieuwe stand) of
-// corrigeren (een fout herstellen; logboek detail `correction`, R7).
+// Formulier van een dossiergegeven: nieuw, wijzigen (nieuwe stand) of
+// corrigeren (een fout herstellen; logboek detail `correction`).
 export const ITEM_MODES = Object.freeze(['new', 'edit', 'correct']);
 
 export class DossierPart {
-  // --- Dossier (fase 2, E3) ----------------------------------------------------------
+  // --- Dossier ----------------------------------------------------------
 
   openItem() {
     return this.itemById(this.state.openItemId);
@@ -43,7 +43,7 @@ export class DossierPart {
 
   // Formulier: nieuw gegeven van een soort, of wijzigen/corrigeren van het
   // geopende gegeven. Een nieuwe episode kan alleen met een ingeladen
-  // ICPC-tabel (besluit 11).
+  // ICPC-tabel.
   showItemForm(kind, mode = 'new') {
     if (!this.state.openPatientId || !DOSSIER_KINDS.includes(kind) || !ITEM_MODES.includes(mode)) return;
     const it = mode === 'new' ? null : this.openItem();
@@ -80,7 +80,7 @@ export class DossierPart {
   // Opslaan vanuit het formulier. `inputs`: de velden op het scherm. Bij
   // wijzigen en corrigeren blijven bewaarde velden die niet op het scherm
   // staan (einddatum, ICPC) staan. Corrigeren: logboek `update` met detail
-  // `correction` (R7).
+  // `correction`.
   async saveItem(inputs) {
     if (this.state.view !== 'ready') return false;
     const form = this.state.itemForm;
@@ -92,16 +92,15 @@ export class DossierPart {
     const merged = mergeInput(form.kind, { inputs, saved: saved ? saved.data : null });
     merged.patient_id = patientId;
     // Een afgesloten gegeven blijft afgesloten: de einddatum is aan te passen,
-    // niet leeg te maken. Heropenen gaat alleen met Heropenen (review PR #65, R3).
+    // niet leeg te maken. Heropenen gaat alleen met Heropenen.
     if (saved && saved.data.end_date && !String(merged.end_date || '').trim()) {
       return this.rejectItem({ end_date: 'dossier.error.required' });
     }
-    // ICPC uit de naslag: code en titel horen bij elkaar (besluit 9).
+    // ICPC uit de naslag: code en titel horen bij elkaar.
     if (form.kind === EPISODE_KIND && Object.prototype.hasOwnProperty.call(inputs, 'icpc_code')) {
       const code = String(inputs.icpc_code || '').trim().toUpperCase();
       // Dezelfde code zonder nieuwe keuze: het bewaarde paar blijft. Opnieuw
-      // gekozen in de lijst: titel, versie en vlag uit de ingeladen tabel
-      // (review PR #65, R2).
+      // gekozen in de lijst: titel, versie en vlag uit de ingeladen tabel.
       const keepSaved = saved && saved.data.icpc_code === code && inputs.icpc_reselect !== true;
       const row = keepSaved ? null : (this.icpc ? this.icpc.lookup(code) : null);
       if (keepSaved) {
@@ -133,13 +132,12 @@ export class DossierPart {
     });
   }
 
-  // Afsluiten met een einddatum; de attentievlag blijft zoals hij is
-  // (besluit 13).
+  // Afsluiten met een einddatum; de attentievlag blijft zoals hij is.
   async closeItem(endDate) {
     if (this.state.view !== 'ready') return false;
     const it = this.openItem();
     if (!it || !isOpen(it) || it.data.patient_id !== this.state.openPatientId) return false;
-    // Zonder einddatum is er niets af te sluiten (review PR #65, R1).
+    // Zonder einddatum is er niets af te sluiten.
     if (!String(endDate || '').trim()) {
       return this.rejectItem({ end_date: 'dossier.error.required' });
     }
@@ -156,8 +154,7 @@ export class DossierPart {
   }
 
   // Heropenen van een afgesloten gegeven: een nieuwe versie zonder
-  // einddatum (besluit 12; voor overgevoeligheden ook, besluit B1 bij
-  // review PR #65, R3).
+  // einddatum (besluit gebruiker; ook voor overgevoeligheden).
   async reopenItem() {
     if (this.state.view !== 'ready') return false;
     const it = this.openItem();
@@ -192,8 +189,8 @@ export class DossierPart {
       return false;
     }
     return this.guard(async (gen) => {
-      // Alle records met dit patient_id uit de opslag zelf, ongeacht kind
-      // (plan F2; R1 van plan fase 3), in dezelfde schrijfactie bepaald.
+      // Alle records met dit patient_id uit de opslag zelf, ongeacht kind, in
+      // dezelfde schrijfactie bepaald.
       let ids = [];
       await this.queue.run(this.session, async (store, s, now) => {
         ids = await storedPatientRecordIds(store, s, id);
@@ -213,10 +210,10 @@ export class DossierPart {
     });
   }
 
-  // --- Dossieroverzicht, inzage en bewaartermijn (E4) ------------------------------
+  // --- Dossieroverzicht, inzage en bewaartermijn ------------------------------
 
   // Id's van de geopende patiënt, al zijn dossiergegevens en zijn medicatie
-  // (plan F2, A1: telt mee voor de bewaartermijn en het dossierlog).
+  // (telt mee voor de bewaartermijn en het dossierlog).
   // Het patient-record en alle gegevens van de patiënt in het geheugen, voor
   // elk deel uit het register (PATIENT_DATA_STATES).
   patientRecordIds(id) {
@@ -237,7 +234,7 @@ export class DossierPart {
     this.showScreen('dossier', 'overview');
   }
 
-  // Afdrukken of PDF van het overzicht (besluit 4 plan E4): de melding over
+  // Afdrukken of PDF van het overzicht: de melding over
   // de onversleutelde afdruk staat al op het scherm. Eerst een regel `print`
   // (soort patiënt, record-id, geen inhoud); lukt dat niet, dan geeft dit
   // false en drukt app.js niets af.
@@ -265,9 +262,9 @@ export class DossierPart {
     return this.loadDossierLog(this.loadToken, cur.next);
   }
 
-  // Inzage en wijzigingen (E4): regels uit het logboek over deze patiënt en
+  // Inzage en wijzigingen: regels uit het logboek over deze patiënt en
   // zijn gegevens, nieuwste eerst, per AUDIT_PAGE_SIZE. Alleen lezen; het
-  // bekijken komt zelf niet in het logboek (besluit 3).
+  // bekijken komt zelf niet in het logboek.
   async loadDossierLog(token, before) {
     const id = this.state.openPatientId;
     const ids = new Set(this.patientRecordIds(id));
@@ -301,10 +298,10 @@ export class DossierPart {
   }
 
   // Eerdere versies van het geopende gegeven of van de persoonsgegevens.
-  // Alleen lezen: het bekijken komt niet in het logboek (V4). De soort
+  // Alleen lezen: het bekijken komt niet in het logboek. De soort
   // wijziging: aangemaakt (versie 1), gecorrigeerd (detail correction in het
   // logboek), afgesloten of heropend (einddatum erbij of eraf), anders
-  // gewijzigd (V1).
+  // gewijzigd.
   readVersions(token, target) {
     if (!this.loadCurrent(token, 'versions')) return false;
     const id = this.state.versions.id;

@@ -1,4 +1,4 @@
-// Toestand en handelingen van de app, zonder DOM (taak 5).
+// Toestand en handelingen van de app, zonder DOM.
 //
 // De controller koppelt de kluis (vault.js) en de opslag (store.js) aan de
 // schermen. app.js tekent alleen wat hier in `state` staat en roept de
@@ -9,24 +9,24 @@
 //   already-open       Dahis is al geopend in een ander venster
 //   error              opslag niet te openen (state.message)
 //   onboarding         inrichten; state.step: intro, password, key, check, done,
-//                      of terugzetten: restore, restored (taak 7)
+// of terugzetten: restore, restored
 //   locked             vergrendeld; ontgrendelen met wachtwoord of herstelsleutel
 //   recovery-password  na de herstelsleutel eerst een nieuw wachtwoord (§12.3)
 //   prescriber         ontgrendeld, maar de gegevens van de voorschrijver zijn
-//                      nog niet compleet: eerst invullen (stap D2, vaste stap)
+// nog niet compleet: eerst invullen (vaste stap)
 //   ready              ontgrendeld en in orde
 //   halted             afwijking gevonden (§10): alleen vergrendelen of wissen
 //   locking            bezig met vergrendelen of wissen; de pagina herlaadt
 //
-// Werkstand (state.work, stap D1): het scherm (tab, sub) en de velden van
+// Werkstand (state.work): het scherm (tab, sub) en de velden van
 // een formulier die daarvoor zijn aangemerkt. Bij vergrendelen bewaart
 // deps.workStore.save() alleen het scherm, de geopende patiënt en het
-// geopende gegeven, versleuteld in meta (formaat §5.4, #76); nooit
+// geopende gegeven, versleuteld in meta (formaat §5.4); nooit
 // formuliervelden, wachtwoorden of de herstelsleutel. Na ontgrendelen binnen
 // WORK_RESTORE_MS komt de gebruiker daar terug, met een nieuwe regel `view`
 // bij een patiënt; anders op het zoekscherm.
 //
-// Vergrendelen bij verbergen (stap D1): in 'ready' zonder lopende handeling
+// Vergrendelen bij verbergen: in 'ready' zonder lopende handeling
 // geldt de wachttijd lock.awayMinutes; in elke andere toestand met geheimen
 // vergrendelt de app direct (besluit gebruiker 2026-11-26).
 //
@@ -56,7 +56,7 @@ export { MEASURE_ITERATIONS, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, MEASURE_PA
 
 export const ERASE_WORD = 'WISSEN';
 
-// Herinnering aan een back-up (plan fase 1: na 7 dagen).
+// Herinnering aan een back-up (na 7 dagen).
 export const BACKUP_REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Is een herinnering nodig? Ook als er nooit een back-up is gemaakt, of als
@@ -73,8 +73,7 @@ const SECRET_VIEWS = new Set(['recovery-password', 'ready', 'prescriber', 'halte
 // geldt (de velden van de voorschrijver zijn geen geheimen; opzoeken in een
 // andere app moet kunnen).
 const AWAY_VIEWS = new Set(['ready', 'prescriber']);
-// Bestandskiezer voor de handtekening (review PR #47, besluit gebruiker
-// 2026-11-26): de kiezer stuurt de app naar de achtergrond. Ook bij "Direct"
+// Bestandskiezer voor de handtekening (besluit gebruiker 2026-11-26): de kiezer stuurt de app naar de achtergrond. Ook bij "Direct"
 // blijft de app dan hooguit PICKER_AWAY_MS open, één keer, als het wegzijn
 // binnen PICKER_ARM_MS na de tik op "Afbeelding kiezen" begint.
 export const PICKER_AWAY_MS = 3 * 60 * 1000;
@@ -95,11 +94,10 @@ function withTimeout(promise, ms) {
   ]).finally(() => clearTimeout(timer));
 }
 
-// Zoeken naar een nieuwe versie op het vergrendelscherm (#67): na een
+// Zoeken naar een nieuwe versie op het vergrendelscherm: na een
 // gelukte controle hooguit eens per UPDATE_CHECK_MS. Een mislukte poging
 // (geen verbinding) zet die wachttijd niet in gang; dan opnieuw na
-// UPDATE_RETRY_MS, zodat een herstelde verbinding meteen telt (review PR #71,
-// R1). Alleen eigen app-code; nooit gegevens.
+// UPDATE_RETRY_MS, zodat een herstelde verbinding meteen telt. Alleen eigen app-code; nooit gegevens.
 export const UPDATE_CHECK_MS = 15 * 60 * 1000;
 export const UPDATE_RETRY_MS = 60 * 1000;
 
@@ -134,7 +132,7 @@ export class VaultWorkStore {
 }
 
 // Een handeling die liep toen de app werd vergrendeld of gewist; ze mag
-// niets meer schrijven of tonen (review PR #10, P1).
+// niets meer schrijven of tonen.
 class StaleError extends Error {
   constructor() { super('Vergrendeld tijdens de handeling'); this.name = 'StaleError'; }
 }
@@ -172,7 +170,7 @@ export class AppController {
       naslagStore: new NaslagStore(),
       sha256: (text) => sha256Hex(text),
       // PBKDF2-rondes voor nieuwe wraps en de grens van de KDF-upgrade. De app
-      // laat dit altijd op de standaard; alleen tests kiezen minder (#26).
+      // laat dit altijd op de standaard; alleen tests kiezen minder.
       kdfIterations: DEFAULT_ITERATIONS,
       workStoreMs: WORK_STORE_MS,
       setTimer: (fn, ms) => globalThis.setTimeout(fn, ms),
@@ -192,7 +190,7 @@ export class AppController {
     this.loadedOpen = null;       // naam van het open laadscherm (screens.js) of null
     this.backupFile = null;       // gemaakte en gecontroleerde back-up: {id, text, name}
     this.backupSerial = 0;        // volgnummer van de exports in deze sessie
-    this.hiddenAt = null;         // ms: verborgen met wachttijd (stap D1)
+    this.hiddenAt = null;         // ms: verborgen met wachttijd
     this.awayLimit = null;        // ms: geldende wachttijd tijdens dit wegzijn
     this.awayTimer = null;
     this.pickerArmedAt = null;    // ms: tik op "Afbeelding kiezen" (0.5.2)
@@ -218,31 +216,31 @@ export class AppController {
       patientMeasurements: {},    // aantal uit MEASURE_PATIENTS -> {buildMs, readMs, createMs}
       backupMeasurements: {},     // MiB uit MEASURE_BACKUP_MIB -> {bytes, buildMs, writeMs, readMs} of {error}
       lastBackupAt: null,         // ms of null (meta.last_backup_at)
-      backupConfirmedAt: null,    // ms of null: laatste verify_backup confirmed na de laatste import (#24, R2)
+      backupConfirmedAt: null,    // ms of null: laatste verify_backup confirmed na de laatste import
       backup: null,               // klaar om te downloaden: {id, name, bytes, createdAt, previousAt, saved, warned, confirmed}
       fileCheck: null,            // uitslag van een gecontroleerd bestand (vergrendelscherm)
       work: defaultWork(),        // werkstand: scherm en formulier
       awayNotice: false,          // melding: nieuwe instelling wachttijd nog niet bewaard
-      prescriber: {},             // geldige velden van de voorschrijver (stap D2)
+      prescriber: {},             // geldige velden van de voorschrijver
       prescriberErrors: {},       // veld -> tekstsleutel van de fout bij opslaan
       signature: null,            // opgeslagen handtekening {type, width, height, png} (0.5.2)
-      patients: [],               // [{id, version, data}] na ontsleutelen, op naam (fase 2, E1)
+      patients: [],               // [{id, version, data}] na ontsleutelen, op naam
       patientErrors: {},          // veld -> tekstsleutel van de fout bij opslaan
       patientWarnings: {},        // veld -> tekstsleutel van een waarschuwing (11-proef, meerling)
       patientTwins: [],           // mogelijke meerlingen bij de waarschuwing: [{id, number, name}]
-      openPatientId: null,        // geopende patiënt (E2)
-      dossier: [],                // [{id, version, kind, data}] van alle patiënten (E3)
-      medication: [],             // [{id, version, kind, data, valid}]: afspraken en verzoeken van alle patiënten (F2)
+      openPatientId: null,        // geopende patiënt
+      dossier: [],                // [{id, version, kind, data}] van alle patiënten
+      medication: [],             // [{id, version, kind, data, valid}]: afspraken en verzoeken van alle patiënten
       openItemId: null,           // geopend dossiergegeven
       itemForm: null,             // {kind, id, mode} van het formulier
       itemErrors: {},             // veld -> tekstsleutel van de fout bij opslaan
       destroyedNumber: null,      // patiëntnummer van het zojuist vernietigde dossier
       naslag: null,               // ICPC: {version, published, count, additions, loadedAt} of null
       icpcStatus: 'loading',      // loading | ready | none | error
-      medicines: null,            // naslag geneesmiddelen: {stand, count, skipped, loadedAt, sha256} of null (F1)
+      medicines: null,            // naslag geneesmiddelen: {stand, count, skipped, loadedAt, sha256} of null
       medicinesStatus: 'loading', // loading | ready | none | error
       medicineMeasurement: null,  // {count, openMs, searchMs} (Meer → Snelheid meten)
-      recentPatients: [],         // laatst geopende patiënten [{id, ts}], nieuwste eerst (#72; alleen in het geheugen)
+      recentPatients: [],         // laatst geopende patiënten [{id, ts}], nieuwste eerst (alleen in het geheugen)
       // Laadschermen (screens.js): audit {entries, next}, dossierLog
       // {entries, next}, versions {id, target, kind, list}.
       ...emptyLoaded(),
@@ -252,8 +250,8 @@ export class AppController {
     this.medicinesLoading = null; // Promise van het inlezen bij het opstarten
     this.prescriberId = null;
     this.signatureId = null;
-    this.highestNumber = 0;       // hoogste bestaande patiëntnummer (vangnet, besluit B1)
-    this.pendingCheck = null;     // vingerafdruk van de getoonde waarschuwing (review PR #59, R2)
+    this.highestNumber = 0;       // hoogste bestaande patiëntnummer (vangnet)
+    this.pendingCheck = null;     // vingerafdruk van de getoonde waarschuwing
   }
 
   // --- Toestand ----------------------------------------------------------------
@@ -277,7 +275,7 @@ export class AppController {
   get queue() { return this.storage && this.storage.queue; }
 
   // Ook tijdens een lopende handeling (ontgrendelen, sleutel afleiden):
-  // die kan anders verborgen alsnog een sessie openen (review PR #10, P1).
+  // die kan anders verborgen alsnog een sessie openen.
   shouldLockOnHide() {
     if (this.state.view === 'locking') return false;
     if (this.state.busy) return true;
@@ -289,11 +287,11 @@ export class AppController {
     return this.deps.clock().getTime();
   }
 
-  // --- Vergrendelen bij verbergen en inactiviteit (stap D1) ----------------------
+  // --- Vergrendelen bij verbergen en inactiviteit ----------------------
 
   // Geldt de wachttijd na wisselen van app? Alleen ontgrendeld, zonder
   // lopende handeling, niet op een scherm voor geheime invoer, en met een
-  // wachttijd groter dan 0 (besluit 3; review PR #23 P1-1).
+  // wachttijd groter dan 0.
   awayAllowed() {
     return AWAY_VIEWS.has(this.state.view) && !this.state.busy && !this.erasing
       && !SECRET_SUBS.has(this.state.work.sub)
@@ -319,8 +317,8 @@ export class AppController {
 
   // Schermen waarvoor de app even naar de achtergrond mag zonder meteen te
   // vergrendelen: de handtekening, Meer → Algemeen met de naslag
-  // (ICPC-bestand inladen, E3), Back-up controleren (bestand kiezen, #43) en
-  // het dossieroverzicht (afdrukvenster, E4).
+  // (ICPC-bestand inladen), Back-up controleren (bestand kiezen) en
+  // het dossieroverzicht (afdrukvenster).
   pickerScreenOpen() {
     const w = this.state.work;
     if (this.signatureFormOpen()) return true;
@@ -335,8 +333,7 @@ export class AppController {
     return true;
   }
 
-  // De kiezer is gesloten (gekozen of geannuleerd): de uitzondering vervalt
-  // (review PR #47, ronde 2).
+  // De kiezer is gesloten (gekozen of geannuleerd): de uitzondering vervalt.
   disarmPicker() {
     this.pickerArmedAt = null;
   }
@@ -364,7 +361,7 @@ export class AppController {
   }
 
   // De app is weer zichtbaar. Te lang weg, of de klok liep terug: vergrendelen.
-  // Anders telt terugkomen als activiteit (besluit 4).
+  // Anders telt terugkomen als activiteit.
   visible() {
     if (this.hiddenAt === null) return;
     const away = this.now() - this.hiddenAt;
@@ -460,7 +457,7 @@ export class AppController {
   }
 
   // De gebruiker kiest een ander scherm (terug, menu, lint): de melding van
-  // het vorige scherm vervalt in dezelfde set() (plan invoerregels, G3).
+  // het vorige scherm vervalt in dezelfde set().
   navigate(tab, sub = null) {
     this.showScreen(tab, sub, { message: null });
   }
@@ -476,7 +473,7 @@ export class AppController {
   }
 
   // Geladen werkstand (de inhoud van §5.4, of null); de aanroeper past hem
-  // pas toe na alive(gen) (review PR #23).
+  // pas toe na alive(gen).
   async loadWork(session) {
     let saved = null;
     try { saved = await withTimeout(this.deps.workStore.load(session), this.deps.workStoreMs); } catch (err) { saved = null; }
@@ -485,8 +482,7 @@ export class AppController {
 
   // Wat bij vergrendelen wordt bewaard (§5.4): scherm en id's, geen velden.
   // Het gegeven alleen als het scherm erover gaat: het gegeven zelf, het
-  // formulier om het te wijzigen of te corrigeren, of zijn eerdere versies
-  // (review PR #78, R1).
+  // formulier om het te wijzigen of te corrigeren, of zijn eerdere versies.
   workEntry() {
     const w = normalizeWork(this.state.work);
     const open = this.state.openItemId || null;
@@ -529,7 +525,7 @@ export class AppController {
         return false;
       }
       // Geen afwijking (bijvoorbeeld inlezen mislukt): geen controle meer
-      // tonen als lopend (review PR #12, P2).
+      // tonen als lopend.
       this.checkKind = null;
       if (this.state.checking) this.set({ checking: false });
       if (messages[err.name]) {
@@ -634,8 +630,8 @@ export class AppController {
       checking: false, fileCheck: null,
     });
     try {
-      // Werkstand in meta (§5.4, #76). Vergrendelen wacht hooguit
-      // WORK_STORE_MS op de opslag van de werkstand (review PR #23).
+      // Werkstand in meta (§5.4). Vergrendelen wacht hooguit
+      // WORK_STORE_MS op de opslag van de werkstand.
       if (work && session) await withTimeout(this.deps.workStore.save(work, session), this.deps.workStoreMs);
     } catch (err) {
       // de werkstand is nooit een reden om niet te vergrendelen
@@ -649,7 +645,7 @@ export class AppController {
     this.deps.reload();
   }
 
-  // Volgorde (review PR #10, P2): eerst de eigen IndexedDB-verbinding
+  // Volgorde: eerst de eigen IndexedDB-verbinding
   // sluiten, dan de database verwijderen, en pas daarna het Web Lock
   // vrijgeven. Zo kan geen ander tabblad de opslag openen terwijl die
   // gewist wordt.
@@ -662,7 +658,7 @@ export class AppController {
     this.erasing = true;
     this.clearAway();
     // Ontsleutelde gegevens meteen uit het geheugen, zoals bij vergrendelen,
-    // ook als het wissen daarna lang duurt of mislukt (review PR #56, P2).
+    // ook als het wissen daarna lang duurt of mislukt.
     this.forgetUnlocked({ busy: true, message: null });
     const storage = this.storage;
     let ok = true;

@@ -48,7 +48,7 @@ export function lockingScreen() {
 
 // --- Schermen: onboarding --------------------------------------------------------------------
 
-// Stappen van de onboarding in volgorde (#40): nummer en totaal komen uit
+// Stappen van de onboarding in volgorde: nummer en totaal komen uit
 // deze lijst, zodat een extra of verplaatste stap vanzelf klopt.
 export const ONBOARDING_STEPS = Object.freeze(['intro', 'password', 'key', 'check', 'done', 'prescriber']);
 
@@ -195,7 +195,7 @@ export function onboardingDone() {
   });
 }
 
-// --- Schermen: voorschrijver (stap D2) ------------------------------------------------------
+// --- Schermen: voorschrijver ------------------------------------------------------
 
 
 export function lockedScreen() {
@@ -229,7 +229,7 @@ function setLockedMode(mode) {
 
 // Een (ouder) back-upbestand controleren, zonder sessie: er wordt niets
 // opgeslagen (formaat §11.4, besluit gebruiker 2026-11-25).
-// Sinds 0.7.2 ook vanuit Meer → Gegevens (#43): hetzelfde scherm, zonder
+// Sinds 0.7.2 ook vanuit Meer → Gegevens: hetzelfde scherm, zonder
 // regel in het logboek.
 export function fileCheckScreen() {
   const r = app.state.fileCheck;

@@ -35,7 +35,7 @@ function minutesLabel(m) {
   return m === 0 ? t('settings.immediately') : t('settings.minutes', { n: m });
 }
 
-// Kaart met vaste keuzes en "Anders" (#29). "Anders" staat open als de
+// Kaart met vaste keuzes en "Anders". "Anders" staat open als de
 // gebruiker erop tikte of als de bewaarde waarde geen vaste keuze is; dan
 // verschijnt de keuzelijst met alle toegestane minuten.
 function minutesChoice(id, key, iconId, label, extra = null) {
@@ -59,7 +59,7 @@ function minutesChoice(id, key, iconId, label, extra = null) {
     extra);
 }
 
-// Meer → Algemeen (#72): het vroegere scherm Instellingen.
+// Meer → Algemeen: het vroegere scherm Instellingen.
 export function generalScreen() {
   return page({
     head: header({ title: t('nav.general'), back: backLink(t('nav.more'), () => goSub(null)), tools: true }),
@@ -94,7 +94,7 @@ function toSub(name) {
   return () => goSub(name);
 }
 
-// Meer (#72, E5 #44): Acties, Instellingen en Ondersteuning.
+// Meer: Acties, Instellingen en Ondersteuning.
 export function moreTab() {
   return [
     el('h3', {}, t('more.actions')),
@@ -112,7 +112,7 @@ export function moreTab() {
   ];
 }
 
-// Meer → Gegevens (E5, #43 en #44): back-up, opslag, logboek en de
+// Meer → Gegevens: back-up, opslag, logboek en de
 // gevarenzone met Alles wissen.
 export function dataScreen() {
   return page({
@@ -131,7 +131,7 @@ export function dataScreen() {
       el('h3', {}, t('more.audit')),
       el('section', { class: 'card' }, el('ul', { class: 'list' },
         listItem('i-clock', t('more.audit'), {
-          onclick: () => { app.say(null); app.openLoaded('audit'); },   // opent zelf het scherm (#79)
+          onclick: () => { app.say(null); app.openLoaded('audit'); },   // opent zelf het scherm
         }))),
       el('section', { class: 'danger-zone', 'aria-labelledby': 'danger-zone' },
         el('h3', { id: 'danger-zone' }, t('more.danger')),
@@ -146,9 +146,9 @@ function appVersion() {
   return (sw.info && sw.info.version) || '0.0.0';
 }
 
-// Alleen downloaden (0.4.2): Delen via het deelmenu mislukte op de OnePlus
-// in de proef van D1 (0.4.0); uitzoeken in issue #30. Onder 0.3.0 vergrendelde
-// het deelmenu de app (proef taak 7).
+// Alleen downloaden: Delen via het deelmenu mislukte op een Android-toestel
+// in een proef, en in een eerdere versie vergrendelde het deelmenu de app.
+// Of delen kan werken, staat nog open.
 function downloadBackup() {
   const b = app.backupForDownload();
   if (!b) return;
@@ -161,7 +161,7 @@ function downloadBackup() {
   setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
 }
 
-// Na downloaden: alleen de laatste vier bewaren (#19), met de datum
+// Na downloaden: alleen de laatste vier bewaren, met de datum
 // van de vorige back-up zodat zichtbaar is welke bestanden weg kunnen.
 function cleanupNote(b) {
   if (!b.confirmed) return null;
@@ -171,8 +171,7 @@ function cleanupNote(b) {
   return el('p', { class: 'note', role: 'status' }, text);
 }
 
-// Na downloaden: het vinkje "Het bestand staat op de afgesproken plek" (#24,
-// besluit X2). Eén keer; daarna vast (een bevestiging staat in het logboek).
+// Na downloaden: het vinkje "Het bestand staat op de afgesproken plek". Eén keer; daarna vast (een bevestiging staat in het logboek).
 function confirmPanel(b) {
   return el('section', { class: 'card confirm-panel' },
     el('label', { class: 'check' },

@@ -50,7 +50,7 @@ function medicineResults() {
 
 const MEDICINE_LIMIT = 30;
 
-// Tabblad Medicatie (F1): voorlopig alleen zoeken in de naslag; het
+// Tabblad Medicatie: voorlopig alleen zoeken in de naslag; het
 // medicatieoverzicht komt in F3.
 export function medicationScreen() {
   const p = openPatient();

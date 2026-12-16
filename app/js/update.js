@@ -145,7 +145,7 @@ export async function activateUpdate() {
   render();
 }
 
-// Stil zoeken naar een nieuwe versie op het vergrendelscherm (#67): een
+// Stil zoeken naar een nieuwe versie op het vergrendelscherm: een
 // geïnstalleerde app blijft vaak in het geheugen en laadt de pagina dan niet
 // opnieuw. Hooguit eens per 15 minuten; een fout is geen melding waard.
 let lastQuietCheck = null;   // laatste gelukte controle (ms)

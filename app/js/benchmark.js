@@ -1,5 +1,5 @@
-// Meting van de controles bij een groot logboek (taak 6, formaat §9.4) en
-// van grote back-ups (taak 7, formaat §2.4).
+// Meting van de controles bij een groot logboek (formaat §9.4) en
+// van grote back-ups (formaat §2.4).
 //
 // Bouwt in het geheugen een opslag van formaat 1 met een wegwerpwachtwoord
 // en wegwerpsleutels, met `auditRows` auditregels en `recordVersions`
@@ -141,7 +141,7 @@ export async function measureBackup({ targetBytes, timer = () => globalThis.perf
   }
 }
 
-// --- Meting patiënten (fase 2, E2; #58) ------------------------------------------------------
+// --- Meting patiënten ------------------------------------------------------
 
 // Verzonnen patiënt voor de meting: geen echte persoon, geen BSN.
 function benchPatient(i) {

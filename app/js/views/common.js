@@ -52,9 +52,9 @@ const AUDIT_RESULT = {
   denied: k('audit.result.denied'),
 };
 
-// Lint (#72): Dossier, SOEP en Medicatie (F1; eerder Recept) gaan over de
+// Lint: Dossier, SOEP en Medicatie (eerder Recept) gaan over de
 // geopende patiënt; zonder patiënt zijn ze vervaagd en werken ze niet. Meer
-// werkt altijd. Het tabblad heet intern nog `recept` (werkstand, W5).
+// werkt altijd. Het tabblad heet intern nog `recept` (werkstand).
 export const NAV = [
   { tab: 'dossier', icon: 'i-person', label: k('nav.dossier'), patient: true },
   { tab: 'soep', icon: 'i-soep', label: k('nav.soep'), patient: true },
@@ -98,7 +98,7 @@ export function megabytes(bytes) {
 }
 
 // Grenzen die in meldingen staan, uit dezelfde constanten als de controle
-// (plan invoerregels, E): een tekst kan zo niet achterlopen op de regel.
+// (E): een tekst kan zo niet achterlopen op de regel.
 const TEXT_LIMITS = Object.freeze({
   mib: MAX_BACKUP_BYTES / (1024 * 1024),
   year: EARLIEST_DATE.slice(0, 4),
@@ -131,7 +131,7 @@ export function field(id, label, input, hint) {
   ];
 }
 
-// --- Formuliervelden (plan invoerregels, D1–D4) ---------------------------------------
+// --- Formuliervelden ---------------------------------------
 
 // Hint of foutmelding onder een veld: {described, node}. `error` is de al
 // vertaalde fouttekst (rood), anders `hint`; zonder beide geen regel.
@@ -196,7 +196,7 @@ export function newPasswordFields(repeatHint = null) {
 }
 
 // Tekstveld; standaard geheim (herstelsleutel, groepen): gewist bij
-// verbergen en nooit in de werkstand (review PR #23 P1-1).
+// verbergen en nooit in de werkstand.
 export function textInput(id, extra = {}, secret = true) {
   return el('input', Object.assign({
     id, name: id, type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
@@ -206,7 +206,7 @@ export function textInput(id, extra = {}, secret = true) {
 
 // Verborgen bestandsveld. De kiezer opent buiten de app; zodra hij dicht is
 // (gekozen of geannuleerd) vervalt de uitzondering op vergrendelen die
-// armPicker gaf (#43, review PR #47). `onFile` krijgt het bestand of null en
+// armPicker gaf. `onFile` krijgt het bestand of null en
 // het veld zelf. Het openen (armPicker) regelt de aanroeper: soms op het
 // veld, soms op het label.
 export function filePicker(id, attrs, onFile) {
@@ -231,10 +231,10 @@ export function fileInput() {
     el('p', { class: 'field-label' }, t('file.choose')),
     filePicker('file', {
       name: 'file', class: 'file-hidden', disabled: app.state.busy,
-      onclick: () => app.armPicker(),   // vanuit Meer → Gegevens: niet meteen vergrendelen (#43)
+      onclick: () => app.armPicker(),   // vanuit Meer → Gegevens: niet meteen vergrendelen
     }, (file) => {
       ui.file = file;
-      app.clearFileCheck();   // geen uitslag van een ander bestand tonen (review PR #14, 1)
+      app.clearFileCheck();   // geen uitslag van een ander bestand tonen
       render();
     }),
     el('label', { for: 'file', class: app.state.busy ? 'btn file-btn disabled' : 'btn file-btn' },
@@ -309,12 +309,12 @@ export function editForm(save, groups, cancel) {
   button(t('common.cancel'), cancel, 'secondary'));
 }
 
-// Terug-icoon in de kop (#72): rond, zonder tekst; `aria` zegt waarheen.
+// Terug-icoon in de kop: rond, zonder tekst; `aria` zegt waarheen.
 export function backLink(label, onclick, aria = null) {
   return { aria: aria || (label === t('common.back') ? label : t('nav.backTo', { where: label })), onclick };
 }
 
-// Kop met vaste hoogte (#72): links de titel, rechts naast elkaar het
+// Kop met vaste hoogte: links de titel, rechts naast elkaar het
 // terug-icoon en het loepje. In de werkstand staan beide er altijd; niet van
 // toepassing = vervaagd en uitgeschakeld, net als het lint. Daaronder de
 // patiëntregel of een lege regel. Buiten de werkstand alleen terug, als dat er is.
@@ -338,7 +338,7 @@ export function header({ title, sub, subClass, back, chip, tools = false }) {
     el('p', { class: subClass ? 'sub ' + subClass : 'sub' }, sub || '\u00A0'));
 }
 
-// --- Schermwissels (plan invoerregels, G3) -------------------------------------------
+// --- Schermwissels -------------------------------------------
 
 // De gebruiker gaat naar een ander scherm (terug, menu, lint): de melding van
 // het vorige scherm vervalt, in dezelfde set() als het nieuwe scherm. Na een
@@ -357,11 +357,11 @@ function goSearch() {
     ui.beforeSearch = app.currentScreen();
     ui.patientQuery = '';
     app.closeBackup();
-    goSub('search');            // laat Dossier log, Logboek en versies los (#79)
+    goSub('search');            // laat Dossier log, Logboek en versies los
   });
 }
 
-// Terug op Meer (#76, W5): naar het zoekscherm, zonder terug naar Meer.
+// Terug op Meer: naar het zoekscherm, zonder terug naar Meer.
 export function toSearchStart() {
   ui.beforeSearch = null;
   ui.patientQuery = '';
@@ -439,7 +439,7 @@ export function page({ head, body, navbar = false, green = false }) {
 
 // Afdrukken via het menu van de browser geeft alleen deze regel: het dossier
 // komt alleen op papier via Dossieroverzicht, na de melding en de regel
-// `print` (review PR #74, R1).
+// `print`.
 function printBlocked() {
   return el('p', { class: 'print-blocked' }, t('overview.printBlocked'));
 }
@@ -499,7 +499,7 @@ export function kv(label, value) {
   return [el('dt', {}, label), el('dd', {}, value)];
 }
 
-// Lege toestand met de galago op de achtergrond (#46): decoratief, geen tekst
+// Lege toestand met de galago op de achtergrond: decoratief, geen tekst
 // voor schermlezers.
 export function emptyState(title, text) {
   return el('div', { class: 'empty with-galago' },
@@ -509,7 +509,7 @@ export function emptyState(title, text) {
 }
 
 // Het back-upscherm verlaten (terug, of een tab). Is het bestand nog niet
-// gedownload, dan eerst één waarschuwing (review PR #23 P1-2).
+// gedownload, dan eerst één waarschuwing.
 export function leaveBackup(then) {
   if (!app.leaveBackup()) { render(); return; }
   then();

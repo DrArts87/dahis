@@ -17,14 +17,14 @@ class PatientLimitError extends Error {
 }
 
 // Het volgende patiëntnummer is niet zeker: de teller is ongeldig, verwijderd
-// of ontbreekt terwijl er al patiënten zijn, of het nummer bestaat al
-// (review PR #56, P2). Er wordt niets geschreven.
+// of ontbreekt terwijl er al patiënten zijn, of het nummer bestaat al.
+// Er wordt niets geschreven.
 class PatientNumberError extends Error {
   constructor() { super('Patiëntnummer niet zeker'); this.name = 'PatientNumberError'; }
 }
 
 // Patiënten op naam in Nederlandse volgorde (achternaam zonder voorvoegsels
-// vooraan; accenten tellen niet), dan op nummer (review PR #56, P3).
+// vooraan; accenten tellen niet), dan op nummer.
 const NAME_ORDER = new Intl.Collator('nl', { sensitivity: 'base', numeric: true });
 
 function sortPatients(list) {
@@ -38,7 +38,7 @@ function sortPatients(list) {
 }
 
 export class PatientsPart {
-  // --- Patiënten (fase 2: E1, E2) --------------------------------------------------
+  // --- Patiënten --------------------------------------------------
 
   // Patiënt uit de lijst in het geheugen, of null.
   patientById(id) {
@@ -46,7 +46,7 @@ export class PatientsPart {
   }
 
   // Leest en ontsleutelt alle patiënten; verandert niets aan de toestand.
-  // Geeft ook het hoogste patiëntnummer (vangnet bij de uitgifte, besluit B1).
+  // Geeft ook het hoogste patiëntnummer (vangnet bij de uitgifte).
   async readPatients(session) {
     const { patients, highest } = await readAllPatients(this.backend.store, session);
     return { patients: sortPatients(patients), highest };
@@ -63,7 +63,7 @@ export class PatientsPart {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  // Mogelijke meerlingen (R3): andere patiënten met dezelfde geslachtsnaam en
+  // Mogelijke meerlingen: andere patiënten met dezelfde geslachtsnaam en
   // geboortedatum, behalve als beide al als meerling zijn gemarkeerd.
   possibleTwins(data, selfId = null) {
     const key = twinKey(data);
@@ -90,11 +90,10 @@ export class PatientsPart {
     if (shownTwins.length) warnings.twin = 'patient.warn.twin';
     const shown = Object.keys(warnings).length > 0;
     // Een bevestiging geldt alleen voor wat er getoond werd: dezelfde invoer,
-    // dezelfde waarschuwingen en dezelfde mogelijke meerlingen (review PR #59,
-    // R2). Anders eerst een nieuwe waarschuwing; er wordt niets opgeslagen.
+    // dezelfde waarschuwingen en dezelfde mogelijke meerlingen. Anders eerst een nieuwe waarschuwing; er wordt niets opgeslagen.
     const fingerprint = JSON.stringify({ selfId, data: result.data, warnings, twins: shownTwins.map((p) => p.id).sort() });
     // Alleen een actieve waarschuwing met dezelfde vingerafdruk kan worden
-    // bevestigd (herreview PR #59, R2). Een bevestiging zonder passende
+    // bevestigd. Een bevestiging zonder passende
     // waarschuwing schrijft niets: opnieuw waarschuwen, of als er niets meer
     // te waarschuwen is, de melding dat de invoer is veranderd.
     const confirming = acceptWarnings || multipleBirth;
@@ -182,7 +181,7 @@ export class PatientsPart {
     });
   }
 
-  // Een patiënt openen (E2): eerst een regel `view` in het logboek, dan pas
+  // Een patiënt openen: eerst een regel `view` in het logboek, dan pas
   // de gegevens op het scherm; mislukt het loggen, dan opent het dossier niet.
   // Eén regel per keer dat de gebruiker het dossier opent (besluit 5 plan
   // fase 2); opnieuw tekenen of terugkomen geeft geen nieuwe regel.
@@ -218,7 +217,7 @@ export class PatientsPart {
     else this.showScreen('more', 'patient-new');
   }
 
-  // Alle persoonsgegevens van de geopende patiënt (vanuit het dossier, E3).
+  // Alle persoonsgegevens van de geopende patiënt (vanuit het dossier).
   showPatientData() {
     if (!this.state.openPatientId) return;
     this.showScreen('dossier', 'patient-data');
@@ -238,7 +237,7 @@ export class PatientsPart {
     }
   }
 
-  // --- Zoeken: laatst geopende patiënten (#72) ----------------------------------------
+  // --- Zoeken: laatst geopende patiënten ----------------------------------------
 
   // Volgorde van de laatste regels `view` in het logboek, nieuwste eerst,
   // hooguit RECENT_PATIENTS bestaande patiënten. Alleen lezen; de volgorde

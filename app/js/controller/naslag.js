@@ -6,13 +6,13 @@ import {
   MedicineError, MedicineTable, MEDICATION_KEY, buildDocument, refreshDocument, validDocument,
 } from '../medicines.js';
 
-// Melding per soort fout bij het inladen van het CBG-bestand (F1), op
+// Melding per soort fout bij het inladen van het CBG-bestand, op
 // MedicineError.code + 'Error'.
 const MEDICINE_ERROR_TEXT = Object.freeze({
   headerError: 'medicines.invalidHeader', rowError: 'medicines.invalidRow', storageError: 'medicines.storageFailed',
 });
 
-// Zoektermen voor de meting van de naslag geneesmiddelen (F1): korte en
+// Zoektermen voor de meting van de naslag geneesmiddelen: korte en
 // lange woorden, ook een woord dat bijna overal in staat.
 export const MEASURE_MEDICINE_QUERIES = Object.freeze([
   'a', 'pa', 'para', 'paracetamol', 'oxy', 'metf', 'omepra', 'amox', 'co', 'salbutamol',
@@ -71,7 +71,7 @@ export class NaslagPart {
     return true;
   }
 
-  // --- Naslag geneesmiddelen (F1, buiten de kluis) --------------------------------------
+  // --- Naslag geneesmiddelen (buiten de kluis) --------------------------------------
 
   async loadMedicines() {
     let doc = null;

@@ -1,10 +1,8 @@
-// Persoonsgegevens van een patiënt (fase 2, taak E1:
-// docs/plans/2026-11-28-e1-patient.md).
+// Persoonsgegevens van een patiënt (docs/plans/2026-11-28-e1-patient.md).
 //
 // Eén record van kind 'patient' per patiënt in de versleutelde kluis, met
 // inhoud {schema: 1, data: {veld: tekst}}. Andere dossiergegevens (episodes,
-// overgevoeligheden; E3) worden eigen records met `patient_id` (raakpunt R1,
-// optie B). Het patiëntnummer (DH000001, …) komt uit een teller, record
+// overgevoeligheden) worden eigen records met `patient_id`. Het patiëntnummer (DH000001, …) komt uit een teller, record
 // 'patient_counter', die in dezelfde transactie wordt bijgewerkt.
 //
 // Aansluiting op het NHG HIS-Referentiemodel (dossierdeel Persoonsgegevens):
@@ -35,7 +33,7 @@ const NUMBER_RE = /^DH\d{6}$/;
 // NHG-Tabel 42 (aanduiding naamgebruik) en 4 (geslacht), alle codes.
 export const NAME_USAGES = Object.freeze(codes('name_usage'));
 export const SEXES = Object.freeze(codes('sex'));
-// Relatie tot de voorschrijver (besluit 2 van het plan fase 2).
+// Relatie tot de voorschrijver.
 export const RELATIONS = Object.freeze(['self', 'household', 'family', 'acquaintance', 'business', 'other']);
 
 const PARTNER_USAGES = Object.freeze(['E', 'EN', 'NE']);
@@ -95,7 +93,7 @@ export const PATIENT_FIELDS = Object.freeze([
     field: 'bsn', max: 9, error: 'patient.error.bsn',
     normalize: (v) => v.replace(/[\s.]/g, ''),
     check: (v) => /^\d{9}$/.test(v),
-    // Haalt het nummer de 11-proef niet, dan een waarschuwing (besluit 3).
+    // Haalt het nummer de 11-proef niet, dan een waarschuwing.
     warn: (v) => (passesElevenTest(v) ? null : 'patient.warn.bsn'),
   }),
   Object.freeze({ field: 'address', max: 100, check: text(100), error: 'patient.error.text' }),
@@ -111,7 +109,7 @@ export const PATIENT_FIELDS = Object.freeze([
 
 export const PATIENT_KEYS = Object.freeze(PATIENT_FIELDS.map((f) => f.field));
 
-// Vlag "meerling" (R3, besluit 2026-11-28): alleen `true` wordt bewaard.
+// Vlag "meerling" (besluit 2026-11-28): alleen `true` wordt bewaard.
 export const MULTIPLE_BIRTH = 'multiple_birth';
 
 function flagOf(raw) {
@@ -204,7 +202,7 @@ export function isPatientNumber(v) {
 
 // Inhoud van de teller strikt inlezen: het hoogste uitgegeven nummer, of
 // null als de inhoud niet klopt. Een ongeldige teller telt nooit als 0: dan
-// zou een nummer opnieuw kunnen worden uitgegeven (review PR #56, P2).
+// zou een nummer opnieuw kunnen worden uitgegeven.
 export function readCounter(data) {
   const last = isDataObject(data) ? data.last : undefined;
   return Number.isSafeInteger(last) && last >= 0 && last <= MAX_PATIENT_NUMBER ? last : null;
@@ -259,7 +257,7 @@ export function sortKey(data) {
   return displayName(data).toLocaleLowerCase('nl');
 }
 
-// --- Meerling en zoeken (E2) -----------------------------------------------------------------
+// --- Meerling en zoeken -----------------------------------------------------------------
 
 // Mogelijke meerling (NHG: zelfde achternaam en geboortedatum): de eigen
 // geslachtsnaam met voorvoegsels, en de geboortedatum.
@@ -281,7 +279,7 @@ export function matchesQuery(data, query) {
   return false;
 }
 
-// Invoer van het formulier samenstellen (review PR #59, R1). Bron per veld:
+// Invoer van het formulier samenstellen. Bron per veld:
 // 1. het invoerveld op het scherm (`inputs`, alleen velden die er staan);
 // 2. anders de werkstand (`work`, sleutels 'pt-<veld>');
 // 3. anders het bewaarde dossier (`saved`) bij wijzigen.

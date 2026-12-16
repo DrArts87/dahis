@@ -17,12 +17,12 @@ export function lastBackupOf(meta) {
 // subschermen staan in screens.js.
 export const WORK_TABS = Object.freeze(['dossier', 'soep', 'recept', 'more']);
 
-// Zoekscherm: zoveel laatst ingeziene patiënten (#72, analyse 2 en 8).
+// Zoekscherm: zoveel laatst ingeziene patiënten.
 export const RECENT_PATIENTS = 10;
 
 export const MAX_WORK_FIELD = 10000;
 
-// Startscherm (W5, #76): het zoekscherm.
+// Startscherm: het zoekscherm.
 export function defaultWork() {
   return { tab: 'dossier', sub: 'search', form: null };
 }
@@ -60,7 +60,7 @@ export async function readSingle(store, session, kind) {
   return { id, data };
 }
 
-// Delen van de toestand die samen leeg worden (plan invoerregels, B2). Elke
+// Delen van de toestand die samen leeg worden. Elke
 // aanroep geeft nieuwe lege objecten.
 
 // Formulier van een patiënt zonder meldingen.

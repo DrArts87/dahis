@@ -12,18 +12,18 @@ import { lastBackupOf, readSingle } from './shared.js';
 
 export const MEASURE_ITERATIONS = Object.freeze([MIN_ITERATIONS, DEFAULT_ITERATIONS, MAX_ITERATIONS]);
 
-// Meting van de controles (taak 6): 0–10 regels per dag geeft in 5 jaar
+// Meting van de controles: 0–10 regels per dag geeft in 5 jaar
 // ongeveer 18.000 regels; 100.000 is de marge.
 export const MEASURE_CHECK_SIZES = Object.freeze([
   Object.freeze({ auditRows: 20000, recordVersions: 2000 }),
   Object.freeze({ auditRows: 100000, recordVersions: 10000 }),
 ]);
 
-// Meting van grote back-ups (taak 7): ongeveer deze bestandsgroottes, de
+// Meting van grote back-ups: ongeveer deze bestandsgroottes, de
 // laatste net onder de grens van 256 MiB (formaat §2.4).
 export const MEASURE_BACKUP_MIB = Object.freeze([64, 128, 250]);
 
-// Meting patiënten (E2, #58): inlezen en registreren bij zoveel dossiers.
+// Meting patiënten: inlezen en registreren bij zoveel dossiers.
 export const MEASURE_PATIENTS = Object.freeze([100, 1000, 5000]);
 
 function pad2(n) {
@@ -63,7 +63,7 @@ export class DataPart {
   async readSettings(session) {
     const { id, data } = await readSingle(this.backend.store, session, SETTINGS_KIND);
     // Nieuwe instelling nog niet bewaard (opslag van vóór 0.4.0, of nooit
-    // een instelling gewijzigd): één keer melden (review PR #23).
+    // een instelling gewijzigd): één keer melden.
     const stored = data && typeof data === 'object' && !Array.isArray(data)
       && Object.prototype.hasOwnProperty.call(data, 'lock.awayMinutes');
     return { id, settings: normalizeSettings(data), awayNotice: !stored };
@@ -117,7 +117,7 @@ export class DataPart {
       fresh = await this.backend.reload();
       if (!(skipIfPending && s.fullCheckPending)) await V.fullCheck(fresh, s);
     } finally {
-      // Ook bij een fout; checkKind ruimt guard() op (review PR #12, P2).
+      // Ook bij een fout; checkKind ruimt guard() op.
       this.set({ checking: false });
     }
     const ms = Math.round(this.deps.timer() - t0);
@@ -142,7 +142,7 @@ export class DataPart {
     });
   }
 
-  // --- Back-up (§11, taak 7) -------------------------------------------------------
+  // --- Back-up (§11) -------------------------------------------------------
 
   // Back-up maken (§11.3, §11.4): volledige controle op een vers ingelezen
   // opslag en de regel export; het bestand bouwen; dat bestand direct
@@ -186,7 +186,7 @@ export class DataPart {
       this.alive(gen);
       const name = backupFileName(at);
       // Uniek volgnummer per export: twee back-ups in dezelfde minuut hebben
-      // dezelfde naam (review PR #23, tweede ronde).
+      // dezelfde naam.
       this.backupSerial += 1;
       const id = this.backupSerial;
       this.backupFile = { id, text, name };
@@ -206,18 +206,18 @@ export class DataPart {
   }
 
   // Het bestand is gedownload of gedeeld: toon de herinnering om op te
-  // ruimen (#19). Er wordt niets geschreven.
-  // Alleen voor de back-up waarmee de gebruiker begon (review PR #23, P2).
+  // ruimen. Er wordt niets geschreven.
+  // Alleen voor de back-up waarmee de gebruiker begon.
   backupSaved(id) {
     const b = this.state.backup;
     if (!this.backupOpen(id) || b.saved) return;
     this.set({ backup: Object.assign({}, b, { saved: true }) });
   }
 
-  // Het vinkje "Het bestand staat op de afgesproken plek" (#24, besluit X2):
+  // Het vinkje "Het bestand staat op de afgesproken plek":
   // alleen na het downloaden van deze back-up, één keer. Schrijft
   // verify_backup met detail confirmed en backup_confirmed_at (§11.3 stap 6);
-  // de herinnering telt daarna vanaf nu (X3).
+  // de herinnering telt daarna vanaf nu.
   async confirmBackup(id) {
     const b = this.state.backup;
     if (!this.backupOpen(id) || !b.saved || b.confirmed) return false;
@@ -242,8 +242,8 @@ export class DataPart {
   }
 
   // Mag het back-upscherm dicht? Een gemaakt maar nog niet gedownload of
-  // gedeeld bestand geeft eerst één waarschuwing (review PR #23 P1-2):
-  // last_backup_at is dan al bijgewerkt (formaat §11.3, issue #24).
+  // gedeeld bestand geeft eerst één waarschuwing:
+  // last_backup_at is dan al bijgewerkt (formaat §11.3).
   leaveBackup() {
     const b = this.state.backup;
     if (!b || b.saved || b.warned) return true;
@@ -261,7 +261,7 @@ export class DataPart {
   // (§11.4, besluit gebruiker 2026-11-25): er is geen sessie, dus er wordt
   // niets geschreven, ook geen mislukte poging. Een beschadigd bestand is
   // geen afwijking van de opslag: de app stopt niet.
-  // Sinds 0.7.2 ook vanuit Meer → Gegevens (#43, besluit 7 plan E4): precies
+  // Sinds 0.7.2 ook vanuit Meer → Gegevens: precies
   // zoals op het vergrendelscherm, zonder regel in het logboek.
   async checkFile(file, secret) {
     if (this.state.view !== 'locked' && this.state.view !== 'ready') return false;
@@ -290,7 +290,7 @@ export class DataPart {
   }
 
   // Uitslag van een eerder gecontroleerd bestand weghalen: bij een ander
-  // bestand of bij het verlaten van het controlescherm (review PR #14, 1).
+  // bestand of bij het verlaten van het controlescherm.
   clearFileCheck() {
     if (this.state.fileCheck !== null || this.state.message !== null) this.set({ fileCheck: null, message: null });
   }
@@ -411,7 +411,7 @@ export class DataPart {
   }
 
   // Duur van patiënten inlezen en registreren bij veel verzonnen dossiers, in
-  // het geheugen (benchmark.js, E2 en #58); er wordt niets opgeslagen.
+  // het geheugen (benchmark.js); er wordt niets opgeslagen.
   async measurePatientCount(count) {
     if (!MEASURE_PATIENTS.includes(count)) return false;
     return this.guard(async (gen) => {
