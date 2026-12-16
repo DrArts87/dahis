@@ -714,8 +714,8 @@ test('medicatie op het scherm: overgevoeligheid, actueel, geplande wijziging en 
 
     const once = doseText(doseTimes(1));
     const twice = doseText(doseTimes(2));
-    assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: '2027-03-15', reason_code: '5', confirm_start: true }), 'wijzigen');
-    assert(await startMed(app, { product: MED_C, episode_id: episodeId, start_date: '2027-03-15', confirm_start: true }), 'eerste afspraak later');
+    assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: '2027-03-15', reason_code: '5', confirm_start: '2027-03-15' }), 'wijzigen');
+    assert(await startMed(app, { product: MED_C, episode_id: episodeId, start_date: '2027-03-15', confirm_start: '2027-03-15' }), 'eerste afspraak later');
     app.showMedication();
     s = screenOf();
     has(s, once + ' · sinds 01-03-2027', 'op 1 maart de oude dosering');
@@ -763,7 +763,7 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
 
     // Een nieuwe episode via ICPC bij een latere start: episode vanaf vandaag.
     assert(!(await startMed(app, { icpc_code: 'R96', start_date: '2027-03-15' })), 'eerst bevestigen');
-    assert(await startMed(app, { icpc_code: 'R96', start_date: '2027-03-15', confirm_start: true }), 'na bevestigen');
+    assert(await startMed(app, { icpc_code: 'R96', start_date: '2027-03-15', confirm_start: '2027-03-15' }), 'na bevestigen');
     const b = treatmentIdOf(app, MED_B.name);
     const first = app.treatmentGroup(b).chain[0];
     const episode = app.state.dossier.find((it) => it.id === first.data.episode_id);
@@ -775,13 +775,14 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
       assert(await startMed(app, { product: MED_C, episode_id: episodeId, start_date: MED_TODAY }), 'tweede middel');
       return treatmentIdOf(app, MED_C.name);
     })();
-    assert(await changeMed(app, c, 'change', { dose: doseTimes(3), start_date: '2027-03-15', reason_code: '5', confirm_start: true }), 'wijziging gepland');
+    assert(await changeMed(app, c, 'change', { dose: doseTimes(3), start_date: '2027-03-15', reason_code: '5', confirm_start: '2027-03-15' }), 'wijziging gepland');
+    const plannedC = app.treatmentGroup(c).chain[1].id;
     app.showTreatment(c);
     assert(app.showMedForm('stop'), 'formulier stoppen');
     app.setWorkField('med-start_date', '2027-03-05');
     let s = screenOf();
     has(s, 'Gepland vanaf 15-03-2027: ' + doseText(doseTimes(3)), 'het formulier noemt de wijziging die vervalt');
-    assert(await app.saveAgreement({ start_date: '2027-03-05', reason_code: '1', confirm_start: true, confirm_cancel: true }), 'stoppen');
+    assert(await app.saveAgreement({ start_date: '2027-03-05', reason_code: '1', confirm_start: '2027-03-05', confirm_cancel: [plannedC] }), 'stoppen');
     s = screenOf();
     has(s, 'Overgevoeligheid vastleggen', 'aanbod na stoppen om overgevoeligheid');
     clickButton(s, 'Overgevoeligheid vastleggen');
@@ -803,8 +804,9 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
 
     // Wijzigen vóór een geplande wijziging.
     app.showMedication();
-    assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: '2027-04-01', reason_code: '5', confirm_start: true }), 'wijziging gepland');
-    assert(await changeMed(app, b, 'change', { dose: doseTimes(3), start_date: '2027-03-20', reason_code: '5', confirm_start: true, confirm_cancel: true }), 'wijzigen ervoor');
+    assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: '2027-04-01', reason_code: '5', confirm_start: '2027-04-01' }), 'wijziging gepland');
+    const plannedB = app.treatmentGroup(b).chain[app.treatmentGroup(b).chain.length - 1].id;
+    assert(await changeMed(app, b, 'change', { dose: doseTimes(3), start_date: '2027-03-20', reason_code: '5', confirm_start: '2027-03-20', confirm_cancel: [plannedB] }), 'wijzigen ervoor');
     dev.setToday('2027-03-20');
     app.showTreatment(b);
     s = screenOf();
@@ -827,6 +829,62 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
   } catch (err) {
     await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
     throw err;
+  }
+});
+
+test('medicatie op het scherm: bevestigen hoort bij de datum, middel vast na een opvolger, de eerstvolgende geplande afspraak', async () => {
+  const { dev, app, episodeId } = await medicationSession('med-bevestigen');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  const shown = () => { const s = screenOf(); box.replaceChildren(s.node); return s; };
+  const checkbox = (id) => box.querySelector('#' + id);
+  try {
+    assert(await startMed(app, { episode_id: episodeId, start_date: MED_TODAY }), 'starten');
+    const b = treatmentIdOf(app, MED_B.name);
+    for (const date of ['2027-03-15', '2027-03-25']) {
+      assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: date, reason_code: '5', confirm_start: date }), 'wijziging ' + date);
+    }
+
+    // Stoppen per 20 maart, beide vakjes aan; daarna 5 maart: beide weer uit.
+    app.showTreatment(b);
+    assert(app.showMedForm('stop'), 'formulier stoppen');
+    app.setWorkField('med-start_date', '2027-03-20');
+    let s = shown();
+    const cancelList = () => Array.from(box.querySelectorAll('section.warn ul.plain li')).map((li) => li.textContent);
+    assert(cancelList().length === 1 && cancelList()[0].startsWith('Gepland vanaf 25-03-2027'), 'bij 20 maart vervalt alleen 25 maart');
+    checkbox('med-confirm_start').click();
+    checkbox('med-confirm_cancel').click();
+    s = shown();
+    assert(checkbox('med-confirm_start').checked && checkbox('med-confirm_cancel').checked, 'beide bevestigd');
+    app.setWorkField('med-start_date', '2027-03-05');
+    s = shown();
+    assert(cancelList().length === 2, 'bij 5 maart vervallen beide');
+    assert(!checkbox('med-confirm_start').checked, 'datum opnieuw bevestigen');
+    assert(!checkbox('med-confirm_cancel').checked, 'vervallen opnieuw bevestigen');
+
+    // Corrigeren van de eerste afspraak: het middel staat vast.
+    app.showTreatment(b);
+    assert(app.showMedForm('correct'), 'formulier corrigeren');
+    s = shown();
+    has(s, 'het middel is hier niet te corrigeren', 'uitleg bij het middel');
+    assert(!box.querySelector('#medicine-search') && !box.querySelector('#med-free'), 'geen keuze van een ander middel');
+
+    // Nog niet begonnen, twee geplande afspraken: overzicht en scherm tonen de eerstvolgende.
+    assert(await startMed(app, { product: MED_C, episode_id: episodeId, start_date: '2027-03-15', confirm_start: '2027-03-15' }), 'later starten');
+    const c = treatmentIdOf(app, MED_C.name);
+    assert(await changeMed(app, c, 'change', { dose: doseTimes(3), start_date: '2027-03-25', reason_code: '5', confirm_start: '2027-03-25' }), 'wijziging later');
+    app.showMedication();
+    has(shown(), MED_C.name + 'Gepland vanaf 15-03-2027' + doseText(doseTimes(1)), 'overzicht: de eerstvolgende');
+    app.showTreatment(c);
+    s = shown();
+    has(s, 'Ingangsdatum15-03-2027', 'scherm: de eerstvolgende');
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
+  } finally {
+    box.remove();
   }
 });
 

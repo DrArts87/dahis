@@ -50,6 +50,9 @@ const SINGLE_HOME = [
   [/icpcFields\(code\) \{/, 'controller/dossier.js'],
   [/function productSnapshot\(/, 'medicines.js'],
   [/function firstRequestFor\(/, 'medication.js'],
+  [/function focusAgreement\(/, 'medication.js'],
+  [/function hasSuccessor\(/, 'medication.js'],
+  [/function sameProduct\(/, 'medication.js'],
 ];
 
 test('een gedeelde regel staat in één bestand', () => {

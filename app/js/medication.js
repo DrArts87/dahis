@@ -139,6 +139,7 @@ const ERR = Object.freeze({
   chain: k('med.error.chain'),
   confirmCancel: k('med.error.confirmCancel'),
   correctBlocked: k('med.error.correctBlocked'),
+  productSuccessor: k('med.error.productSuccessor'),
 });
 export { ERR as MED_ERR };
 
@@ -629,16 +630,44 @@ export function currentAgreement(group, today) {
   return now && !now.stopped ? now : null;
 }
 
+// De afspraak waar overzicht, scherm en knoppen over gaan: die van `today`,
+// anders de eerstvolgende geplande, anders de laatste die niet gestopt is.
+// Null bij een probleem of als er geen is.
+export function focusAgreement(group, today) {
+  if (!group || group.problem || !group.chain.length) return null;
+  const now = currentAgreement(group, today);
+  if (now) return now;
+  const next = group.chain.find((e) => !e.stopped && e.from > today);
+  if (next) return next;
+  const live = group.chain.filter((e) => !e.stopped);
+  return live.length ? live[live.length - 1] : null;
+}
+
+// Heeft de afspraak een opvolger in de keten (vervallen afspraken tellen
+// niet)?
+export function hasSuccessor(group, agreementId) {
+  return Boolean(group) && group.chain.some((e) => e.data.previous_id === agreementId);
+}
+
+// Hetzelfde middel: dezelfde velden met dezelfde waarden, in welke volgorde
+// ook.
+export function sameProduct(a, b) {
+  const canon = (p) => JSON.stringify(Object.keys(p || {}).sort().map((key) => [key, p[key]]));
+  return canon(a) === canon(b);
+}
+
 // Waar een nieuwe afspraak (wijzigen of stoppen) per `startDate` aan hangt.
 // De voorganger is de laatste afspraak die vóór `startDate` begint, of de
 // eerste als er geen eerdere is; alles wat daarna gepland staat, vervalt.
-// Een afspraak die op `today` al is ingegaan, laat de app niet vervallen:
-// dan `error`. Uitkomst {previous, cancel: [entries], error}.
+// Een afspraak die op `startDate` begint en op `today` al geldt, is de
+// voorganger: ze is ingegaan en kan niet meer vervallen. Een afspraak die op
+// `today` al is ingegaan, laat de app niet vervallen: dan `error`. Uitkomst
+// {previous, cancel: [entries], error}.
 export function planSuccessor(group, startDate, today) {
   if (!group || group.problem || !group.chain.length) return { previous: null, cancel: [], error: ERR.previous };
   const chain = group.chain;
   let at = 0;
-  for (let i = 1; i < chain.length; i++) if (chain[i].from < startDate) at = i;
+  for (let i = 1; i < chain.length; i++) if (chain[i].from < startDate || (chain[i].from === startDate && chain[i].from <= today)) at = i;
   const previous = chain[at];
   const cancel = chain.slice(at + 1);
   if (previous.stopped) return { previous: null, cancel: [], error: ERR.previousStopped };

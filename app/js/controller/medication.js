@@ -8,8 +8,8 @@
 import * as V from '../vault.js';
 import { EPISODE_KIND, DOSSIER_SCHEMA, validateItem, isOpen } from '../dossier.js';
 import {
-  AGREEMENT_KIND, MEDICATION_SCHEMA, validateAgreement, effectivePeriods, currentAgreement,
-  planSuccessor, startAhead, firstRequestFor, MED_ERR,
+  AGREEMENT_KIND, MEDICATION_SCHEMA, validateAgreement, effectivePeriods, focusAgreement, hasSuccessor,
+  sameProduct, planSuccessor, startAhead, firstRequestFor, MED_ERR,
 } from '../medication.js';
 import { readDate } from '../fields.js';
 import { noMedForm } from './shared.js';
@@ -25,6 +25,13 @@ export const HYPERSENSITIVITY_REASON = '1';
 // Velden die corrigeren mag aanpassen; id's, keten en datum van de afspraak
 // blijven.
 const CORRECTABLE = Object.freeze(['product', 'dose', 'instructions', 'start_date', 'end_date', 'episode_id', 'reason_code', 'reason_text', 'note']);
+
+// De bevestigde id's zijn precies de afspraken die nu vervallen.
+function sameIds(confirmed, entries) {
+  if (!Array.isArray(confirmed) || confirmed.length !== entries.length) return false;
+  const ids = new Set(confirmed);
+  return entries.every((e) => ids.has(e.id));
+}
 
 function pick(src, fields) {
   const out = {};
@@ -70,22 +77,20 @@ export class MedicationPart {
     return firstRequestFor(agreementId, this.state.medication);
   }
 
-  // De afspraak waar wijzigen, stoppen en corrigeren over gaan: die van
-  // vandaag, anders de laatste die niet gestopt is.
-  targetAgreement(group) {
-    if (!group || group.problem || !group.chain.length) return null;
-    const now = currentAgreement(group, this.today());
-    if (now) return now;
-    const live = group.chain.filter((e) => !e.stopped);
-    return live.length ? live[live.length - 1] : null;
-  }
-
   // De afspraak op het scherm Med. afspraak: waar de knoppen over gaan, en
   // anders de laatste afspraak van de behandeling.
   shownAgreement() {
     const group = this.openTreatment();
     if (!group || group.problem) return null;
-    return this.targetAgreement(group) || group.chain[group.chain.length - 1] || null;
+    return focusAgreement(group, this.today()) || group.chain[group.chain.length - 1] || null;
+  }
+
+  // Kan corrigeren het middel van deze afspraak nog aanpassen? Niet als er
+  // al een opvolger is: die nam het middel over, en een mengsel van middelen
+  // in één behandeling klopt nooit. Dan stoppen en opnieuw voorschrijven.
+  canCorrectProduct(agreementId) {
+    const agreement = this.agreementById(agreementId);
+    return Boolean(agreement) && !hasSuccessor(this.treatmentGroup(agreement.data.treatment_id), agreementId);
   }
 
   // Open episodes van de geopende patiënt: de reden van voorschrijven.
@@ -115,7 +120,7 @@ export class MedicationPart {
       return true;
     }
     const group = this.openTreatment();
-    const target = this.targetAgreement(group);
+    const target = focusAgreement(group, this.today());
     if (!target) return false;
     if (mode === 'correct' && !this.canCorrect(target.id)) {
       this.say('med.correctBlocked');
@@ -142,8 +147,9 @@ export class MedicationPart {
   // arts zelf.
   showHypersensitivityFor(treatmentId) {
     const group = this.treatmentGroup(treatmentId);
-    if (!group || !group.chain.length) return false;
-    const product = group.chain[0].data.product;
+    const last = focusAgreement(group, this.today());
+    if (!last) return false;
+    const product = last.data.product;
     this.set({ itemForm: { kind: 'med_hypersensitivity', id: null, mode: 'new', prefill: { agent: product.name.slice(0, 100) } }, itemErrors: {} });
     this.showScreen('dossier', 'item-form');
     return true;
@@ -154,7 +160,9 @@ export class MedicationPart {
   // `inputs`: product, dose, instructions, start_date, end_date, note,
   // episode_id of icpc_code (alleen bij starten), reason_code en reason_text
   // (wijzigen en stoppen), en de bevestigingen confirm_start (ingangsdatum in
-  // de toekomst) en confirm_cancel (geplande afspraken vervallen).
+  // de toekomst: de bevestigde datum) en confirm_cancel (geplande afspraken
+  // vervallen: de id's die het formulier toonde). Een bevestiging geldt alleen
+  // voor wat de arts zag; na een andere datum moet ze opnieuw.
   async saveAgreement(inputs) {
     if (this.state.view !== 'ready') return false;
     const form = this.state.medForm;
@@ -172,14 +180,17 @@ export class MedicationPart {
       today, previous: previous ? { id: previous.id, data: previous.data } : undefined, successorOf,
     });
     if (result.errors) return this.rejectMed(result.errors);
+    if (form.mode === 'correct' && !sameProduct(result.data.product, this.agreementById(id).data.product) && !this.canCorrectProduct(id)) {
+      return this.rejectMed({ product: MED_ERR.productSuccessor });
+    }
     if (!this.chainHolds(id, result.data, cancel)) return this.rejectMed({ start_date: MED_ERR.chain });
-    if (cancel.length && src.confirm_cancel !== true) {
+    if (cancel.length && !sameIds(src.confirm_cancel, cancel)) {
       this.set({ medCancel: cancel.map((e) => e.id), medErrors: { confirm_cancel: MED_ERR.confirmCancel } });
       this.say('med.confirmCancel');
       return false;
     }
     const ahead = startAhead(result.data.start_date, today);
-    if (ahead && src.confirm_start !== true) {
+    if (ahead && src.confirm_start !== ahead.date) {
       this.set({ medWarning: ahead, medErrors: {} });
       if (ahead.days === 1) this.say('med.confirmStartOne');
       else this.say('med.confirmStart', { days: ahead.days });

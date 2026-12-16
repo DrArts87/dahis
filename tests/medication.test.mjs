@@ -9,6 +9,7 @@ import {
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
   effectivePeriods, treatmentState, currentAgreement, planSuccessor, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
+  focusAgreement, hasSuccessor, sameProduct,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -464,6 +465,44 @@ test('planSuccessor: voorganger op de ingangsdatum, alles daarna vervalt; ingega
   assert.deepEqual(ids(planSuccessor(withStop, '2027-04-20', MAR1)), [id(3), [id(4)], null], 'een geplande stop vervalt ook');
   assert.deepEqual(ids(planSuccessor(withStop, '2027-06-01', MAR1)), [null, [], 'med.error.previousStopped']);
   assert.equal(planSuccessor(null, MAR1, MAR1).error, 'med.error.previous');
+});
+
+test('planSuccessor: een wijziging die vandaag ingaat, is de voorganger van een stop op dezelfde dag', () => {
+  const later = a(3, { previous_id: id(2), start_date: '2027-03-25', agreement_date: MAR1, reason_code: '4' });
+  const [g] = effectivePeriods([running(), plannedChange(), later]);
+  const ids = (p) => [p.previous && p.previous.id, p.cancel.map((e) => e.id), p.error];
+  assert.deepEqual(ids(planSuccessor(g, '2027-03-15', '2027-03-15')), [id(2), [id(3)], null], 'op 15 maart is de wijziging ingegaan');
+  assert.deepEqual(ids(planSuccessor(g, '2027-03-15', '2027-03-14')), [id(1), [id(2), id(3)], null], 'op 14 maart nog gepland: die vervalt');
+  const stop = a(4, { previous_id: id(2), stopped: true, dose: undefined, start_date: '2027-03-15', agreement_date: '2027-03-15', reason_code: '8' });
+  const cancelled = a(3, { previous_id: id(2), start_date: '2027-03-25', agreement_date: MAR1, reason_code: '4', cancelled: true });
+  const [after] = effectivePeriods([running(), plannedChange(), cancelled, stop]);
+  assert.equal(after.problem, null);
+  assert.deepEqual(after.chain.map((e) => [e.id, e.from, e.to]), [[id(1), '2027-01-03', '2027-03-14'], [id(2), '2027-03-15', '2027-03-14'], [id(4), '2027-03-15', null]]);
+  assert.equal(treatmentState(after, '2027-03-15'), 'stopped');
+  assert.deepEqual(after.cancelled.map((e) => e.id), [id(3)]);
+});
+
+test('focusAgreement: vandaag, anders de eerstvolgende geplande, anders de laatste die niet gestopt is', () => {
+  const first = a(1, { start_date: '2027-03-15', agreement_date: MAR1 });
+  const next = a(2, { previous_id: id(1), start_date: '2027-03-25', agreement_date: MAR1, reason_code: '4' });
+  const [planned] = effectivePeriods([first, next]);
+  assert.equal(focusAgreement(planned, MAR1).id, id(1), 'nog niet begonnen: de eerstvolgende, niet de laatste');
+  assert.equal(focusAgreement(planned, '2027-03-20').id, id(1));
+  assert.equal(focusAgreement(planned, '2027-03-25').id, id(2));
+  const stop = a(3, { previous_id: id(2), stopped: true, dose: undefined, start_date: '2027-04-01', agreement_date: MAR1, reason_code: '8' });
+  const [stopped] = effectivePeriods([first, next, stop]);
+  assert.equal(focusAgreement(stopped, '2027-04-10').id, id(2), 'gestopt: de laatste die gold');
+  const [ended] = effectivePeriods([a(1, { start_date: '2027-01-01', agreement_date: '2027-01-01', end_date: '2027-02-01' })]);
+  assert.equal(focusAgreement(ended, MAR1).id, id(1));
+  assert.equal(focusAgreement(null, MAR1), null);
+  assert.equal(hasSuccessor(planned, id(1)), true);
+  assert.equal(hasSuccessor(planned, id(2)), false);
+});
+
+test('sameProduct: dezelfde velden en waarden, in welke volgorde ook', () => {
+  assert.equal(sameProduct({ source: 'free', name: 'Proefmiddel B' }, { name: 'Proefmiddel B', source: 'free' }), true);
+  assert.equal(sameProduct({ source: 'free', name: 'Proefmiddel B' }, { source: 'free', name: 'Proefmiddel C' }), false);
+  assert.equal(sameProduct({ source: 'free', name: 'B', opium: true }, { source: 'free', name: 'B' }), false);
 });
 
 test('vervangen op de eigen ingangsdatum: de oude afspraak geldt geen dag', () => {

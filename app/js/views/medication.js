@@ -8,7 +8,7 @@ import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import { readAmount, readWhole } from '../fields.js';
 import {
   DAYPARTS, DOSE_PERIODS, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, reasonCodes, reasonText,
-  startAhead, treatmentState, unitCodes, unitText, currentAgreement,
+  startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
@@ -91,10 +91,11 @@ function entryText(entry) {
   return entry.stopped ? t('med.stoppedWord') : doseText(entry.data.dose);
 }
 
-// Naam van de behandeling, ook bij een keten die niet te volgen is.
+// Naam van de behandeling: het middel van de afspraak waar het overzicht
+// over gaat; ook bij een keten die niet te volgen is.
 function groupName(group) {
-  const first = group.chain[0] || group.cancelled[0];
-  if (first) return productName(first.data);
+  const shown = focusAgreement(group, app.today()) || group.chain[group.chain.length - 1] || group.cancelled[0];
+  if (shown) return productName(shown.data);
   const any = app.patientAgreements().find((a) => a.data.treatment_id === group.treatmentId && a.valid !== false);
   return any ? productName(any.data) : t('med.unreadable');
 }
@@ -133,7 +134,7 @@ function treatmentRow(group, today, lines, cls = '') {
 function currentRow(group, today) {
   const state = treatmentState(group, today);
   if (state === 'planned') {
-    const first = nextPlanned(group, today);
+    const first = focusAgreement(group, today);
     return treatmentRow(group, today, [t('med.plannedStart', { date: formatDate(first.from) }), doseText(first.data.dose)], 'planned');
   }
   const cur = currentAgreement(group, today);
@@ -259,6 +260,8 @@ function entryStatus(entry, today, cancelled) {
 }
 
 function periodText(entry) {
+  // Op de eigen ingangsdatum vervangen: geldt geen dag, dus alleen die datum.
+  if (entry.to !== null && entry.to < entry.from) return formatDate(entry.from);
   if (entry.stopped || entry.to === null) return t('med.fromDate', { date: formatDate(entry.from) });
   return formatDate(entry.from) + ' – ' + formatDate(entry.to);
 }
@@ -350,7 +353,7 @@ function startForm(mode) {
 }
 
 function medField(name, start) {
-  return workValue('med-', name, start, ['as_needed', 'confirm_start', 'confirm_cancel']);
+  return workValue('med-', name, start, ['as_needed']);
 }
 
 function errorOf(name) {
@@ -389,6 +392,23 @@ function medCheck(name, label, start, errorKey = name) {
       el('input', {
         id, type: 'checkbox', checked: medField(name, start) === 'true', 'aria-invalid': err ? 'true' : null,
         onchange: (event) => { app.setWorkField(id, String(event.target.checked)); render(); },
+      }),
+      el('span', {}, label)),
+    err ? el('p', { class: 'hint error' }, err) : null,
+  ];
+}
+
+// Een bevestiging hoort bij wat de arts zag (`key`: de datum of de id's van
+// de vervallende afspraken). Een andere datum geeft een andere sleutel; het
+// vakje staat dan weer uit.
+function confirmCheck(name, label, key) {
+  const id = 'med-' + name;
+  const err = errorOf(name);
+  return [
+    el('label', { class: 'check' },
+      el('input', {
+        id, type: 'checkbox', value: key, checked: medField(name, {}) === key, 'aria-invalid': err ? 'true' : null,
+        onchange: (event) => { app.setWorkField(id, event.target.checked ? key : ''); render(); },
       }),
       el('span', {}, label)),
     err ? el('p', { class: 'hint error' }, err) : null,
@@ -544,7 +564,7 @@ function cancelPart(group, start) {
   return el('section', { class: 'card form-group warn' },
     el('h3', {}, t('med.cancelTitle')),
     el('ul', { class: 'plain' }, plan.cancel.map((e) => el('li', {}, plannedText(e)))),
-    medCheck('confirm_cancel', t(plan.cancel.length === 1 ? k('med.confirmCancelOne') : k('med.confirmCancelMany')), start),
+    confirmCheck('confirm_cancel', t(plan.cancel.length === 1 ? k('med.confirmCancelOne') : k('med.confirmCancelMany')), plan.cancel.map((e) => e.id).join(',')),
     el('p', { class: 'hint' }, t('med.cancelHint')));
 }
 
@@ -556,7 +576,7 @@ function aheadPart(start) {
   if (!ahead) return null;
   return [
     el('p', { class: 'note warn' }, t(ahead.days === 1 ? k('med.aheadOne') : k('med.ahead'), { date: formatDate(ahead.date), days: count(ahead.days) })),
-    medCheck('confirm_start', t('med.confirmAhead'), start),
+    confirmCheck('confirm_start', t('med.confirmAhead'), ahead.date),
   ];
 }
 
@@ -575,9 +595,14 @@ function reasonField(start) {
   ];
 }
 
-function checked(id) {
+// De bevestigde datum of id's, of leeg.
+function confirmed(id) {
   const node = document.getElementById(id);
-  return Boolean(node && node.checked);
+  return node && node.checked ? node.value : '';
+}
+
+function confirmedIds(id) {
+  return confirmed(id).split(',').filter(Boolean);
 }
 
 function fieldValue(id) {
@@ -596,7 +621,7 @@ export function agreementFormScreen() {
   const save = async () => {
     const inputs = {
       dose: doseInput(), instructions: fieldValue('med-instructions'), start_date: fieldValue('med-start_date'),
-      end_date: fieldValue('med-end_date'), confirm_start: checked('med-confirm_start'), confirm_cancel: checked('med-confirm_cancel'),
+      end_date: fieldValue('med-end_date'), confirm_start: confirmed('med-confirm_start'), confirm_cancel: confirmedIds('med-confirm_cancel'),
     };
     if (form.mode !== 'change') {
       if (ui.medFree) inputs.product = { source: 'free', name: fieldValue('med-free') || '' };
@@ -615,8 +640,9 @@ export function agreementFormScreen() {
   };
   const groups = [
     form.mode === 'correct' ? el('p', { class: 'note' }, t('med.correctText')) : null,
-    form.mode === 'change'
-      ? el('section', { class: 'card form-group' }, el('h3', {}, t('med.field.product')), el('p', { class: 'big-text' }, productName(saved.data)))
+    form.mode === 'change' || (form.mode === 'correct' && !app.canCorrectProduct(saved.id))
+      ? el('section', { class: 'card form-group' }, el('h3', {}, t('med.field.product')), el('p', { class: 'big-text' }, productName(saved.data)),
+        form.mode === 'correct' ? el('p', { class: 'hint' }, t('med.productLocked')) : null)
       : productGroup(saved ? saved.data : null),
     doseGroup(start),
     el('section', { class: 'card form-group' },
@@ -647,7 +673,7 @@ export function stopFormScreen() {
   const save = async () => {
     const ok = await app.saveAgreement({
       start_date: fieldValue('med-start_date'), reason_code: fieldValue('med-reason_code'), reason_text: fieldValue('med-reason_text'),
-      confirm_start: checked('med-confirm_start'), confirm_cancel: checked('med-confirm_cancel'),
+      confirm_start: confirmed('med-confirm_start'), confirm_cancel: confirmedIds('med-confirm_cancel'),
     });
     if (!ok) focusFirstError();
   };

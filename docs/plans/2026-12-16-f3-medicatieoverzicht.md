@@ -22,6 +22,7 @@ Na de verwachtingen (blok 4) en een kritische ronde:
 | B4 | De interne naam van het tabblad wordt `medication` in plaats van `recept`. Algemeen: een interne naam die niet meer past bij wat de gebruiker ziet, hernoemt Claude voortaan zonder te vragen | De code moet herkenbaar blijven bij wat er op het scherm staat |
 | B5 | Een geplande afspraak kan vervallen: een wijziging of stop hangt aan de afspraak die op haar ingangsdatum geldt; latere geplande afspraken vervallen na bevestiging, als nieuwe versie met het optionele veld `cancelled` (zie *Review van Codex*) | Antwoord op Codex R2; zonder dit kan een geplande wijziging niet meer terug |
 | B3 | Een ingangsdatum mag elke datum in de toekomst zijn, met een waarschuwing: *"Startdatum ligt in de toekomst: dd-mm-jjjj, over n dagen. Klopt dat?"*. De grens van een jaar (P4) vervalt | Langer vooruit vastleggen moet kunnen; het aantal dagen maakt een typefout zichtbaar. Een oudere app (0.9.1–0.9.4) controleert bij terugzetten alleen de buitenkant van een record (`validateRecordRow`), niet de inhoud, en heeft geen medicatieschermen |
+| B6 | *Corrigeren* mag het middel alleen aanpassen bij een afspraak zonder opvolger. Heeft de afspraak al een wijziging of stop (ook gepland), dan staat het middel vast in het formulier; is het fout, stop de behandeling en schrijf het juiste middel opnieuw voor. Dosering en de andere velden blijven te corrigeren | Antwoord op Codex R1 op PR #118: een opvolger nam het middel over, en een mengsel van middelen in één behandeling klopt nooit. Zo werkt het ook in een HIS: een verkeerd middel is stoppen en opnieuw voorschrijven |
 
 ### Uit de canvasronde (2026-12-16)
 Opmerkingen van de gebruiker op het canvas, verwerkt in de voorstellen:
@@ -45,6 +46,14 @@ Opmerkingen van de gebruiker op het canvas, verwerkt in de voorstellen:
 | R3 | Een eerste afspraak die later ingaat, heeft nog geen actuele afspraak om onder te staan | **Verwerkt**: de behandeling krijgt onder *Actueel* een eigen regel *Gepland vanaf dd-mm-jjjj* met de dosering; vanaf de ingangsdatum een gewone regel, één keer. Route R10 |
 | R4 | Eerst valideren garandeert geen gezamenlijke opslag van episode en afspraak | **Verwerkt**: beide records en hun logregels in één transactie (`putRecordsTx` met twee items). Test: de schrijfactie mislukt, na herladen geen van beide |
 | Canvas | Geplande stop, meerdere toekomstige wijzigingen, uitleg bij een uitgeschakeld *Corrigeren*, melding bij een ongeldige keten | **Verwerkt** in taak 1: extra voorstellen |
+
+### Review van Codex op de PR (#118, 2026-12-16)
+| ID | Bevinding | Uitkomst |
+|---|---|---|
+| R1 | Na een correctie van het middel tonen overzicht en detail verschillende middelen; het voorgevulde middel komt uit de eerste afspraak | **Verwerkt**: naam, dosering en voorgevuld middel uit dezelfde afspraak (`focusAgreement`); het middel corrigeren alleen zonder opvolger (B6) |
+| R2 | Een eerdere bevestiging geldt ook voor extra afspraken die vervallen | **Verwerkt**: een bevestiging is de datum of de lijst van id's die het formulier toonde; de controller slaat alleen op als die precies kloppen, en een andere datum zet de vakjes uit |
+| R3 | Stoppen op de ingangsdag van een wijziging wordt geweigerd | **Verwerkt**: een afspraak die op dezelfde dag begint en vandaag al geldt, is de voorganger (`planSuccessor`) |
+| R4 | Bij twee geplande afspraken kiest *Corrigeren* een andere afspraak dan het overzicht | **Verwerkt**: één regel (`focusAgreement`): de afspraak van vandaag, anders de eerstvolgende geplande, anders de laatste die niet gestopt is |
 
 **B5 (besloten door de gebruiker, 2026-12-16): een geplande afspraak laten vervallen.**
 Een afspraak die nog niet is ingegaan, kan nu niet weg: records worden niet
