@@ -14,6 +14,7 @@ import { PATIENT_DATA, PATIENT_DATA_STATES } from '../app/js/patientstore.js';
 import { RECORD_SCHEMAS } from '../app/js/vault.js';
 import { SHIPPED_KINDS, versions, table, codes } from '../app/js/naslag.js';
 import nl from '../app/js/i18n/nl.js';
+import { relativeImports } from './helpers/imports.mjs';
 import {
   request, deleteDatabase, FileTooLargeError, isTooLarge, readChosenFile, maxUtf8Bytes,
 } from '../app/js/io.js';
@@ -243,12 +244,27 @@ test('controller: elke methode staat in precies één bestand', () => {
   assert.ok(seen.size > 100, 'methoden gevonden: ' + seen.size);
 });
 
+function partBoundaryViolations(text) {
+  return relativeImports(text).filter((spec) => (spec.startsWith('./') && spec !== './shared.js') || spec === '../controller.js');
+}
+
 test('controller: de delen importeren elkaar niet, alleen controller/shared.js', () => {
   for (const s of CONTROLLER_PARTS) {
-    const local = [...s.text.matchAll(/from '\.\/([^']+)'/g)].map((m) => m[1]);
-    assert.ok(local.every((f) => f === 'shared.js'), s.name + ': ' + local.join(', '));
-    assert.ok(!/from '\.\.\/controller\.js'/.test(s.text), s.name + ': de kern importeert de delen, niet andersom');
+    assert.deepEqual(partBoundaryViolations(s.text), [], s.name + ': de kern importeert de delen, niet andersom');
   }
+});
+
+test('imports zoeken: elke schrijfwijze van een relatieve import telt', () => {
+  const forms = [
+    "import './patients.js';",
+    'import { PatientsPart } from "./patients.js";',
+    "import {\n  PatientsPart,\n} from './patients.js';",
+    "export { PatientsPart } from './patients.js';",
+    "const m = await import('./patients.js');",
+    "import { AppController } from '../controller.js';",
+  ];
+  for (const form of forms) assert.equal(partBoundaryViolations(form).length, 1, form);
+  assert.deepEqual(relativeImports("import { x } from './shared.js';\nimport { y } from '../fields.js';"), ['./shared.js', '../fields.js']);
 });
 
 test('schermhulpen staan alleen in views/common.js', () => {

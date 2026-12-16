@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { relativeImports } from './helpers/imports.mjs';
 
 const SOURCE = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8');
 
@@ -91,7 +92,7 @@ test('register zet de eigen cache achteraan en vergeet verdwenen caches', async 
   assert.deepEqual(await w.run('readRegistry')(), ['dahis-0.0.2-b', own]);
 });
 
-// Alle modules die de app laadt, vanaf index.html: statische imports volgen.
+// Alle modules die de app laadt, vanaf index.html.
 function loadedModules() {
   const appDir = new URL('../app/', import.meta.url);
   const html = readFileSync(new URL('index.html', appDir), 'utf8');
@@ -103,8 +104,8 @@ function loadedModules() {
     if (seen.has(path)) continue;
     seen.add(path);
     const text = readFileSync(new URL(path, appDir), 'utf8');
-    for (const m of text.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s+'(\.[^']+)'|^\s*import\s+'(\.[^']+)'/gm)) {
-      todo.push(new URL(m[1] || m[2], new URL(path, 'https://app.test/')).pathname.slice(1));
+    for (const spec of relativeImports(text)) {
+      todo.push(new URL(spec, new URL(path, 'https://app.test/')).pathname.slice(1));
     }
   }
   return [...seen].sort();
