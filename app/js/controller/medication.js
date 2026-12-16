@@ -8,8 +8,8 @@
 import * as V from '../vault.js';
 import { EPISODE_KIND, DOSSIER_SCHEMA, validateItem, isOpen } from '../dossier.js';
 import {
-  AGREEMENT_KIND, REQUEST_KIND, MEDICATION_SCHEMA, validateAgreement, effectivePeriods, currentAgreement,
-  planSuccessor, startAhead, MED_ERR,
+  AGREEMENT_KIND, MEDICATION_SCHEMA, validateAgreement, effectivePeriods, currentAgreement,
+  planSuccessor, startAhead, firstRequestFor, MED_ERR,
 } from '../medication.js';
 import { readDate } from '../fields.js';
 import { noMedForm } from './shared.js';
@@ -62,7 +62,12 @@ export class MedicationPart {
   // Corrigeren kan niet meer zodra bij de afspraak een verstrekkingsverzoek
   // is gemaakt: wat de apotheek kreeg, verander je niet stilletjes.
   canCorrect(agreementId) {
-    return !this.state.medication.some((it) => it.kind === REQUEST_KIND && it.data.agreement_id === agreementId);
+    return !this.correctionBlocker(agreementId);
+  }
+
+  // Het verstrekkingsverzoek dat corrigeren tegenhoudt, of null.
+  correctionBlocker(agreementId) {
+    return firstRequestFor(agreementId, this.state.medication);
   }
 
   // De afspraak waar wijzigen, stoppen en corrigeren over gaan: die van

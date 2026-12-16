@@ -8,7 +8,7 @@ import {
   AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
-  effectivePeriods, treatmentState, currentAgreement, planSuccessor, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE,
+  effectivePeriods, treatmentState, currentAgreement, planSuccessor, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -590,4 +590,14 @@ test('een getal dat na afronden 0 of te groot wordt, wordt geweigerd', () => {
   assert.equal(request(MAX_QUANTITY).data.quantity, MAX_QUANTITY);
   assert.equal(request(MAX_QUANTITY + 1e-9).errors.quantity, 'med.error.number');
   assert.equal(validateAgreement(agreement({ dose: { type: 'frequency', amount: 1e-10, times: 1, per: 'day', unit: 'T' } })).errors['dose.amount'], 'med.error.number', 'ook bij de dosering');
+});
+
+test('corrigeren: het eerste verstrekkingsverzoek bij de afspraak houdt het tegen', () => {
+  const req = (n, agreementId, date) => ({ id: 'r' + n, kind: REQUEST_KIND, data: date ? { agreement_id: agreementId, request_date: date } : { agreement_id: agreementId } });
+  const other = { id: 'a9', kind: AGREEMENT_KIND, data: { agreement_id: 'a1' } };
+  assert.equal(firstRequestFor('a1', []), null);
+  assert.equal(firstRequestFor('a1', [other, req(1, 'a2', '2027-03-01')]), null, 'alleen verzoeken bij deze afspraak');
+  assert.equal(firstRequestFor('a1', [req(1, 'a1', '2027-03-09'), req(2, 'a1', '2027-03-02'), req(3, 'a2', '2027-01-01')]).id, 'r2', 'het eerste op datum');
+  assert.equal(firstRequestFor('a1', [req(1, 'a1', null)]).id, 'r1', 'een onleesbaar verzoek telt ook');
+  assert.equal(firstRequestFor('a1', [req(1, 'a1', null), req(2, 'a1', '2027-03-02')]).id, 'r2', 'met datum gaat voor');
 });

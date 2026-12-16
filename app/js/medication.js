@@ -438,6 +438,19 @@ export function readMedication(kind, data) {
   return { data: ids, valid: false };
 }
 
+// --- Corrigeren ---------------------------------------------------------------------
+
+// Het eerste verstrekkingsverzoek bij een afspraak, of null. Zolang er geen
+// is, mag de afspraak gecorrigeerd worden; daarna niet meer: wat de apotheek
+// kreeg, verandert niet stilletjes. Een verzoek dat niet te lezen is (zonder
+// datum), telt ook mee.
+export function firstRequestFor(agreementId, items) {
+  const requests = (items || []).filter((it) => it && it.kind === REQUEST_KIND && isObject(it.data) && it.data.agreement_id === agreementId);
+  if (!requests.length) return null;
+  const date = (it) => it.data.request_date || '';
+  return requests.slice().sort((a, b) => (date(a) && date(b) ? date(a).localeCompare(date(b)) : date(a) ? -1 : date(b) ? 1 : 0))[0];
+}
+
 // --- Gebruiksvoorschrift en hoeveelheid -------------------------------------------------------
 
 // De dosering als zin ("2 maal daags 1 tablet"), of '' zonder dosering.

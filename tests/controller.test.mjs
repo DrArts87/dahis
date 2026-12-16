@@ -4083,6 +4083,7 @@ test('medicatie corrigeren: zelfde afspraak met detail correction, niet meer na 
   await app.queue.run(app.session, (store, s, now) => V.putRecordsTx(store, s, { items: [{ kind: REQUEST_KIND, data: request }], now }));
   app.state.medication = app.state.medication.concat([{ id: 'verzonnen-verzoek', version: 1, kind: REQUEST_KIND, data: request, valid: true }]);
   assert.equal(app.canCorrect(first.id), false);
+  assert.equal(app.correctionBlocker(first.id).data.request_date, '2027-03-01');
   assert.equal(app.showMedForm('correct'), false);
   assert.equal(app.state.message.key, 'med.correctBlocked');
 });

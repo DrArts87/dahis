@@ -286,6 +286,14 @@ function plannedSummary(group, today) {
   return el('p', { class: 'note' }, planned.map(plannedText).join('; ') + '.');
 }
 
+// Waarom Corrigeren uit staat: met de datum van het eerste recept, als die
+// te lezen is.
+function correctBlockedText(agreementId) {
+  const request = app.correctionBlocker(agreementId);
+  const date = request && request.data.request_date;
+  return date ? t('med.correctBlockedOn', { date: formatDate(date) }) : t('med.correctBlocked');
+}
+
 export function treatmentScreen() {
   const group = app.openTreatment();
   const today = app.today();
@@ -315,7 +323,7 @@ export function treatmentScreen() {
         el('div', { class: 'pair' },
           button(t('med.change'), () => startForm('change'), 'primary'),
           button(t('med.correct'), () => startForm('correct'), 'secondary', { disabled: app.state.busy || !correctable })),
-        el('p', { class: 'hint' }, correctable ? t('med.changeOrCorrect') : t('med.correctBlocked')),
+        el('p', { class: 'hint' }, correctable ? t('med.changeOrCorrect') : correctBlockedText(shown.id)),
         button(t('med.stop'), () => startForm('stop'), 'warn-outline'),
       ] : null,
       el('h3', {}, t('med.history')),
