@@ -20,7 +20,50 @@ Na de verwachtingen (blok 4) en een kritische ronde:
 | D5 | Stoppen met reden *overgevoeligheid* (NHG-Tabel 54 code 1) biedt een knop *Overgevoeligheid vastleggen*, met het middel al ingevuld. Niets automatisch | Een bijwerking is niet altijd een overgevoeligheid; reactie en ernst vult de arts zelf in |
 | B2 | *Corrigeren* staat uit (grijs) zodra bij de afspraak een verstrekkingsverzoek is afgedrukt of verstuurd. Besluit R2 (M7) vervalt | Zo werkt het ook in bestaande HIS'sen: wat de apotheek kreeg, verander je niet stilletjes. Een fout na het recept herstel je met wijzigen of stoppen |
 | B4 | De interne naam van het tabblad wordt `medication` in plaats van `recept`. Algemeen: een interne naam die niet meer past bij wat de gebruiker ziet, hernoemt Claude voortaan zonder te vragen | De code moet herkenbaar blijven bij wat er op het scherm staat |
+| B5 | Een geplande afspraak kan vervallen: een wijziging of stop hangt aan de afspraak die op haar ingangsdatum geldt; latere geplande afspraken vervallen na bevestiging, als nieuwe versie met het optionele veld `cancelled` (zie *Review van Codex*) | Antwoord op Codex R2; zonder dit kan een geplande wijziging niet meer terug |
 | B3 | Een ingangsdatum mag elke datum in de toekomst zijn, met een waarschuwing: *"Startdatum ligt in de toekomst: dd-mm-jjjj, over n dagen. Klopt dat?"*. De grens van een jaar (P4) vervalt | Langer vooruit vastleggen moet kunnen; het aantal dagen maakt een typefout zichtbaar. Een oudere app (0.9.1–0.9.4) controleert bij terugzetten alleen de buitenkant van een record (`validateRecordRow`), niet de inhoud, en heeft geen medicatieschermen |
+
+### Uit de canvasronde (2026-12-16)
+Opmerkingen van de gebruiker op het canvas, verwerkt in de voorstellen:
+- De knop in het overzicht heet *Schrijf voor* (was *+ Nieuwe afspraak*).
+- Het scherm van één behandeling heet *Med. afspraak* (was *Behandeling*);
+  *Wijzigen* en *Corrigeren* naast elkaar, *Stoppen* breed eronder.
+- Dosering: direct onder *Aantal keer* een keuzelijst voor de frequentie,
+  standaard *maal daags*, zonder eigen label; ook de eenheid zonder label.
+  Welke frequenties het NHG kent, vraagt Claude na bij de gebruiker (niet
+  uit het geheugen); nu staan er *maal daags*, *maal per week* en *per
+  dagdeel*, de soorten uit F2.
+- *Gebruiksinstructie* heet op het scherm *Opmerking* (veld `instructions`
+  blijft).
+- Het eerste vak staat op elk scherm op dezelfde hoogte.
+
+### Review van Codex op het plan (issue #54, 2026-12-16)
+| ID | Bevinding | Uitkomst |
+|---|---|---|
+| R1 | Een nieuwe episode krijgt de ingangsdatum van de afspraak; bij een afspraak in de toekomst weigert de episodecontrole die datum | **Verwerkt**: de nieuwe episode krijgt standaard *vandaag* als startdatum; de afspraak gaat in op de gekozen datum. Route R7 |
+| R2 | Stoppen vóór een geplande wijziging maakt de keten ongeldig (`two_successors` of `order`) | **Verwerkt via B5** (besluit gebruiker); zie hieronder. Routes R8 en R9 |
+| R3 | Een eerste afspraak die later ingaat, heeft nog geen actuele afspraak om onder te staan | **Verwerkt**: de behandeling krijgt onder *Actueel* een eigen regel *Gepland vanaf dd-mm-jjjj* met de dosering; vanaf de ingangsdatum een gewone regel, één keer. Route R10 |
+| R4 | Eerst valideren garandeert geen gezamenlijke opslag van episode en afspraak | **Verwerkt**: beide records en hun logregels in één transactie (`putRecordsTx` met twee items). Test: de schrijfactie mislukt, na herladen geen van beide |
+| Canvas | Geplande stop, meerdere toekomstige wijzigingen, uitleg bij een uitgeschakeld *Corrigeren*, melding bij een ongeldige keten | **Verwerkt** in taak 1: extra voorstellen |
+
+**B5 (besloten door de gebruiker, 2026-12-16): een geplande afspraak laten vervallen.**
+Een afspraak die nog niet is ingegaan, kan nu niet weg: records worden niet
+verwijderd, en een stop of wijziging ertussen maakt de keten ongeldig.
+Uitwerking:
+- Een nieuwe afspraak (wijzigen of stoppen) hangt aan de afspraak die op
+  haar ingangsdatum geldt.
+- Liggen er geplande afspraken ná die datum, dan toont het formulier ze en
+  vervallen ze bij *Opslaan*, na bevestiging. Vervallen is een nieuwe
+  versie van die afspraak met `cancelled: true`, in dezelfde transactie,
+  logregel `update` met detail `cancelled`.
+- De keten slaat vervallen afspraken over; *Verloop* toont ze doorgestreept
+  als *vervallen*, *Eerdere versies* zoals altijd.
+- Dit is één nieuw, optioneel veld in de afspraak; oude gegevens en
+  back-ups blijven geldig (ontbreekt het veld, dan geldt de afspraak).
+
+Afgewezen alternatief zonder nieuw veld: stoppen en wijzigen pas toestaan
+ná de laatste geplande afspraak. Dan kan een geplande wijziging niet meer
+worden teruggedraaid.
 
 Ook vast uit het plan van fase 3: M5 (episode verplicht, reden uit
 NHG-Tabel 54 bij wijzigen en stoppen), M6 (actueel en *gestopt of
@@ -45,9 +88,9 @@ Nieuw voor te stellen (niet in F3):
 ## 2. Referentiemodel nagelopen
 | Dossierdeel | Raakpunt | Voorstel ter beslissing |
 |---|---|---|
-| Medicatieafspraak | Starten, wijzigen, stoppen en corrigeren; keten met `previous_id` (P3) | Zoals F2; geen nieuwe velden |
+| Medicatieafspraak | Starten, wijzigen, stoppen en corrigeren; keten met `previous_id` (P3); een geplande afspraak laten vervallen (B5) | Zoals F2, plus één optioneel veld `cancelled` (B5) |
 | Overzicht Medicatie | Actueel, gepland en *gestopt of afgelopen*, berekend uit de effectieve periode (M6) | De toestand *gepland* (`treatmentState`) als eigen regel op de actuele behandeling (D4), niet als aparte groep |
-| Reden van voorschrijven | Episode verplicht (M5); nieuwe episode via ICPC-zoeker (D2) | De nieuwe episode krijgt de ICPC-titel als omschrijving en de ingangsdatum van de afspraak als startdatum; aanpasbaar in het episodescherm |
+| Reden van voorschrijven | Episode verplicht (M5); nieuwe episode via ICPC-zoeker (D2) | De nieuwe episode krijgt de ICPC-titel als omschrijving en *vandaag* als startdatum (Codex R1: een episode kan niet in de toekomst beginnen); aanpasbaar in het episodescherm |
 | Reden van wijzigen of stoppen | NHG-Tabel 54 versie 5, code 17 met toelichting | Zoals F2 |
 | Overgevoeligheden | Kader bovenaan (D1); vastleggen na stoppen (D5) | Hergebruik van het bestaande formulier, voorgevuld met het middel |
 | Wijzigingslog | `create`, `update` met detail `correction`; openen valt onder `view` van het dossier (M9) | Teksten in *Dossier log* per handeling |
@@ -107,6 +150,10 @@ op 1 maart 2027):
 | R4 stoppen | Stoppen met reden 1 *overgevoeligheid* | Onder *Gestopt of afgelopen* met datum en reden; knop *Overgevoeligheid vastleggen* opent het voorgevulde formulier |
 | R5 corrigeren | 100 mg moet 10 mg zijn | *Corrigeren* maakt een nieuwe versie; te zien bij *Eerdere versies* en in *Dossier log*, niet in *Verloop* |
 | R6 ingangsdatum | 15-03-2027 en 15-09-2028 | Waarschuwing met datum en *"over 14 dagen"* of *"over 564 dagen"*; opslaan kan na bevestigen |
+| R7 nieuwe episode bij een latere start (R2 × R6) | Op 1 maart: Proefmiddel B vanaf 15 maart, nieuwe episode via ICPC | Opslaan lukt; episode met startdatum 01-03-2027, afspraak vanaf 15-03-2027 (Codex R1) |
+| R8 stoppen vóór een geplande wijziging | 1 maart: wijziging gepland vanaf 15 maart; stoppen per 5 maart | Het formulier noemt de geplande wijziging die vervalt; na opslaan op 5 en 15 maart *gestopt*; *Verloop* toont de wijziging als *vervallen* (B5, Codex R2) |
+| R9 wijzigen vóór een geplande wijziging | Zelfde, maar wijzigen per 5 maart | Op 5 maart de nieuwe dosering; de wijziging van 15 maart is vervallen (B5) |
+| R10 eerste afspraak later | Op 1 maart: eerste afspraak Proefmiddel B vanaf 15 maart | 1 maart: onder *Actueel* de regel *Gepland vanaf 15-03-2027* met de dosering; 15 maart: één gewone regel (Codex R3) |
 
 ## In het kort
 Het tabblad *Medicatie* toont nu alleen de naslag (F1). F3 maakt er het
@@ -120,38 +167,53 @@ Met de onderdelen `Onderdeel-Kop`, `Onderdeel-Lint` (tabblad *Medicatie*)
 en `Onderdeel-Randen`.
 
 1. **Medicatieoverzicht**: kader overgevoeligheden (dicht en open),
-   *Nieuwe afspraak*, *Actueel* (regel per behandeling met middel, dosering,
-   sinds, en eventueel *Gepland vanaf*), *Gestopt of afgelopen*
-   (inklapbaar). Leeg: een lege toestand met *Nieuwe afspraak*.
-2. **Behandeling**: actuele afspraak, knoppen *Wijzigen*, *Stoppen*,
-   *Corrigeren* (uit na een verstrekkingsverzoek, B2), *Verloop* (de keten,
-   ook de geplande opvolger) en *Eerdere versies*.
+   *Schrijf voor*, *Actueel* (regel per behandeling met middel, dosering,
+   sinds, en eventueel *Gepland vanaf*; een behandeling die nog moet
+   beginnen als eigen regel *Gepland vanaf*), *Gestopt of afgelopen*
+   (inklapbaar). Leeg: een lege toestand met *Schrijf voor*. Een keten die
+   niet te volgen is, krijgt een eigen regel met een melding, zodat het
+   overzicht niet onterecht leeg of volledig lijkt.
+2. **Med. afspraak**: actuele afspraak, knoppen *Wijzigen* en
+   *Corrigeren* (uit na een verstrekkingsverzoek, B2, met de reden eronder),
+   *Stoppen*, *Verloop* (de keten, ook geplande wijzigingen, een geplande
+   stop en vervallen afspraken) en *Eerdere versies*.
 3. **Afspraak starten of wijzigen**: middel (zoeken in de naslag, of vrije
-   tekst), dosering (aantal, eenheid, keer per dag of week, of dagdelen;
-   zo nodig met maximum), gebruiksinstructie, ingangsdatum, einddatum,
-   episode (kiezen of ICPC-zoeker), reden bij wijzigen.
+   tekst), dosering (aantal keer met frequentie, aantal per keer met
+   eenheid, of dagdelen; zo nodig met maximum), opmerking, ingangsdatum,
+   einddatum, episode (kiezen of ICPC-zoeker), reden bij wijzigen; geplande
+   afspraken die vervallen (B5).
 4. **Stoppen**: stopdatum, reden (NHG-Tabel 54), toelichting bij code 17;
    daarna bij code 1 de knop uit D5.
 5. **Waarschuwing ingangsdatum** (B3), binnen het formulier.
 
 ## Taken
 1. **Canvas.** De vijf schermen op *Voorstellen* als *#54 F3 …*; eerst aan
-   de gebruiker laten zien, opmerkingen verwerken.
+   de gebruiker laten zien, opmerkingen verwerken. Daarnaast (Codex):
+   een geplande stop, meerdere geplande wijzigingen, *Corrigeren* uit met
+   uitleg, een ongeldige keten, en het formulier met een vervallende
+   geplande wijziging (B5).
 2. **Lint.** Het tabblad heet op het scherm al *Medicatie*; in de code wordt
    `recept` ook `medication` (B4). Het tabblad opent het overzicht; de
    naslag blijft bereikbaar vanuit het formulier.
 3. **Model.** De grens van een jaar eruit (B3) en een functie voor de
    waarschuwing met het aantal dagen; eigen foutteksten in plaats van
-   `dossier.error.date` (I8). Gedeelde testgevallen bijwerken.
+   `dossier.error.date` (I8). Voor B5: `cancelled` in de
+   controle en in `effectivePeriods`, en een functie die bij een nieuwe
+   afspraak de voorganger en de vervallende geplande afspraken bepaalt.
+   Gedeelde testgevallen bijwerken.
 4. **Controller.** Een nieuw deel `controller/medication.js`: overzicht
    laden, opslaan van starten, wijzigen, stoppen en corrigeren, nieuwe
-   episode in dezelfde handeling (D2), logregels (M9).
+   episode in dezelfde handeling (D2) met startdatum *vandaag* (Codex R1),
+   logregels (M9). Alles wat bij één handeling hoort (episode, afspraak,
+   vervallende afspraken) in één transactie (Codex R4).
 5. **Schermen.** In `views/medication.js`: overzicht, behandeling,
    formulieren; `versionsScreen` en `dossierLogScreen` uitbreiden.
 6. **Regel voor B2.** *Corrigeren* uit als er een verstrekkingsverzoek bij
    de afspraak hoort; in F3 al getest met een verzonnen verzoek.
 7. **Tests.** Node-tests voor model en controller, browsertests voor de
-   routes R1–R6, met *vandaag* op een vaste datum.
+   routes R1–R10, met *vandaag* op een vaste datum. Een test waarin de
+   schrijfactie mislukt: na herladen geen episode, geen afspraak en geen
+   logregel (Codex R4).
 8. **Documentatie.** Plan fase 3: M7 en F4 bijwerken voor B2, P4 voor B3,
    V3 voor D2. Overdracht, releasetekst 0.9.5 en de proeflijst met R1–R6.
 9. **Release 0.9.5** na de merge, met de proef door de gebruiker.
@@ -168,8 +230,12 @@ en `Onderdeel-Randen`.
   ingangsdatum enkele dagen vooruit.
 - **Episode en afspraak in één keer (D2).** Twee records; mislukt het
   tweede, dan moet het eerste niet half achterblijven. De controller slaat
-  ze in één schrijfactie op, of maakt de episode pas na een geldige
-  afspraak.
+  ze in één transactie op (Codex R4); vooraf valideren alleen is niet
+  genoeg.
+- **Geplande afspraken en de keten (Codex R2).** Een stop of wijziging
+  vóór een geplande afspraak maakt de keten ongeldig; B5 lost dat op door
+  latere geplande afspraken te laten vervallen. Een vervallen afspraak telt
+  nergens meer mee; tests leggen vast dat ze ook niet als *gepland* verschijnt.
 - **Twee soorten geschiedenis.** *Verloop* en *Eerdere versies* kunnen door
   elkaar lopen; daarom verschillende namen en elk een korte uitleg.
 - **Vaste hoogte van het kader (D1)** bij grotere tekst (#77): hoogte uit
@@ -178,7 +244,7 @@ en `Onderdeel-Randen`.
   middel en geven geen melding; ook in de tests vastgelegd.
 
 ## Acceptatiecriteria
-- Routes R1–R6 werken zoals in blok 4, in browsertests en in de proef.
+- Routes R1–R10 werken zoals in blok 4, in browsertests en in de proef.
 - *Corrigeren* staat uit bij een afspraak met een verstrekkingsverzoek (B2).
 - Geen grens meer op de ingangsdatum; wel de waarschuwing met het juiste
   aantal dagen (B3, I8).
