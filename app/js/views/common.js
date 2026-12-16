@@ -69,7 +69,7 @@ export function count(value) {
   return COUNT_FORMAT.format(value);
 }
 
-export function number(value, digits = 1) {
+function number(value, digits = 1) {
   return new Intl.NumberFormat('nl-NL', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value);
 }
 

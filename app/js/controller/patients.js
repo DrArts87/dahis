@@ -9,7 +9,7 @@ import { readAllPatients, safeLastNumber, counterId } from '../patientstore.js';
 import { RECENT_PATIENTS, patientFormClear, noItem } from './shared.js';
 
 // Hooguit zoveel bladzijden van het logboek lezen voor die volgorde.
-export const RECENT_SCAN_PAGES = 40;
+const RECENT_SCAN_PAGES = 40;
 
 // Alle patiëntnummers (tot en met DH999999) zijn uitgegeven.
 class PatientLimitError extends Error {

@@ -13,11 +13,11 @@ import { readAllOf, readCounterRecords, PATIENT_DATA_STATES } from '../patientst
 import { PATIENT_SUBS, RESTORE_PARENT, loadedScreen } from '../screens.js';
 import { lastBackupOf, RECENT_PATIENTS, defaultWork, normalizeWork } from './shared.js';
 
-export const RECOVERY_GROUPS = 14;
+const RECOVERY_GROUPS = 14;
 
 // Terug waar je was: binnen deze termijn na het
 // vergrendelen, daarna het zoekscherm.
-export const WORK_RESTORE_MS = 8 * 60 * 60 * 1000;
+const WORK_RESTORE_MS = 8 * 60 * 60 * 1000;
 
 // Wat er na ontgrendelen terugkomt: {work, patientId, itemId}. Alleen
 // bestaande patiënten en gegevens van die patiënt; anders het zoekscherm.

@@ -11,7 +11,7 @@ import { noItem } from './shared.js';
 
 // Formulier van een dossiergegeven: nieuw, wijzigen (nieuwe stand) of
 // corrigeren (een fout herstellen; logboek detail `correction`).
-export const ITEM_MODES = Object.freeze(['new', 'edit', 'correct']);
+const ITEM_MODES = Object.freeze(['new', 'edit', 'correct']);
 
 export class DossierPart {
   // --- Dossier ----------------------------------------------------------

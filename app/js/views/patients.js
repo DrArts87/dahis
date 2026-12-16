@@ -84,7 +84,7 @@ function updatePreview() {
   if (node) node.textContent = displayName(patientValues(current ? current.data : null)) || '–';
 }
 
-export function choose(name, val) {
+function choose(name, val) {
   app.setWorkField('pt-' + name, val);
   patientFormChanged();
   render();
