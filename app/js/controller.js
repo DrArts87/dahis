@@ -39,7 +39,6 @@ import { defaultSettings } from './settings.js';
 import { measureChecks, measureBackup, measurePatients } from './benchmark.js';
 import { PATIENT_DATA_STATES } from './patientstore.js';
 import { NaslagStore } from './naslag.js';
-import { removeLegacyIcpc, defaultStorage } from './icpc.js';
 import { WORK_SUBS, SECRET_SUBS, PATIENT_SUBS, loadedScreen, emptyLoaded } from './screens.js';
 import { sha256Hex } from './medicines.js';
 import { MAX_WORK_FIELD, defaultWork, normalizeWork, patientFormClear, noItem } from './controller/shared.js';
@@ -171,8 +170,6 @@ export class AppController {
       // Naslag op het toestel (ICPC en geneesmiddelen): de IndexedDB-database
       // 'dahis-naslag', buiten de kluis en de back-up.
       naslagStore: new NaslagStore(),
-      // De plek van de ICPC vóór 0.9.3, om eenmalig over te zetten.
-      legacyStorage: defaultStorage(),
       sha256: (text) => sha256Hex(text),
       // PBKDF2-rondes voor nieuwe wraps en de grens van de KDF-upgrade. De app
       // laat dit altijd op de standaard; alleen tests kiezen minder (#26).
@@ -685,8 +682,7 @@ export class AppController {
     this.storage = null;
     this.erasing = false;
     try { await this.deps.workStore.clear(); } catch (err) { /* de database is al gewist */ }
-    // Ook de naslag op het toestel, met de oude plek van de ICPC.
-    removeLegacyIcpc(this.deps.legacyStorage);
+    // Ook de naslag op het toestel.
     this.icpc = null;
     // Wacht tot IndexedDB het wissen van de naslag bevestigt; mislukt het,
     // dan meldt Alles wissen dat.

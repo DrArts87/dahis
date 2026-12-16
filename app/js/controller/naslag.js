@@ -1,10 +1,7 @@
 // Methoden van AppController voor de naslag op het toestel (ICPC en
 // geneesmiddelen); controller.js voegt ze toe aan de klasse.
 import { NaslagStoreError } from '../naslag.js';
-import {
-  NaslagError, IcpcTable, parseNaslag, ICPC_KEY, icpcDocument, icpcFromDocument, readLegacyIcpc, hasLegacyIcpc,
-  removeLegacyIcpc,
-} from '../icpc.js';
+import { NaslagError, IcpcTable, parseNaslag, ICPC_KEY, icpcDocument, icpcFromDocument } from '../icpc.js';
 import {
   MedicineError, MedicineTable, MEDICATION_KEY, buildDocument, refreshDocument, validDocument,
 } from '../medicines.js';
@@ -25,35 +22,13 @@ export const MEASURE_MEDICINE_QUERIES = Object.freeze([
 export class NaslagPart {
   // --- Naslag (ICPC, buiten de kluis) -----------------------------------------------
 
-  // Leest de ICPC uit 'dahis-naslag'. Staat hij daar nog niet, maar wel op
-  // de oude plek (localStorage), dan eerst overzetten: controleren,
-  // wegschrijven en pas daarna de oude plek wissen. Lukt het wegschrijven
-  // niet, dan blijft de oude plek in gebruik en volgt bij het volgende
-  // opstarten een nieuwe poging.
   async loadIcpc() {
-    const store = this.deps.naslagStore;
-    const legacy = this.deps.legacyStorage;
     let loaded = null;
     try {
-      loaded = icpcFromDocument(await store.load(ICPC_KEY));
+      loaded = icpcFromDocument(await this.deps.naslagStore.load(ICPC_KEY));
     } catch (err) {
-      loaded = readLegacyIcpc(legacy);
-      this.applyIcpc(loaded, loaded ? 'ready' : 'error');
+      this.applyIcpc(null, 'error');
       return;
-    }
-    if (loaded) {
-      removeLegacyIcpc(legacy);
-    } else if (hasLegacyIcpc(legacy)) {
-      const old = readLegacyIcpc(legacy);
-      if (old) {
-        try {
-          await store.save(ICPC_KEY, icpcDocument(old.text, old.loadedAt));
-          removeLegacyIcpc(legacy);
-        } catch (err) {
-          // de oude plek blijft werken
-        }
-        loaded = old;
-      }
     }
     this.applyIcpc(loaded, loaded ? 'ready' : 'none');
   }
@@ -90,7 +65,6 @@ export class NaslagPart {
       else this.say('error.unexpected', { name: err.name || 'Error' });
       return false;
     }
-    removeLegacyIcpc(this.deps.legacyStorage);
     this.set({ busy: false });
     this.applyIcpc({ table, loadedAt }, 'ready');
     this.say('naslag.loaded');

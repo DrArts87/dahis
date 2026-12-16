@@ -4,9 +4,7 @@
 // bevat alleen deze lezer.
 //
 // De tabel staat in de IndexedDB-database 'dahis-naslag' (naslag.js), buiten
-// de kluis en de back-up: hij bevat geen patiëntgegevens. Oudere versies
-// bewaarden hem in localStorage; die plek wordt bij het opstarten eenmalig
-// overgezet (zie de controller) en daarna gewist.
+// de kluis en de back-up: hij bevat geen patiëntgegevens.
 //
 // Formaat 1 van het bestand:
 // {format: "dahis-naslag", format_version: 1, kind: "icpc", table_number: 24,
@@ -118,31 +116,8 @@ export function icpcFromDocument(doc) {
   if (!doc || typeof doc !== 'object' || typeof doc.text !== 'string') return null;
   try {
     const loadedAt = Number.isSafeInteger(doc.loaded_at) ? doc.loaded_at : null;
-    return { table: new IcpcTable(parseNaslag(doc.text)), loadedAt, text: doc.text };
+    return { table: new IcpcTable(parseNaslag(doc.text)), loadedAt };
   } catch (err) {
     return null;
   }
-}
-
-// De plek van vóór 0.9.3: localStorage, met dezelfde vorm als het document.
-// Fouten van de opslag tellen als "niets bewaard".
-export const LEGACY_ICPC_KEY = 'dahis.naslag.icpc';
-
-export function readLegacyIcpc(storage) {
-  let raw = null;
-  try { raw = storage ? storage.getItem(LEGACY_ICPC_KEY) : null; } catch (err) { raw = null; }
-  if (!raw) return null;
-  try { return icpcFromDocument(JSON.parse(raw)); } catch (err) { return null; }
-}
-
-export function hasLegacyIcpc(storage) {
-  try { return Boolean(storage && storage.getItem(LEGACY_ICPC_KEY) !== null); } catch (err) { return false; }
-}
-
-export function removeLegacyIcpc(storage) {
-  try { if (storage) storage.removeItem(LEGACY_ICPC_KEY); } catch (err) { /* niets bewaard */ }
-}
-
-export function defaultStorage() {
-  try { return globalThis.localStorage || null; } catch (err) { return null; }
 }

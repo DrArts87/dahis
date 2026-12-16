@@ -20,9 +20,9 @@ import { measureChecks } from '../app/js/benchmark.js';
 import { SETTINGS_KIND } from '../app/js/settings.js';
 import {
   TEST_ITERATIONS, REAL_ITERATIONS, TEST_PRESCRIBER, TEST_SIGNATURE, makeTestSignature, TEST_PATIENT, TEST_BSN_FAILING,
-  testNaslagText, MemoryStorage,
+  testNaslagText,
 } from './helpers/kluis.mjs';
-import { icpcDocument, ICPC_KEY, LEGACY_ICPC_KEY } from '../app/js/icpc.js';
+import { icpcDocument, ICPC_KEY } from '../app/js/icpc.js';
 import { MED_KIND, OTHER_KIND, EPISODE_KIND } from '../app/js/dossier.js';
 import { AGREEMENT_KIND, REQUEST_KIND, validateAgreement, validateRequest } from '../app/js/medication.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, MAX_PATIENT_NUMBER } from '../app/js/patient.js';
@@ -50,7 +50,6 @@ function device(iterations = TEST_ITERATIONS) {
     deletes: 0,
     open: false,
     naslag: new MemoryNaslagStore(),
-    storage: new MemoryStorage(),
   };
   dev.clock = () => new Date(dev.now);
   dev.controller = (extra = {}) => new AppController(Object.assign({
@@ -68,7 +67,6 @@ function device(iterations = TEST_ITERATIONS) {
     reload: () => { dev.reloads += 1; },
     clock: dev.clock,
     naslagStore: dev.naslag,
-    legacyStorage: dev.storage,
     kdfIterations: dev.iterations,
     requestPersist: async () => true,
     storageStatus: async () => ({ supported: true, persisted: true, usage: 1024, quota: 1e9 }),
@@ -2286,11 +2284,9 @@ test('E3: dossier vernietigen: alle records weg, teller blijft, nummer niet opni
 
 test('E3: alles wissen wist ook de naslag op het toestel', async () => {
   const { dev, app } = await dossierApp();
-  dev.storage.setItem(LEGACY_ICPC_KEY, 'oude plek');
   assert.ok(dev.naslag.docs.size > 0);
   assert.equal(await app.eraseAll(ERASE_WORD), true);
   assert.equal(dev.naslag.docs.size, 0);
-  assert.equal(dev.storage.map.size, 0, 'ook de oude plek');
   assert.deepEqual(app.state.dossier, []);
 });
 
@@ -2310,10 +2306,6 @@ test('E3: een gegeven van een andere patiënt is niet te openen of te wijzigen',
 
 // --- ICPC in de naslag-database --------------------------------------------------------------
 
-function legacyIcpc(dev, loadedAt = 1234) {
-  dev.storage.setItem(LEGACY_ICPC_KEY, JSON.stringify({ loaded_at: loadedAt, text: testNaslagText() }));
-}
-
 async function startedApp(dev) {
   const app = dev.controller();
   assert.equal(app.state.icpcStatus, 'loading');
@@ -2322,84 +2314,38 @@ async function startedApp(dev) {
   return app;
 }
 
-test('ICPC verhuizen: van de oude plek naar de naslag-database, daarna is de oude plek weg', async () => {
-  const dev = device();
-  await onboard(dev);
-  legacyIcpc(dev);
-  const app = await startedApp(dev);
-  assert.equal(app.state.icpcStatus, 'ready');
-  assert.deepEqual([app.state.naslag.version, app.state.naslag.loadedAt], [99, 1234]);
-  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
-  assert.equal(dev.naslag.docs.get(ICPC_KEY).text, testNaslagText());
-  assert.equal(dev.naslag.docs.get(ICPC_KEY).loaded_at, 1234, 'de datum van inladen blijft');
-  await app.lock();
-  dev.open = false;
-  const again = await startedApp(dev);
-  assert.equal(again.state.naslag.version, 99, 'na herstarten uit de naslag-database');
-});
-
-test('ICPC verhuizen: mislukt het wegschrijven, dan blijft de oude plek werken en volgt een nieuwe poging', async () => {
-  const dev = device();
-  await onboard(dev);
-  legacyIcpc(dev);
-  dev.naslag.failSave = true;
-  const app = await startedApp(dev);
-  assert.equal(app.state.icpcStatus, 'ready');
-  assert.equal(app.state.naslag.version, 99);
-  assert.notEqual(dev.storage.getItem(LEGACY_ICPC_KEY), null, 'de oude plek blijft');
-  assert.equal(dev.naslag.docs.size, 0);
-  await app.lock();
-  dev.open = false;
-  dev.naslag.failSave = false;
-  await startedApp(dev);
-  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
-  assert.equal(dev.naslag.docs.has(ICPC_KEY), true);
-});
-
-test('ICPC: de naslag-database gaat voor; een oude kopie wordt gewist, een beschadigde blijft ongebruikt', async () => {
+test('ICPC bij het opstarten: uit de naslag-database, anders status none', async () => {
   const dev = device();
   await onboard(dev);
   dev.naslag.docs.set(ICPC_KEY, icpcDocument(testNaslagText({ version: 100 }), 5));
-  legacyIcpc(dev);
   let app = await startedApp(dev);
-  assert.equal(app.state.naslag.version, 100);
-  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
+  assert.equal(app.state.icpcStatus, 'ready');
+  assert.deepEqual([app.state.naslag.version, app.state.naslag.loadedAt], [100, 5]);
   await app.lock();
   dev.open = false;
   dev.naslag.docs.clear();
-  dev.storage.setItem(LEGACY_ICPC_KEY, '{"text": "kapot"}');
   app = await startedApp(dev);
   assert.deepEqual([app.state.icpcStatus, app.state.naslag], ['none', null]);
-  assert.equal(dev.naslag.docs.size, 0, 'niets ongeldigs overgezet');
 });
 
-test('ICPC: leesfout van de naslag-database: de oude plek als die er is, anders status error', async () => {
+test('ICPC: leesfout van de naslag-database geeft status error', async () => {
   const dev = device();
   await onboard(dev);
   dev.naslag.failLoad = true;
-  let app = await startedApp(dev);
+  const app = await startedApp(dev);
   assert.deepEqual([app.state.icpcStatus, app.state.naslag], ['error', null]);
-  await app.lock();
-  dev.open = false;
-  legacyIcpc(dev);
-  app = await startedApp(dev);
-  assert.equal(app.state.icpcStatus, 'ready');
-  assert.notEqual(dev.storage.getItem(LEGACY_ICPC_KEY), null);
 });
 
-test('ICPC inladen: in de naslag-database en de oude plek weg; mislukt opslaan, dan verandert niets', async () => {
+test('ICPC inladen: in de naslag-database; mislukt opslaan, dan verandert niets', async () => {
   const { dev, app } = await dossierApp({ naslag: false });
-  legacyIcpc(dev);
   dev.naslag.failSave = true;
   assert.equal(await app.importNaslag(testNaslagText()), false);
   assert.equal(app.state.message.key, 'naslag.storage');
   assert.deepEqual([app.state.naslag, app.state.busy], [null, false]);
-  assert.notEqual(dev.storage.getItem(LEGACY_ICPC_KEY), null);
   dev.naslag.failSave = false;
   assert.equal(await app.importNaslag(testNaslagText()), true);
   assert.equal(app.state.icpcStatus, 'ready');
   assert.equal(dev.naslag.docs.get(ICPC_KEY).loaded_at, T0.getTime());
-  assert.equal(dev.storage.getItem(LEGACY_ICPC_KEY), null);
 });
 
 // --- Review PR #65 -------------------------------------------------------------------------------

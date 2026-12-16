@@ -73,6 +73,10 @@ test('geen vaste getallen of formatters naast de gedeelde', () => {
   assert.equal((vault.match(/'Record bestaat niet'/g) || []).length, 1, 'vault.js: existingVersions()');
 });
 
+test('de app gebruikt geen localStorage: wat bewaard blijft, staat in IndexedDB', () => {
+  for (const src of SOURCES) assert.ok(!/localStorage/.test(src.text), src.name);
+});
+
 test('NFC-normalisatie alleen op de gedeelde plekken', () => {
   const found = SOURCES.filter((s) => /normalize\('NFC'\)/.test(s.text)).map((s) => s.name).sort();
   // fields.js (velden), crypto.js (wachtwoord, formaat) en icpc.js (alleen

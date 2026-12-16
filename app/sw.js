@@ -16,7 +16,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.3';
-const CODE_HASH = '0d3d4fb10c631b2091c6e3f831c1b7c12f13789c0eb5ecc698ac063694da18b9';
+const CODE_HASH = 'b7744e79a29be7d3b2f85977421b7f31a3a36a7bb326199183a472e09d7b1e60';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -29,10 +29,10 @@ const FILES = {
   'index.html': '4cd8cfaca12e801a2d7ad780f821764cdd4cf8db9f63602d54d20f2118c65468',
   'js/app.js': '124fb374d5eeb5099041fd28b02e314930a9190e9eca19e8fc8995acd1920146',
   'js/benchmark.js': '294d2e9e0e442869aef371459731baaee7cbabddd77f67e682e55bccba46f07d',
-  'js/controller.js': 'd3b75ef8dfd87d8f6ef61557150c378beba7ac53fb021155b24d14af89797455',
+  'js/controller.js': '552b9b68da3451dae7d66ef0cb65b3131032a8e7760435b21409ba5ce2e51a01',
   'js/controller/data.js': '4f184e1f9066af0541349a8d3ea38997ebc70c3372eba171f4428f3a8c25a0e7',
   'js/controller/dossier.js': '9069d2e126b25cad8243ce687e6b27aeb249720b5c1d2b5832bec2fe8da8dab2',
-  'js/controller/naslag.js': 'cfba97fd07718127194c40e49281fd431e70375cfa6b1b88bad59929c54f9c34',
+  'js/controller/naslag.js': '577fbede801c2e3bc273a0370fb8e12c2ae6c69f4d571a53be3ac2ebed1ae332',
   'js/controller/patients.js': '7e6dbd6b905a63d0a3a5114d6391c6cb61f7935fac420664fe1ff6c85424da4a',
   'js/controller/prescriber.js': 'd860efc2abfc117014706bc4fe7224d4d041a32cd24b8eaad40dbaa2190cab24',
   'js/controller/shared.js': '88e0003228deb5a62756d809bbe93c18f26e0725c8ecb7a57597c50cf95ee75d',
@@ -44,7 +44,7 @@ const FILES = {
   'js/frame.js': 'b9c0073550e85bbf81c4c9ddec3b0bdd252fd7d6e8470dafae70f8af7a6aa14b',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
   'js/i18n/nl.js': '3e0444a800b486e5041446fb42b470691b5bd3bc6cf5b3fb9a8372a1df29d0e8',
-  'js/icpc.js': '0321a833e5632de0b7992661c5671970ddc26551d9fc6cdeab32b3c10c65b6b1',
+  'js/icpc.js': '1c5408f2d43c43c6ce3caa8eed48e9223743b22313d4c60a0a76b7c8cc2b3906',
   'js/io.js': 'f71efd45f150c864ce8957d099f0ae51e46f41b22acb2241e035e1fce20c8e73',
   'js/medication.js': '22aa6a5f6807435a7acdcbc7f11996bc4d009477b339faadb6806e3b23be2498',
   'js/medicines.js': '25efd98402ec643215d3a9f4cd10633ddaec6d7bbdd7f00a1973bb7721b04f2b',
