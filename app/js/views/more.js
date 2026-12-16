@@ -131,7 +131,7 @@ export function dataScreen() {
       el('h3', {}, t('more.audit')),
       el('section', { class: 'card' }, el('ul', { class: 'list' },
         listItem('i-clock', t('more.audit'), {
-          onclick: () => { app.say(null); app.openAuditLog(); },   // opent zelf het scherm (#79)
+          onclick: () => { app.say(null); app.openLoaded('audit'); },   // opent zelf het scherm (#79)
         }))),
       el('section', { class: 'danger-zone', 'aria-labelledby': 'danger-zone' },
         el('h3', { id: 'danger-zone' }, t('more.danger')),

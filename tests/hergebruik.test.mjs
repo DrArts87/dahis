@@ -201,6 +201,9 @@ test('laadschermen: één ingang en één leestoken', () => {
   assert.equal((controller.match(/\+\+this\.loadToken/g) || []).length, 1, 'controller: alleen openLoaded() geeft een token uit');
   assert.equal((controller.match(/this\.loadedOpen = sub;/g) || []).length, 1, 'controller: alleen openLoaded() opent een laadscherm');
   assert.ok(!/(audit|dossierLog|versions)Token/.test(controller), 'controller: geen eigen token per scherm');
+  for (const src of SOURCES) {
+    assert.ok(!/\bopen(Versions|DossierLog|AuditLog)\(/.test(src.text), src.name + ': een laadscherm opent via openLoaded(sub, doel)');
+  }
 });
 
 test('NHG-tabellen: codes en omschrijvingen alleen in app/naslag/, via naslag.js', () => {

@@ -345,12 +345,6 @@ export class DataPart {
 
   // --- Logboek ---------------------------------------------------------------------
 
-  // Het logboek, nieuwste regels eerst. Alleen lezen; een onleesbare regel
-  // is een afwijking (§10).
-  openAuditLog() {
-    return this.openLoaded('audit');
-  }
-
   // Volgende bladzijde met oudere regels.
   async moreAuditLog() {
     const current = this.state.audit;
@@ -358,6 +352,8 @@ export class DataPart {
     return this.loadAuditPage(this.loadToken, current.next);
   }
 
+  // Het logboek, nieuwste regels eerst. Alleen lezen; een onleesbare regel
+  // is een afwijking (§10).
   async loadAuditPage(token, before) {
     let stale = false;
     const ok = await this.guard(async (gen) => {

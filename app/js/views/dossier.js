@@ -124,7 +124,7 @@ export function dossierScreen() {
       el('section', { class: 'card' },
         el('ul', { class: 'list' },
           listItem('i-doc', t('overview.title'), { onclick: () => { ui.overviewMode = 'full'; ui.printAsk = false; app.say(null); app.showOverview(); } }),
-          listItem('i-eye', t('dossierLog.title'), { onclick: () => { app.say(null); app.openDossierLog(); } }),
+          listItem('i-eye', t('dossierLog.title'), { onclick: () => { app.say(null); app.openLoaded('dossier-log'); } }),
           el('li', { class: 'retention' }, symbol('i-hourglass', 'lead'),
             el('span', { class: 'label stack' }, el('span', {}, t('retention.title')), el('span', { class: 'detail' }, retentionText())))),
         el('p', { class: 'muted' }, t('dossier.destroyText', { number: d.number })),
@@ -249,7 +249,7 @@ export function itemScreen() {
 function versionsButton(id, target) {
   const n = app.versionCount(id);
   if (n < 2) return null;
-  return button(t('versions.open', { n }), () => { ui.closing = false; app.say(null); app.openVersions(target); }, 'secondary');
+  return button(t('versions.open', { n }), () => { ui.closing = false; app.say(null); app.openLoaded('versions', target); }, 'secondary');
 }
 
 // Velden van één versie als tekst [[tekstsleutel, waarde]], in de volgorde
@@ -316,7 +316,7 @@ function versionCard(kind, v, older, current) {
       el('dl', { class: 'kv-list' }, rows.map(([key, val]) => el('div', { class: 'kv' }, el('dt', {}, t(key)), el('dd', {}, emptyText(val)))))) : null);
 }
 
-// Alleen via app.openVersions; state.versions is gezet zolang dit scherm open
+// Alleen via app.openLoaded; state.versions is gezet zolang dit scherm open
 // is (review PR #78, R4). Terug gaat via showSub, dat de versies loslaat.
 export function versionsScreen() {
   const vs = app.state.versions;

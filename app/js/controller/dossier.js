@@ -259,19 +259,15 @@ export class DossierPart {
     return done && ok;
   }
 
-  // Inzage en wijzigingen (E4): regels uit het logboek over deze patiënt en
-  // zijn gegevens, nieuwste eerst, per AUDIT_PAGE_SIZE. Alleen lezen; het
-  // bekijken komt zelf niet in het logboek (besluit 3).
-  openDossierLog() {
-    return this.openLoaded('dossier-log');
-  }
-
   async moreDossierLog() {
     const cur = this.state.dossierLog;
     if (this.state.view !== 'ready' || this.state.work.sub !== 'dossier-log' || !cur || cur.next === null) return false;
     return this.loadDossierLog(this.loadToken, cur.next);
   }
 
+  // Inzage en wijzigingen (E4): regels uit het logboek over deze patiënt en
+  // zijn gegevens, nieuwste eerst, per AUDIT_PAGE_SIZE. Alleen lezen; het
+  // bekijken komt zelf niet in het logboek (besluit 3).
   async loadDossierLog(token, before) {
     const id = this.state.openPatientId;
     const ids = new Set(this.patientRecordIds(id));
@@ -309,10 +305,6 @@ export class DossierPart {
   // wijziging: aangemaakt (versie 1), gecorrigeerd (detail correction in het
   // logboek), afgesloten of heropend (einddatum erbij of eraf), anders
   // gewijzigd (V1).
-  openVersions(target) {
-    return this.openLoaded('versions', target);
-  }
-
   readVersions(token, target) {
     if (!this.loadCurrent(token, 'versions')) return false;
     const id = this.state.versions.id;
