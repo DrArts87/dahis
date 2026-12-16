@@ -45,6 +45,9 @@ const SINGLE_HOME = [
   [/function (loadedScreen|emptyLoaded)\(/, 'screens.js'],
   [/async openLoaded\(|leaveLoaded\(sub\) \{/, 'controller.js'],
   [/class NaslagStore\b|from '\.\.\/naslag\//, 'naslag.js'],
+  [/function (patientFormClear|noItem|noMedForm)\(/, 'controller/shared.js'],
+  [/function uuid\(/, 'vault.js'],
+  [/icpcFields\(code\) \{/, 'controller/dossier.js'],
 ];
 
 test('een gedeelde regel staat in één bestand', () => {

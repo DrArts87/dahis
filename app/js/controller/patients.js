@@ -6,7 +6,7 @@ import {
   validatePatient, formatNumber, sortKey, displayName, twinKey,
 } from '../patient.js';
 import { readAllPatients, safeLastNumber, counterId } from '../patientstore.js';
-import { RECENT_PATIENTS, patientFormClear, noItem } from './shared.js';
+import { RECENT_PATIENTS, patientFormClear, noItem, noMedForm } from './shared.js';
 
 // Hooguit zoveel bladzijden van het logboek lezen voor die volgorde.
 const RECENT_SCAN_PAGES = 40;
@@ -195,7 +195,7 @@ export class PatientsPart {
       ], { now }));
       this.alive(gen);
       this.showScreen('dossier', null, Object.assign({
-        openPatientId: id, lastFullCheckAt: this.session.lastFullCheckAt, ...patientFormClear(), ...noItem(),
+        openPatientId: id, lastFullCheckAt: this.session.lastFullCheckAt, ...patientFormClear(), ...noItem(), ...noMedForm(),
         recentPatients: [{ id, ts: this.deps.clock().toISOString() }].concat(this.state.recentPatients.filter((x) => x.id !== id)).slice(0, RECENT_PATIENTS),
       }, this.leavePatientScreens()));
     });
@@ -204,7 +204,7 @@ export class PatientsPart {
   closePatient() {
     this.pendingCheck = null;
     this.showScreen('dossier', 'search', Object.assign({
-      openPatientId: null, ...patientFormClear(), ...noItem(),
+      openPatientId: null, ...patientFormClear(), ...noItem(), ...noMedForm(),
     }, this.leavePatientScreens()));
   }
 
@@ -226,7 +226,7 @@ export class PatientsPart {
   // Terug naar het dossier van de geopende patiënt.
   showDossier() {
     if (!this.state.openPatientId) return;
-    this.showScreen('dossier', null, Object.assign(noItem(),
+    this.showScreen('dossier', null, Object.assign(noItem(), noMedForm(),
       this.leavePatientScreens()));
   }
 

@@ -63,7 +63,7 @@ function iso(now) {
   return (now || new Date()).toISOString();
 }
 
-function uuid() {
+export function uuid() {
   return globalThis.crypto.randomUUID();
 }
 

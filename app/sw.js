@@ -15,7 +15,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.4';
-const CODE_HASH = 'e13e971d206f09a53b5ea8b8cdae672f66567b8491614846dff443264801c9b6';
+const CODE_HASH = '61d924878934c3c8287cccd53ff0c6f3e8769ee35025fddb5c34f2fdd53d698b';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -28,13 +28,14 @@ const FILES = {
   'index.html': '4cd8cfaca12e801a2d7ad780f821764cdd4cf8db9f63602d54d20f2118c65468',
   'js/app.js': '022d30d08856389ff5a15f3a7f36fefa989e5e7a3cf3f5b2caa591daf3a50468',
   'js/benchmark.js': '2908a920e848b23652939e22702847fea035739fa21ba31aa0f0086475fe5ef1',
-  'js/controller.js': '86298c836043c5992f3c14ca5d945fbcdd603460bafecd02ad1035def8a148b0',
+  'js/controller.js': '783c0a6979c5b8958c757408cd74f3ec0e2a3031eb88420d729452d46f2e40d3',
   'js/controller/data.js': '5601cc97a2ed88403c3d1c7c7bbc49c01dff8a9fe58ae540cfaad1d5a347faca',
-  'js/controller/dossier.js': '5531e4ab9e069b2542a399ebd462c6772b22f43dccfd4799189972e81a363ab8',
+  'js/controller/dossier.js': '71b24b99e8bb56b2f31d90527be093ab828a3905918596fb3c65faf2261212ac',
+  'js/controller/medication.js': '1b7ee34ea2085f50ac756d97733f44f7b8dd05e5fb33855a86356e9ca558f9a8',
   'js/controller/naslag.js': '7b379950322fc39b7e01c7de14f00e656bfd582c201c91958a3b6dced9af5d2d',
-  'js/controller/patients.js': '4f4fdd2582242ef963d7fa7bb063fe27b0f3a16b49a16172ea9e2b28413608cf',
+  'js/controller/patients.js': '56370275fe824ae9dc4285c040231688d6ecbaf106a8ab02446564b17788ce1d',
   'js/controller/prescriber.js': '70eca433d98ec547010eee0f39622456fe9220ff24fef8ba79f631d36daa8853',
-  'js/controller/shared.js': 'dd0ec0845bc37aa036fb4b28b56169845bf929e9ff6d9460138f6e98dd0f377b',
+  'js/controller/shared.js': '2d0090a08ee772255bb0c920edb7d7ba7569851f80dcc8f2913084038ea234e2',
   'js/controller/unlock.js': '7488c35431c20aa1eb51095cb610273c05006ae6394999c09ac0d45bdacb6e7f',
   'js/crypto.js': '475add86b492fce07e8edf5b75109c3cfc46ce5d7f296a753f08da77f42309c0',
   'js/dom.js': '9be91296f2d86ffbc250a4f77527a357b409e83820581d1585e350f5301b3d65',
@@ -42,7 +43,7 @@ const FILES = {
   'js/fields.js': 'dc48ede25c72023bf66db97d38b69c9c4c6f3b9b9895c7ca781b255e931e713b',
   'js/frame.js': 'b9c0073550e85bbf81c4c9ddec3b0bdd252fd7d6e8470dafae70f8af7a6aa14b',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
-  'js/i18n/nl.js': '6a6f3ccc4a1bb3d4ca70caba0b01a750d7f82dfd0252b4e6c90727278c7e834c',
+  'js/i18n/nl.js': 'ad9fa22699fcb68c94524c968088e55151e0b9ff99f4e94a3f776d107ad6d56a',
   'js/icpc.js': '1c5408f2d43c43c6ce3caa8eed48e9223743b22313d4c60a0a76b7c8cc2b3906',
   'js/io.js': '0bc040bc69382a8d4ee39e8302b5288f452108e34c1f53ad7b9f0f77aafcd522',
   'js/medication.js': '37e9c3243eeeea165b740ae62ba95766c2bc414ade26ef25fc5258ff1c03969d',
@@ -51,12 +52,12 @@ const FILES = {
   'js/patient.js': '116fbf671ff675212e5f94c88741c935b1be52b61befd135ce4fa2957cb5e834',
   'js/patientstore.js': 'c67bb7d0305e612907d8bc280bc670fe377e04080ec43b258aac5a0eedd2658f',
   'js/prescriber.js': 'fa88a6c1cd1db00b8631e4669195b2a5156563ce78de493e64ce2050e024200e',
-  'js/screens.js': 'dd0d2a5754b64a9f85dfb8b5d4a5463bfe8a6619cf1a924251934d577f2dbc51',
+  'js/screens.js': '6c23064893b633a3711535609e66f9d2255547377ee66a3bdffaab2332f122e8',
   'js/settings.js': '8d8be977f4418b4efe09d4e56e5c3fd54fb21b2d680dece4884c5777a441feda',
   'js/signature.js': '69440331c01f38593305db6da71b80a460231979c000a939c007439d208679ea',
   'js/store.js': '05976d2f9e6e1d46b862326d810652442c8d561de12da4a335b98c99de1d2c10',
   'js/update.js': '26286f2bf62f6750ef1d8ec0c66ee3452620b1d7b2eaadae589d93bd65018303',
-  'js/vault.js': '664efb7b307f06f499a57d6d2cfdf44eeb0988e525194e5d73ce6b2210706399',
+  'js/vault.js': '39a5bb5f1ef8c6856b04d9e17060a9c2957adda27bbc7e1d1d08727dabcdfbb1',
   'js/views/common.js': '4117994995b33d585f596c425be1a0f022da05bf4965fb92112456af9c178be0',
   'js/views/context.js': 'a7177f489bd891179d49e5190e265dc9efd04b0291d386ae4fe7411d38c28acd',
   'js/views/dossier.js': '46e79627a4525c3da43a553d3289f4ad7ed9f5a98ef9571632bbf55ed4a17b8f',

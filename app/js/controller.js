@@ -41,11 +41,12 @@ import { PATIENT_DATA_STATES } from './patientstore.js';
 import { NaslagStore } from './naslag.js';
 import { WORK_SUBS, SECRET_SUBS, PATIENT_SUBS, loadedScreen, emptyLoaded } from './screens.js';
 import { sha256Hex } from './medicines.js';
-import { MAX_WORK_FIELD, defaultWork, normalizeWork, patientFormClear, noItem } from './controller/shared.js';
+import { MAX_WORK_FIELD, defaultWork, normalizeWork, patientFormClear, noItem, noMedForm } from './controller/shared.js';
 import { UnlockPart } from './controller/unlock.js';
 import { PrescriberPart } from './controller/prescriber.js';
 import { PatientsPart } from './controller/patients.js';
 import { DossierPart } from './controller/dossier.js';
+import { MedicationPart } from './controller/medication.js';
 import { NaslagPart } from './controller/naslag.js';
 import { DataPart } from './controller/data.js';
 
@@ -145,7 +146,7 @@ export function emptyUnlocked() {
     prescriber: {}, prescriberErrors: {}, signature: null, patients: [], openPatientId: null,
     destroyedNumber: null, recentPatients: [],
     backup: null, work: defaultWork(),
-  }, patientFormClear(), noItem(), emptyLoaded());
+  }, patientFormClear(), noItem(), noMedForm(), emptyLoaded());
   for (const key of PATIENT_DATA_STATES) out[key] = [];
   return out;
 }
@@ -234,6 +235,10 @@ export class AppController {
       openItemId: null,           // geopend dossiergegeven
       itemForm: null,             // {kind, id, mode} van het formulier
       itemErrors: {},             // veld -> tekstsleutel van de fout bij opslaan
+      // Medicatie: geopende behandeling, formulier {mode, treatmentId,
+      // agreementId}, fouten, waarschuwing ingangsdatum {date, days},
+      // vervallende afspraken [id], gemarkeerde en zojuist gestopte behandeling.
+      ...noMedForm(),
       destroyedNumber: null,      // patiëntnummer van het zojuist vernietigde dossier
       naslag: null,               // ICPC: {version, published, count, additions, loadedAt} of null
       icpcStatus: 'loading',      // loading | ready | none | error
@@ -700,7 +705,7 @@ export class AppController {
 
 // De methoden per onderdeel staan in controller/*.js. Een naam die de klasse
 // al heeft, stopt het laden: zo kan een deel geen methode ongemerkt vervangen.
-for (const part of [UnlockPart, PrescriberPart, PatientsPart, DossierPart, NaslagPart, DataPart]) {
+for (const part of [UnlockPart, PrescriberPart, PatientsPart, DossierPart, MedicationPart, NaslagPart, DataPart]) {
   for (const name of Object.getOwnPropertyNames(part.prototype)) {
     if (name === 'constructor') continue;
     if (Object.hasOwn(AppController.prototype, name)) throw new Error('Methode staat dubbel: ' + name);

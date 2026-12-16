@@ -72,3 +72,8 @@ export function patientFormClear() {
 export function noItem() {
   return { openItemId: null, itemForm: null, itemErrors: {} };
 }
+
+// Geen geopende behandeling, geen formulier en geen melding van medicatie.
+export function noMedForm() {
+  return { medTreatmentId: null, medForm: null, medErrors: {}, medWarning: null, medCancel: [], medHighlight: null, medStopped: null };
+}
