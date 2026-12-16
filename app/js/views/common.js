@@ -11,6 +11,7 @@ import { activateUpdate, install, sw } from '../update.js';
 const SUCCESS = new Set([
   k('recovery.done'), k('password.changed'), k('settings.saved'), k('check.ok'), k('backup.ready'), k('backup.confirmedDone'), k('fileCheck.ok'),
   k('prescriber.saved'), k('patient.saved'), k('patient.updated'),
+  k('med.saved'), k('med.changed'), k('med.stopped'), k('med.corrected'),
 ]);
 
 // Acties uit formaat §8.2 in gewone taal.

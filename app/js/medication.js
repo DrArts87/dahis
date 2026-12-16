@@ -120,7 +120,17 @@ const ERR = Object.freeze({
   agreementCancelled: k('med.error.agreementCancelled'),
   cancelStarted: k('med.error.cancelStarted'),
   agreementUnreadable: k('med.error.agreementUnreadable'),
+  // Bij het opslaan in de controller: episode, keten na de wijziging,
+  // bevestigen van vervallende afspraken, corrigeren na een recept.
+  episode: k('med.error.episode'),
+  chain: k('med.error.chain'),
+  confirmCancel: k('med.error.confirmCancel'),
+  correctBlocked: k('med.error.correctBlocked'),
 });
+export { ERR as MED_ERR };
+
+// Alle foutteksten van de controles, voor de schermen.
+export const MED_ERRORS = Object.freeze(Object.values(ERR));
 
 // Foutcode uit fields.js -> tekstsleutel.
 const CODE_ERR = Object.freeze({

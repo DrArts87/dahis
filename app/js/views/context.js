@@ -31,6 +31,10 @@ export const ui = {
   beforeSearch: null,       // {tab, sub, versions} vóór het loepje
   overviewMode: 'full',     // dossieroverzicht: full | summary
   printAsk: false,          // melding "niet versleuteld" vóór het afdrukken staat open
-  medicineQuery: '',        // zoektekst naslag geneesmiddelen; geen patiëntgegeven
+  medicineQuery: '',        // zoektekst naslag geneesmiddelen in het formulier; geen patiëntgegeven
   medicineOpen: null,       // uitgeklapt product in de zoekresultaten (sleutel)
+  medHypOpen: false,        // overgevoeligheden op het medicatieoverzicht uitgeklapt
+  medClosedOpen: false,     // gestopte en afgelopen behandelingen uitgeklapt
+  medProduct: null,         // gekozen product (momentopname) in het formulier
+  medFree: false,           // middel als vrije tekst in het formulier
 };

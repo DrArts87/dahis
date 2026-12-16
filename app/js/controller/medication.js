@@ -9,7 +9,7 @@ import * as V from '../vault.js';
 import { EPISODE_KIND, DOSSIER_SCHEMA, validateItem, isOpen } from '../dossier.js';
 import {
   AGREEMENT_KIND, REQUEST_KIND, MEDICATION_SCHEMA, validateAgreement, effectivePeriods, currentAgreement,
-  planSuccessor, startAhead,
+  planSuccessor, startAhead, MED_ERR,
 } from '../medication.js';
 import { readDate } from '../fields.js';
 import { noMedForm } from './shared.js';
@@ -17,16 +17,6 @@ import { noMedForm } from './shared.js';
 // Starten, wijzigen (nieuwe afspraak met reden), stoppen, of corrigeren (een
 // fout herstellen in dezelfde afspraak; logboek detail `correction`).
 export const MED_FORM_MODES = Object.freeze(['new', 'change', 'stop', 'correct']);
-
-// Tekstsleutels van meldingen bij een veld die alleen de controller kent;
-// k() maakt ze vindbaar voor de taaltest.
-const k = (key) => key;
-const ERR = Object.freeze({
-  episode: k('med.error.episode'),
-  chain: k('med.error.chain'),
-  confirmCancel: k('med.error.confirmCancel'),
-  correctBlocked: k('med.error.correctBlocked'),
-});
 
 // Reden van stoppen die een overgevoeligheid kan zijn (NHG-Tabel 54 code 1):
 // de app biedt dan het formulier aan, maar legt zelf niets vast.
@@ -169,9 +159,9 @@ export class MedicationPart {
       today, previous: previous ? { id: previous.id, data: previous.data } : undefined, successorOf,
     });
     if (result.errors) return this.rejectMed(result.errors);
-    if (!this.chainHolds(id, result.data, cancel)) return this.rejectMed({ start_date: ERR.chain });
+    if (!this.chainHolds(id, result.data, cancel)) return this.rejectMed({ start_date: MED_ERR.chain });
     if (cancel.length && src.confirm_cancel !== true) {
-      this.set({ medCancel: cancel.map((e) => e.id), medErrors: { confirm_cancel: ERR.confirmCancel } });
+      this.set({ medCancel: cancel.map((e) => e.id), medErrors: { confirm_cancel: MED_ERR.confirmCancel } });
       this.say('med.confirmCancel');
       return false;
     }
@@ -224,7 +214,7 @@ export class MedicationPart {
     if (form.mode === 'correct') {
       const target = this.agreementById(form.agreementId);
       if (!target || target.data.patient_id !== patientId) return { errors: { form: 'med.error.previous' } };
-      if (!this.canCorrect(target.id)) return { errors: { form: ERR.correctBlocked }, message: 'med.correctBlocked' };
+      if (!this.canCorrect(target.id)) return { errors: { form: MED_ERR.correctBlocked }, message: 'med.correctBlocked' };
       const data = Object.assign({}, target.data, pick(src, CORRECTABLE));
       const previous = data.previous_id ? this.agreementById(data.previous_id) : null;
       return { data, id: target.id, previous, cancel: [], episode: null, detail: 'correction' };
@@ -250,7 +240,7 @@ export class MedicationPart {
     const code = String(src.icpc_code || '').trim();
     if (!code) {
       const ep = this.openEpisodes().find((it) => it.id === src.episode_id);
-      return ep ? { id: ep.id } : { errors: { episode_id: ERR.episode } };
+      return ep ? { id: ep.id } : { errors: { episode_id: MED_ERR.episode } };
     }
     const icpc = this.icpcFields(code);
     if (icpc.error) return { errors: { icpc_code: icpc.error } };

@@ -48,6 +48,7 @@ const SINGLE_HOME = [
   [/function (patientFormClear|noItem|noMedForm)\(/, 'controller/shared.js'],
   [/function uuid\(/, 'vault.js'],
   [/icpcFields\(code\) \{/, 'controller/dossier.js'],
+  [/function productSnapshot\(/, 'medicines.js'],
 ];
 
 test('een gedeelde regel staat in één bestand', () => {

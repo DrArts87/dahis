@@ -4,6 +4,7 @@ import { el, symbol } from '../dom.js';
 import { t } from '../i18n.js';
 import { MULTIPLE_BIRTH, displayName, formatDate, PATIENT_KIND } from '../patient.js';
 import { RETENTION_YEARS, MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, overviewNameData, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL } from '../dossier.js';
+import { AGREEMENT_KIND, REQUEST_KIND } from '../medication.js';
 import { app, k, render, ui } from './context.js';
 import { NAV, auditLabel, backLink, button, dateTime, editForm, emptyState, field, focusFirstError, form, formInput, go, goSub, header, knownError, listItem, logList, openPatient, page, rowButton, value, workValue } from './common.js';
 import { RELATION_LABEL, codeLabel, patientLine, searchScreen } from './patients.js';
@@ -26,7 +27,7 @@ export function patientHeader(title, back) {
 // sluiten.
 export function closePatientBack() {
   return backLink(t('nav.patients'), () => {
-    ui.closedOpen = {}; ui.closing = false; ui.medicineQuery = ''; ui.medicineOpen = null; app.say(null); app.closePatient();
+    ui.closedOpen = {}; ui.closing = false; ui.medicineQuery = ''; ui.medicineOpen = null; ui.medHypOpen = false; ui.medClosedOpen = false; ui.medProduct = null; app.say(null); app.closePatient();
   }, t('nav.closePatient'));
 }
 
@@ -56,7 +57,7 @@ function hypDetail(it) {
     .filter(Boolean).join(' · ');
 }
 
-function itemRow(it) {
+export function itemRow(it) {
   const d = it.data;
   const isEpisode = it.kind === EPISODE_KIND;
   const content = [
@@ -412,7 +413,10 @@ export function itemFormScreen() {
   const { kind, mode } = app.state.itemForm;
   const saved = mode === 'new' ? null : app.openItem();
   const isEpisode = kind === EPISODE_KIND;
-  const start = saved ? Object.assign({}, saved.data) : { start_date: isEpisode ? app.today() : '' };
+  // Een nieuw gegeven kan voorgevuld zijn (overgevoeligheid na stoppen met
+  // een middel); de arts vult de rest zelf in.
+  const start = saved ? Object.assign({}, saved.data)
+    : Object.assign({ start_date: isEpisode ? app.today() : '' }, app.state.itemForm.prefill || {});
   const errors = app.state.itemErrors;
   const cancel = () => {
     app.clearItemErrors(); app.say(null);
@@ -711,7 +715,11 @@ export function overviewScreen() {
 const LOG_KIND = {
   [PATIENT_KIND]: k('dossierLog.kind.patient'), [MED_KIND]: k('dossierLog.kind.hyp'),
   [OTHER_KIND]: k('dossierLog.kind.hyp'), [EPISODE_KIND]: k('dossierLog.kind.episode'),
+  [AGREEMENT_KIND]: k('dossierLog.kind.agreement'), [REQUEST_KIND]: k('dossierLog.kind.request'),
 };
+
+// Vaste codes bij een nieuwe versie (vault.putRecordsTx).
+const LOG_DETAIL = { correction: k('dossierLog.action.correction'), cancelled: k('dossierLog.action.cancelled') };
 
 const LOG_ACTION = {
   create: k('dossierLog.action.create'), update: k('dossierLog.action.update'),
@@ -723,7 +731,7 @@ function logLabel(e) {
   if (e.action === 'print') return t('dossierLog.print');
   if (e.action === 'view') return t('dossierLog.open');
   const what = t(LOG_KIND[e.kind] || k('dossierLog.kind.other'));
-  const did = e.action === 'update' && e.detail === 'correction' ? t('dossierLog.action.correction')
+  const did = e.action === 'update' && LOG_DETAIL[e.detail] ? t(LOG_DETAIL[e.detail])
     : LOG_ACTION[e.action] ? t(LOG_ACTION[e.action]) : auditLabel(e).toLowerCase();
   return what + ' ' + did;
 }

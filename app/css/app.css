@@ -475,3 +475,14 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 .version .version-at { display: block; font-size: 0.92rem; }
 .version-full { margin-top: 10px; }
 .version-full summary { cursor: pointer; color: var(--accent); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+
+/* --- Medicatie (F3) ----------------------------------------------------------------- */
+.hyp-box.warn { border-left: 4px solid var(--warn); }
+.hyp-box .strong { color: var(--warn); }
+.list.medication li.highlight { background: var(--ok-bg); }
+.list.medication li.problem .title::before { content: '! '; color: var(--warn); }
+.list.dossier.history .row-static { color: var(--text); align-items: flex-start; }
+.list.dossier.history li.cancelled .title { text-decoration: line-through; color: var(--muted); }
+.dayparts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
+.card.form-group.warn { border-left: 4px solid var(--warn); }
