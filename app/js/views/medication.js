@@ -84,5 +84,3 @@ export function medicationScreen() {
     navbar: true,
   });
 }
-
-// --- Instellingen: naslag (ICPC) -----------------------------------------------------------

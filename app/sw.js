@@ -15,7 +15,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.3';
-const CODE_HASH = '857d46ee00a8250f68b3a82f82edd478ed1812e40e4df1a7cc7282bcde6171c0';
+const CODE_HASH = '780e3ffa1f2d3f3278474b66e7218cefa3bdc8818d9ebd782b38b515c909ab51';
 const FILES = {
   'css/app.css': '4427eb6e6e30a1664d917d254fe84c59a8260e6c916d30bfdbcb2a595f410db3',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -57,15 +57,15 @@ const FILES = {
   'js/store.js': '05976d2f9e6e1d46b862326d810652442c8d561de12da4a335b98c99de1d2c10',
   'js/update.js': '26286f2bf62f6750ef1d8ec0c66ee3452620b1d7b2eaadae589d93bd65018303',
   'js/vault.js': '664efb7b307f06f499a57d6d2cfdf44eeb0988e525194e5d73ce6b2210706399',
-  'js/views/common.js': 'fac54797aa47a08c4903a67d8c9c9725d5eab1d9171753abc9b7e05311e97c82',
+  'js/views/common.js': 'c63dab2210845b9ac6d5893a7fc434488497f0c2942d95ed36d055c33019bc0b',
   'js/views/context.js': 'a7177f489bd891179d49e5190e265dc9efd04b0291d386ae4fe7411d38c28acd',
-  'js/views/dossier.js': 'e68d99efe8cf71e90e0a4e6f85b98bcb6bb70adfd09cc7c0322510c61c8cc54f',
-  'js/views/medication.js': 'fe58b53e3270221d9b25fa7c471b96178e9fcef30a9bd134c981e48bfd55dc54',
+  'js/views/dossier.js': '46e79627a4525c3da43a553d3289f4ad7ed9f5a98ef9571632bbf55ed4a17b8f',
+  'js/views/medication.js': 'e80d74e7893ebaee9572c66a1b07f300f3b39c1bb15b3b2b8563397b6452b853',
   'js/views/more.js': 'e10ab412348bd27314eb9f1d02a8341db26db3b6ba94a35827d5c6669f8c7e15',
-  'js/views/naslag.js': 'f421d194fc89058b712f71fb0379e7da8b44d464c86e03008626b94182f89cf7',
-  'js/views/patients.js': 'b347af40eabd99b5942298b78056906d59abe276bdda48b805454d083c87f3f8',
-  'js/views/prescriber.js': '12f269676e181298ec37be490eea0fd5977c0fdaeef5e74ac557233df5ced8aa',
-  'js/views/unlock.js': '34d7e418a17c5a73eacba85836bd2d461e85c1897fa3e318b989b8f0816d043c',
+  'js/views/naslag.js': '51fa3c61f5fa36ea45df41ba7a45c5bc1597d904e5672824ffa0a96debe78759',
+  'js/views/patients.js': '3f67afb5cf861187c3438c7c2fb991520823a1c7d897021bf014fd2121506c21',
+  'js/views/prescriber.js': 'cc936f39231ce1830040aebfb357afb0c9f00bd38bb2bcc0ccfdd38007d86086',
+  'js/views/unlock.js': 'a93af6192389276c2be557395ee44ca2068f55f05646fb3a3c05e2ca3effde87',
   'js/wetlijsten.js': '1d4c3c6f07df39ba1aa72f3294b8bef009c04378ab046ac8dc19fec723cc92d3',
   'manifest.webmanifest': 'f40056063d21cbfdf42cbf89d93f8d737f421ca41d3b789f34eab206e8e9a606',
   'naslag/nhg-04-v5.js': '068bd0fd2be2c90b76fa3998d8d7adba9bf23eec4db6f28ce1052a72f61a19e9',

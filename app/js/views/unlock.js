@@ -195,8 +195,7 @@ export function onboardingDone() {
   });
 }
 
-// --- Schermen: voorschrijver ------------------------------------------------------
-
+// --- Vergrendeld, back-up controleren en nieuw wachtwoord na herstel ---------------
 
 export function lockedScreen() {
   if (ui.lockedMode === 'file') return fileCheckScreen();
@@ -275,7 +274,7 @@ export function recoveryPasswordScreen() {
   });
 }
 
-// --- Schermen: ontgrendeld ---------------------------------------------------------------------
+// --- Afwijking gevonden -----------------------------------------------------------------
 
 export function haltedScreen() {
   if (app.state.work.sub === 'erase') return eraseScreen(true);

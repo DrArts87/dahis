@@ -746,8 +746,6 @@ export function dossierLogScreen() {
   });
 }
 
-// --- Naslag geneesmiddelen --------------------------------------------------------------
-
 // SOEP: lege pagina; SOEP na fase 3.
 export function laterScreen(tab, title, text) {
   const p = openPatient();

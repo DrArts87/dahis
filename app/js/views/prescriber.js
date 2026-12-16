@@ -284,9 +284,3 @@ export function prescriberEditScreen() {
   });
 }
 
-// --- Schermen: patiënten ------------------------------------------------------
-//
-// Formulier volgens patient.js (NHG HIS-Referentiemodel, dossierdeel
-// Persoonsgegevens). Velden zijn werkvelden (alleen in het geheugen; bij
-// vergrendelen bewaart de werkstand geen formuliervelden); keuzelijsten, relatie en de vlag meerling staan ook in de
-// werkstand, zodat ze opnieuw tekenen overleven.

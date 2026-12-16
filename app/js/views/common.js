@@ -454,8 +454,6 @@ export function heroPage(title, ...children) {
     printBlocked());
 }
 
-// --- Schermen: opstarten -------------------------------------------------------------------
-
 // Bronnen van de wetlijsten (wetlijsten.js): welke wettekst en welke toestand.
 export function lawListsCard() {
   return el('section', { class: 'card' },

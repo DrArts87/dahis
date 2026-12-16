@@ -80,5 +80,3 @@ export function naslagCard() {
     hints: [t('naslag.note')],
   });
 }
-
-// --- Schermen: ontgrendelen en herstel ------------------------------------------------------

@@ -7,6 +7,11 @@ import { PATIENT_FIELDS, NAME_USAGES, SEXES, RELATIONS, MULTIPLE_BIRTH, formValu
 import { app, k, render, root, ui } from './context.js';
 import { backLink, button, dateTime, editForm, emptyState, focusFirstError, formInput, go, goSub, header, hintFor, knownError, onTab, openPatient, page, rowButton, workValue } from './common.js';
 
+// Formulier volgens patient.js (NHG HIS-Referentiemodel, dossierdeel
+// Persoonsgegevens). Velden zijn werkvelden (alleen in het geheugen; bij
+// vergrendelen bewaart de werkstand geen formuliervelden); keuzelijsten,
+// relatie en de vlag meerling staan ook in de werkstand, zodat ze opnieuw
+// tekenen overleven.
 const PATIENT_GROUPS = [
   [k('patient.group.name'), ['family_name', 'family_prefix', 'given_names', 'initials', 'call_name', 'name_usage', 'partner_name', 'partner_prefix', 'pseudonym']],
   [k('patient.group.birth'), ['birth_date', 'sex', MULTIPLE_BIRTH]],
