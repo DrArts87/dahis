@@ -23,6 +23,9 @@ const SOURCES = readdirSync(JS_DIR, { recursive: true }).filter((f) => f.endsWit
   .map((name) => ({ name, text: readFileSync(new URL(name, JS_DIR), 'utf8') }));
 // De schermen: app.js kiest en tekent, views/ bevat de schermen zelf.
 const SCREEN_TEXT = SOURCES.filter((s) => s.name === 'app.js' || s.name.startsWith('views/')).map((s) => s.text).join('\n');
+// De controller: de kern in controller.js, de delen per onderdeel in controller/.
+const CONTROLLER_PARTS = SOURCES.filter((s) => s.name.startsWith('controller/'));
+const CONTROLLER_TEXT = [SOURCES.find((s) => s.name === 'controller.js')].concat(CONTROLLER_PARTS).map((s) => s.text).join('\n');
 
 // Patroon → het enige bestand waar het mag staan.
 const SINGLE_HOME = [
@@ -63,9 +66,9 @@ test('geen vaste getallen of formatters naast de gedeelde', () => {
   assert.equal((app.match(/class: 'row-btn'/g) || []).length, 1, 'schermen: regels in een lijst via rowButton()');
   assert.equal((app.match(/novalidate: true/g) || []).length, 3, 'schermen: form(), editForm() en het voorschrijversformulier (wacht op de handtekening)');
   assert.equal((app.match(/ui\.lockedMode = /g) || []).length, 1, 'schermen: setLockedMode()');
-  const controller = SOURCES.find((s) => s.name === 'controller.js').text;
-  assert.equal((controller.match(/this\.say\('dossier\.invalid'\)/g) || []).length, 1, 'controller.js: rejectItem()');
-  assert.equal((controller.match(/this\.state\.(patients|dossier)\.find\(/g) || []).length, 2, 'controller.js: patientById() en itemById()');
+  const controller = CONTROLLER_TEXT;
+  assert.equal((controller.match(/this\.say\('dossier\.invalid'\)/g) || []).length, 1, 'controller: rejectItem()');
+  assert.equal((controller.match(/this\.state\.(patients|dossier)\.find\(/g) || []).length, 2, 'controller: patientById() en itemById()');
   const vault = SOURCES.find((s) => s.name === 'vault.js').text;
   assert.equal((vault.match(/'Record bestaat niet'/g) || []).length, 1, 'vault.js: existingVersions()');
 });
@@ -194,10 +197,10 @@ test('teksten met grenzen: dezelfde tekst als vóór de parameters', async () =>
 });
 
 test('laadschermen: één ingang en één leestoken', () => {
-  const controller = SOURCES.find((s) => s.name === 'controller.js').text;
-  assert.equal((controller.match(/\+\+this\.loadToken/g) || []).length, 1, 'controller.js: alleen openLoaded() geeft een token uit');
-  assert.equal((controller.match(/this\.loadedOpen = sub;/g) || []).length, 1, 'controller.js: alleen openLoaded() opent een laadscherm');
-  assert.ok(!/(audit|dossierLog|versions)Token/.test(controller), 'controller.js: geen eigen token per scherm');
+  const controller = CONTROLLER_TEXT;
+  assert.equal((controller.match(/\+\+this\.loadToken/g) || []).length, 1, 'controller: alleen openLoaded() geeft een token uit');
+  assert.equal((controller.match(/this\.loadedOpen = sub;/g) || []).length, 1, 'controller: alleen openLoaded() opent een laadscherm');
+  assert.ok(!/(audit|dossierLog|versions)Token/.test(controller), 'controller: geen eigen token per scherm');
 });
 
 test('NHG-tabellen: codes en omschrijvingen alleen in app/naslag/, via naslag.js', () => {
@@ -213,5 +216,42 @@ test('NHG-tabellen: codes en omschrijvingen alleen in app/naslag/, via naslag.js
   assert.deepEqual(Object.keys(nl).filter((key) => TABLE_KEYS.test(key)), []);
   for (const src of SOURCES) {
     assert.ok(!/'(med\.unit|med\.reason|patient\.usage)\./.test(src.text), src.name + ': omschrijving via naslag.js');
+  }
+});
+
+// Methoden van de klasse: twee spaties inspringing, dan de naam en de haakjes.
+function methodNames(text) {
+  return [...text.matchAll(/^ {2}(?:async |get )?([A-Za-z_]\w*)\(.*\{/gm)].map((m) => m[1]);
+}
+
+test('controller: elke methode staat in precies één bestand', () => {
+  const seen = new Map();
+  for (const s of [SOURCES.find((x) => x.name === 'controller.js')].concat(CONTROLLER_PARTS)) {
+    for (const name of methodNames(s.text)) {
+      if (name === 'constructor') continue;
+      assert.ok(!seen.has(name), name + ' staat in ' + seen.get(name) + ' en in ' + s.name);
+      seen.set(name, s.name);
+    }
+  }
+  assert.ok(seen.size > 100, 'methoden gevonden: ' + seen.size);
+});
+
+test('controller: de delen importeren elkaar niet, alleen controller/shared.js', () => {
+  for (const s of CONTROLLER_PARTS) {
+    const local = [...s.text.matchAll(/from '\.\/([^']+)'/g)].map((m) => m[1]);
+    assert.ok(local.every((f) => f === 'shared.js'), s.name + ': ' + local.join(', '));
+    assert.ok(!/from '\.\.\/controller\.js'/.test(s.text), s.name + ': de kern importeert de delen, niet andersom');
+  }
+});
+
+test('schermhulpen staan alleen in views/common.js', () => {
+  const common = SOURCES.find((s) => s.name === 'views/common.js').text;
+  const helpers = [...common.matchAll(/^export function (\w+)\(/gm)].map((m) => m[1]);
+  assert.ok(helpers.length > 20, 'schermhulpen gevonden: ' + helpers.length);
+  for (const s of SOURCES) {
+    if (s.name === 'views/common.js') continue;
+    for (const name of helpers) {
+      assert.ok(!new RegExp('^(export )?function ' + name + '\\(', 'm').test(s.text), s.name + ': eigen ' + name + '()');
+    }
   }
 });
