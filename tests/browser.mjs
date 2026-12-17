@@ -940,6 +940,8 @@ test('medicatie op het scherm: bij een geplande stop heet de knop Stopdatum wijz
     text.value = 'Andere toelichting';
     text.dispatchEvent(new Event('input', { bubbles: true }));
     assert(s.node.querySelector('#med-confirm_cancel'), 'andere toelichting: de geplande stop vervalt');
+    assert(s.node.querySelector('#med-confirm_start'), 'andere toelichting: meteen het vinkje bij de stopdatum');
+    assert(!s.node.textContent.includes('[object'), 'geen losse objecttekst in beeld');
     assert(s.node.contains(text) && s.node.contains(saveButton), 'veld en knop blijven staan');
     text.value = '';
     text.dispatchEvent(new Event('input', { bubbles: true }));

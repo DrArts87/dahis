@@ -25,7 +25,7 @@ export function el(tag, props = {}, ...children) {
 
 // Vervangt de inhoud van een element.
 export function replace(node, ...children) {
-  node.replaceChildren(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  node.replaceChildren(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

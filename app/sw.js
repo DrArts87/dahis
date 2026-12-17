@@ -15,7 +15,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.6';
-const CODE_HASH = 'b7265429dc8a63828f01bf57aee153ee09cd6d9ba89c7fbf8d8b0b9fcbce5193';
+const CODE_HASH = '8418f234a3a66d4f7cd5e8d9b738d7a3526e18bf4a41ab0d67a9c07afe6b15cd';
 const FILES = {
   'css/app.css': 'f17cac5fc94ae49d9f96afe148442619fc8f9000e9ab9ecd9e2b3559cda9036f',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -38,7 +38,7 @@ const FILES = {
   'js/controller/shared.js': '2d0090a08ee772255bb0c920edb7d7ba7569851f80dcc8f2913084038ea234e2',
   'js/controller/unlock.js': '7488c35431c20aa1eb51095cb610273c05006ae6394999c09ac0d45bdacb6e7f',
   'js/crypto.js': '475add86b492fce07e8edf5b75109c3cfc46ce5d7f296a753f08da77f42309c0',
-  'js/dom.js': 'd7a46912e15b0754639670895a3a2e1a7799de38688945dfc438c8c54a15b1fc',
+  'js/dom.js': 'e59fbd7a249f147eddbe4ccc0c0069a05f0dbcc694ebb6a8c51cc1237e92a9f1',
   'js/dossier.js': '4803ded7e362664a703fb6ab042f765b0aeb158bc571a94c9d1ef0e56db266bf',
   'js/fields.js': 'dc48ede25c72023bf66db97d38b69c9c4c6f3b9b9895c7ca781b255e931e713b',
   'js/frame.js': 'b9c0073550e85bbf81c4c9ddec3b0bdd252fd7d6e8470dafae70f8af7a6aa14b',

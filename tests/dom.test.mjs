@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isSecretInput, collectInputs, restoreInputs, clearSecretInputs, collectScroll, restoreScroll,
-  collectCaret, restoreCaret,
+  collectCaret, restoreCaret, replace,
 } from '../app/js/dom.js';
 
 function input(id, type, value = '', secret = false) {
@@ -117,4 +117,13 @@ test('ander veld of veld zonder cursor: niets terugzetten, geen fout', () => {
   const throwing = caretInput('a', 'x', 0);
   throwing.setSelectionRange = () => { throw new Error('geen cursor'); };
   assert.doesNotThrow(() => restoreCaret(caret, throwing));
+});
+
+test('vervangen: geneste lijsten worden net als in el helemaal uitgepakt, lege plekken vallen weg', () => {
+  const node = { replaceChildren(...children) { this.children = children; } };
+  const a = { id: 'a' };
+  const b = { id: 'b' };
+  const c = { id: 'c' };
+  replace(node, [a, [b, null, [c, false]]], undefined);
+  assert.deepEqual(node.children, [a, b, c]);
 });
