@@ -15,7 +15,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.5';
-const CODE_HASH = '54a1cf18820fefde81a5579b134ec41ed4209eacb42588bc9e6bf526d2176614';
+const CODE_HASH = '63ff7a949aa0cf393c41c1c3507cc1fa7790643b38ac5d0008b7a224530b617a';
 const FILES = {
   'css/app.css': '99c6df955f66fc17f3fc6172e3af900c4a8661876e7dfaad84c940cd100f1622',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -46,7 +46,7 @@ const FILES = {
   'js/i18n/nl.js': '83f64d6b293fe871c8a3e68acc69194ad9c2849900b63579aae178b25700facc',
   'js/icpc.js': '1c5408f2d43c43c6ce3caa8eed48e9223743b22313d4c60a0a76b7c8cc2b3906',
   'js/io.js': '0bc040bc69382a8d4ee39e8302b5288f452108e34c1f53ad7b9f0f77aafcd522',
-  'js/medication.js': '2ebb6c5a8211e5153e4e4afff2a9747e507cca094807d5bb6313a229bee3ed37',
+  'js/medication.js': '8ba81e32550307bd18ac972b77c723c4445cf782475473fc5c10df7543d41520',
   'js/medicines.js': '17e0ea223d6357ba4343ebf9cb795476ed9424bedc8ee9c58369978748151514',
   'js/naslag.js': '3f91cbf8cbb387f82d9224cff8e665d092b053cfac1a36131afe64cbde180cbd',
   'js/patient.js': '116fbf671ff675212e5f94c88741c935b1be52b61befd135ce4fa2957cb5e834',

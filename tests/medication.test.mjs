@@ -289,7 +289,17 @@ test('gebruiksvoorschrift als zin, per soort dosering', () => {
   assert.equal(doseText(d({ type: 'frequency', amount: 2, times: 4, per: 'day', unit: 'PF', as_needed: true, max_per_day: 8 })),
     'zo nodig 4 maal daags 2 pufjes, maximaal 8 pufjes per dag');
   assert.equal(doseText(undefined), '');
-  assert.equal(doseText({ type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'XX', unit_version: 12 }), '');
+  assert.equal(doseText({ type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'XX', unit_version: 12 }), '');});
+
+test('gebruiksvoorschrift: een onvolledige dosering geeft geen zin', () => {
+  const freq = (extra) => Object.assign({ type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'T', unit_version: 12 }, extra);
+  assert.equal(doseText(freq({})), '1 maal daags 1 tablet');
+  for (const extra of [{ times: null }, { amount: null }, { times: 0 }, { amount: 0 }, { times: 1.5 }, { amount: NaN }, { times: undefined }]) {
+    assert.equal(doseText(freq(extra)), '', JSON.stringify(extra));
+  }
+  assert.equal(doseText({ type: 'dayparts', unit: 'T', unit_version: 12 }), '');
+  assert.equal(doseText({ type: 'dayparts', morning: 0, unit: 'T', unit_version: 12 }), '');
+  assert.equal(doseText({ type: 'dayparts', morning: null, evening: 1, unit: 'T', unit_version: 12 }), '0-0-1-0 tablet');
 });
 
 test('hoeveelheid = dosering × duur, niet afgerond; zo nodig met het maximum', () => {

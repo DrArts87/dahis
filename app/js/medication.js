@@ -454,11 +454,21 @@ export function firstRequestFor(agreementId, items) {
 
 // --- Gebruiksvoorschrift en hoeveelheid -------------------------------------------------------
 
-// De dosering als zin ("2 maal daags 1 tablet"), of '' zonder dosering.
+// De dosering als zin ("2 maal daags 1 tablet"), of '' zolang de dosering
+// niet volledig is (zoals tijdens het invullen).
+const positive = (n) => Number.isFinite(n) && n > 0;
+
+function doseComplete(dose) {
+  if (dose.type === 'frequency') return Number.isSafeInteger(dose.times) && dose.times > 0 && positive(dose.amount);
+  if (dose.type === 'dayparts') return DAYPARTS.some((p) => positive(dose[p]));
+  return false;
+}
+
 export function doseText(dose) {
   if (!isObject(dose)) return '';
   const many = (n) => n > 1;
   let text;
+  if (!doseComplete(dose)) return '';
   if (dose.type === 'frequency') {
     const unitName = unitText(dose.unit, dose.unit_version, many(dose.amount));
     if (!unitName) return '';

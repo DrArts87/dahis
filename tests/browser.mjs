@@ -833,6 +833,35 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
   }
 });
 
+test('medicatie op het scherm: de voorvertoning van de dosering blijft leeg tot de dosering volledig is', async () => {
+  const { dev, app } = await medicationSession('med-voorvertoning');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    box.replaceChildren(screenOf().node);
+    await Promise.resolve();
+    const preview = () => box.querySelector('#med-preview').textContent;
+    assert(preview() === '', 'leeg formulier: ' + preview());
+    const type = (id, value) => {
+      const input = box.querySelector('#' + id);
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    type('med-times', '3');
+    assert(preview() === '', 'alleen aantal keer: ' + preview());
+    type('med-amount', '2');
+    assert(preview().startsWith('Op het overzicht: 3 maal daags 2 '), 'volledig: ' + preview());
+    type('med-times', '');
+    assert(preview() === '', 'aantal keer weer leeg: ' + preview());
+    assert(!box.textContent.includes('null'), 'nergens null');
+  } finally {
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});
+
 test('medicatie op het scherm: bevestigen hoort bij de datum, middel vast na een opvolger, de eerstvolgende geplande afspraak', async () => {
   const { dev, app, episodeId } = await medicationSession('med-bevestigen');
   const box = document.createElement('div');
