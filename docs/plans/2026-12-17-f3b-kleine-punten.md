@@ -1,6 +1,6 @@
 # Plan F3b: kleine punten uit proef 0.9.5
 
-Status: **gebouwd** op `fix/f3b-kleine-punten` (2026-12-17); akkoord gebruiker 2026-12-17
+Status: **uitgebracht** als 0.9.6 (PR #135, 2026-12-17); akkoord gebruiker 2026-12-17
 Datum: 2026-12-17
 Hoort bij: [#54](https://github.com/DrArts87/dahis/issues/54) (fase 3),
 [plan fase 3](2026-12-12-fase-3-medicatie.md) stap F3b (nieuw, tussen F3 en F4)
@@ -140,6 +140,19 @@ proefstappen verwijzen daarom naar de issues.
   verzetten.
 - **Een vooringevulde datum (#133)** wordt makkelijk ongemerkt bewaard.
   Besloten als acceptabel (gebruiker 2026-12-17).
+
+## Proef 0.9.6 (2026-12-17)
+De gebruiker deed de proef op de telefoon met verzonnen gegevens
+(*Dahis proeflijst*, stappen r1, r2 en t1–t10). r1–t8 in orde; t9 (stap
+t10 van proef 0.9.5) en t10 volgen na de datums. Claude liep de stappen
+deze keer niet vooraf zelf na in de app (zie *Lessen* in de overdracht);
+de onduidelijke volgorde in t5 kwam daardoor pas in de proef naar voren.
+
+| Uit de proef | Uitkomst | Waar |
+|---|---|---|
+| t4: bij een geplande stop toont de actuele afspraak nog *Einddatum onbepaald* | Wens | [#136](https://github.com/DrArts87/dahis/issues/136), F4b |
+| t5: de vinkjes moesten bij de laatste wijziging opnieuw | In orde: zo bedoeld (G4), de volgorde in de proefstap was onhandig | – |
+| t7: lange tekst loopt door naar de volgende regel, geen "…" | In orde: zo bedoeld (G2) | – |
 
 ## Acceptatiecriteria
 - Het lege formulier *Schrijf voor* toont geen voorvertoning en nergens
