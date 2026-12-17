@@ -4059,6 +4059,20 @@ test('medicatie wijzigen vóór een geplande wijziging; een ingegane afspraak ve
   assert.equal(app.state.medErrors.start_date, 'med.error.beforePrevious');
 });
 
+test('medicatie stoppen in de toekomst: de melding en de fout noemen de stopdatum', async () => {
+  const { app, episodeId } = await medicationApp('2027-03-01');
+  assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);
+  const treatmentId = onlyGroup(app).treatmentId;
+  app.showTreatment(treatmentId);
+  app.showMedForm('stop');
+  assert.equal(await app.saveAgreement({ start_date: '2027-03-02', reason_code: '10' }), false);
+  assert.equal(app.state.message.key, 'med.confirmStopOne');
+  assert.equal(await app.saveAgreement({ start_date: '2027-03-10', reason_code: '10' }), false);
+  assert.equal(app.state.message.key, 'med.confirmStop');
+  assert.equal(await app.saveAgreement({ start_date: '2027-02-20', reason_code: '10' }), false);
+  assert.equal(app.state.medErrors.start_date, 'med.error.beforePrevious');
+});
+
 test('medicatie corrigeren: zelfde afspraak met detail correction, niet meer na een recept', async () => {
   const { dev, app, episodeId } = await medicationApp('2027-03-01');
   assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);
@@ -4210,6 +4224,49 @@ test('medicatie stoppen op de dag dat een wijziging ingaat: de wijziging blijft,
   assert.equal(group.chain[2].data.previous_id, march15);
   assert.deepEqual(group.cancelled.map((e) => e.id), [march25]);
   assert.equal(app.medicationGroups().length, 1);
+});
+
+test('medicatie: een geplande stopdatum wijzigen naar later of eerder; gelijk opslaan verandert niets', async () => {
+  const { dev, app, episodeId } = await medicationApp('2027-03-01');
+  assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);
+  const treatmentId = onlyGroup(app).treatmentId;
+  const stopAt = async (date, reason, cancel) => {
+    app.showTreatment(treatmentId);
+    assert.equal(app.showMedForm('stop'), true);
+    return app.saveAgreement({ start_date: date, reason_code: reason, confirm_start: date, confirm_cancel: cancel });
+  };
+  const stops = () => onlyGroup(app).chain.filter((e) => e.stopped);
+  assert.equal(await stopAt('2027-03-10', '8', []), true);
+  const first = stops()[0].id;
+
+  // Later: de geplande stop vervalt pas na bevestigen.
+  assert.equal(await stopAt('2027-03-20', '8', []), false);
+  assert.deepEqual(app.state.medCancel, [first]);
+  assert.equal(await app.saveAgreement({ start_date: '2027-03-20', reason_code: '8', confirm_start: '2027-03-20', confirm_cancel: [first] }), true);
+  let group = onlyGroup(app);
+  assert.deepEqual(group.chain.map((e) => [e.stopped === true, e.from]), [[false, '2027-03-01'], [true, '2027-03-20']]);
+  assert.deepEqual(group.cancelled.map((e) => e.id), [first]);
+  const second = stops()[0].id;
+
+  // Dezelfde datum en reden: niets opgeslagen, terug naar de behandeling.
+  const before = (await auditContents(dev.backend.disk)).length;
+  assert.equal(await stopAt('2027-03-20', '8', []), true);
+  assert.equal(app.state.message.key, 'med.stopUnchanged');
+  assert.equal(app.state.work.sub, 'med-treatment');
+  assert.equal((await auditContents(dev.backend.disk)).length, before);
+  assert.equal(stops()[0].id, second);
+
+  // Een geplande wijziging ertussen: eerder stoppen laat beide vervallen.
+  app.showTreatment(treatmentId);
+  app.showMedForm('change');
+  assert.equal(await app.saveAgreement({ dose: MED_DOSE, start_date: '2027-03-15', reason_code: '5', confirm_start: '2027-03-15', confirm_cancel: [second] }), true);
+  const change = onlyGroup(app).chain[1].id;
+  assert.equal(await stopAt('2027-03-25', '8', []), true, 'na de wijziging, zonder geplande stop: niets vervalt');
+  const third = stops()[0].id;
+  assert.equal(await stopAt('2027-03-05', '8', [change, third]), true);
+  group = onlyGroup(app);
+  assert.deepEqual(group.chain.map((e) => [e.stopped === true, e.from]), [[false, '2027-03-01'], [true, '2027-03-05']]);
+  assert.deepEqual(group.cancelled.map((e) => e.id).sort(), [first, second, change, third].sort());
 });
 
 test('medicatie: bij twee geplande afspraken gaan scherm en corrigeren over de eerstvolgende', async () => {

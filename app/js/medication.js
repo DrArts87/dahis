@@ -274,6 +274,14 @@ function readDose(c, src) {
   return out;
 }
 
+// De dosering zoals opslaan haar zou vastleggen, of null als opslaan haar
+// afwijst; voor de voorvertoning, zodat die nooit meer of iets anders belooft.
+export function checkDose(input) {
+  const c = new Collector();
+  const dose = readDose(c, input);
+  return dose && !Object.keys(c.errors).length ? dose : null;
+}
+
 // --- Medicatieafspraak -------------------------------------------------------------------
 
 // Uitkomst {data} of {errors} (pad -> tekstsleutel). `data` bevat alleen
@@ -454,11 +462,21 @@ export function firstRequestFor(agreementId, items) {
 
 // --- Gebruiksvoorschrift en hoeveelheid -------------------------------------------------------
 
-// De dosering als zin ("2 maal daags 1 tablet"), of '' zonder dosering.
+// De dosering als zin ("2 maal daags 1 tablet"), of '' zolang de dosering
+// niet volledig is (zoals tijdens het invullen).
+const positive = (n) => Number.isFinite(n) && n > 0;
+
+function doseComplete(dose) {
+  if (dose.type === 'frequency') return Number.isSafeInteger(dose.times) && dose.times > 0 && positive(dose.amount);
+  if (dose.type === 'dayparts') return DAYPARTS.some((p) => positive(dose[p]));
+  return false;
+}
+
 export function doseText(dose) {
   if (!isObject(dose)) return '';
   const many = (n) => n > 1;
   let text;
+  if (!doseComplete(dose)) return '';
   if (dose.type === 'frequency') {
     const unitName = unitText(dose.unit, dose.unit_version, many(dose.amount));
     if (!unitName) return '';
@@ -656,18 +674,37 @@ export function sameProduct(a, b) {
   return canon(a) === canon(b);
 }
 
+// De staking die na `today` ingaat, of null.
+export function plannedStop(group, today) {
+  if (!group || group.problem || !group.chain.length) return null;
+  const last = group.chain[group.chain.length - 1];
+  return last.stopped && last.from > today ? last : null;
+}
+
+// Dezelfde stopdatum en reden als de geplande staking `stop`: opslaan
+// verandert dan niets. `reason` bevat reason_code en reason_text zoals in
+// het formulier.
+export function sameStop(stop, startDate, reason) {
+  if (!stop || stop.from !== startDate) return false;
+  const text = (v) => (typeof v === 'string' ? v.trim() : '');
+  return text(reason.reason_code) === text(stop.data.reason_code) && text(reason.reason_text) === text(stop.data.reason_text);
+}
+
 // Waar een nieuwe afspraak (wijzigen of stoppen) per `startDate` aan hangt.
 // De voorganger is de laatste afspraak die vóór `startDate` begint, of de
 // eerste als er geen eerdere is; alles wat daarna gepland staat, vervalt.
 // Een afspraak die op `startDate` begint en op `today` al geldt, is de
 // voorganger: ze is ingegaan en kan niet meer vervallen. Een afspraak die op
-// `today` al is ingegaan, laat de app niet vervallen: dan `error`. Uitkomst
+// `today` al is ingegaan, laat de app niet vervallen: dan `error`. Bij
+// `stopping` is een geplande staking nooit de voorganger: een nieuwe
+// stopdatum vervangt haar, ook als die later ligt. Uitkomst
 // {previous, cancel: [entries], error}.
-export function planSuccessor(group, startDate, today) {
+export function planSuccessor(group, startDate, today, { stopping = false } = {}) {
   if (!group || group.problem || !group.chain.length) return { previous: null, cancel: [], error: ERR.previous };
   const chain = group.chain;
+  const end = stopping && plannedStop(group, today) ? chain.length - 1 : chain.length;
   let at = 0;
-  for (let i = 1; i < chain.length; i++) if (chain[i].from < startDate || (chain[i].from === startDate && chain[i].from <= today)) at = i;
+  for (let i = 1; i < end; i++) if (chain[i].from < startDate || (chain[i].from === startDate && chain[i].from <= today)) at = i;
   const previous = chain[at];
   const cancel = chain.slice(at + 1);
   if (previous.stopped) return { previous: null, cancel: [], error: ERR.previousStopped };

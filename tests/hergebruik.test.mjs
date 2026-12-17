@@ -288,3 +288,32 @@ test('schermhulpen staan alleen in views/common.js', () => {
     }
   }
 });
+
+test('sinds of vanaf bij een begindatum alleen via sinceOrFrom in views/common.js', () => {
+  for (const s of SOURCES) {
+    if (s.name === 'views/common.js') continue;
+    assert.ok(!s.text.includes("'date.since'"), s.name + ': eigen keuze tussen sinds en vanaf');
+  }
+});
+
+test('een geplande stop herkennen alleen via plannedStop in medication.js', () => {
+  for (const s of SOURCES) {
+    if (s.name === 'medication.js') continue;
+    assert.ok(!/stopped\s*&&[^;\n]*\.from\s*>\s*today/.test(s.text), s.name + ': eigen herkenning van een geplande stop');
+    assert.ok(!/function sameStop\(/.test(s.text), s.name + ': eigen vergelijking met de geplande stop');
+  }
+});
+
+test('de voorvertoning van de dosering keurt via checkDose, niet met een eigen controle', () => {
+  const view = SOURCES.find((s) => s.name === 'views/medication.js');
+  assert.ok(view, 'updatePreview gevonden');
+  const body = view.text.slice(view.text.indexOf('function updatePreview('), view.text.indexOf('\n}\n', view.text.indexOf('function updatePreview(')));
+  assert.match(body, /checkDose\(/);
+  assert.doesNotMatch(body, /readAmount|readWhole/, 'geen eigen getallen lezen');
+});
+
+test('tekst binnen het vak: de afbreekregel staat één keer in app.css, op body', () => {
+  const css = readFileSync(new URL('../app/css/app.css', import.meta.url), 'utf8');
+  assert.equal(css.match(/overflow-wrap\s*:/g).length, 1, 'geen losse afbreekregels per lijst');
+  assert.match(css, /html, body \{[^}]*overflow-wrap: anywhere;[^}]*\}/);
+});

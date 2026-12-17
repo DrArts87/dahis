@@ -8,7 +8,7 @@ import {
   AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
-  effectivePeriods, treatmentState, currentAgreement, planSuccessor, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
+  effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, checkDose, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
   focusAgreement, hasSuccessor, sameProduct,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
@@ -289,7 +289,17 @@ test('gebruiksvoorschrift als zin, per soort dosering', () => {
   assert.equal(doseText(d({ type: 'frequency', amount: 2, times: 4, per: 'day', unit: 'PF', as_needed: true, max_per_day: 8 })),
     'zo nodig 4 maal daags 2 pufjes, maximaal 8 pufjes per dag');
   assert.equal(doseText(undefined), '');
-  assert.equal(doseText({ type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'XX', unit_version: 12 }), '');
+  assert.equal(doseText({ type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'XX', unit_version: 12 }), '');});
+
+test('gebruiksvoorschrift: een onvolledige dosering geeft geen zin', () => {
+  const freq = (extra) => Object.assign({ type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'T', unit_version: 12 }, extra);
+  assert.equal(doseText(freq({})), '1 maal daags 1 tablet');
+  for (const extra of [{ times: null }, { amount: null }, { times: 0 }, { amount: 0 }, { times: 1.5 }, { amount: NaN }, { times: undefined }]) {
+    assert.equal(doseText(freq(extra)), '', JSON.stringify(extra));
+  }
+  assert.equal(doseText({ type: 'dayparts', unit: 'T', unit_version: 12 }), '');
+  assert.equal(doseText({ type: 'dayparts', morning: 0, unit: 'T', unit_version: 12 }), '');
+  assert.equal(doseText({ type: 'dayparts', morning: null, evening: 1, unit: 'T', unit_version: 12 }), '0-0-1-0 tablet');
 });
 
 test('hoeveelheid = dosering × duur, niet afgerond; zo nodig met het maximum', () => {
@@ -467,6 +477,32 @@ test('planSuccessor: voorganger op de ingangsdatum, alles daarna vervalt; ingega
   assert.equal(planSuccessor(null, MAR1, MAR1).error, 'med.error.previous');
 });
 
+test('planSuccessor bij stoppen: een geplande stop vervangen door een latere of eerdere', () => {
+  const third = a(3, { previous_id: id(2), start_date: '2027-04-01', agreement_date: MAR1, reason_code: '4' });
+  const stop = a(4, { previous_id: id(3), stopped: true, dose: undefined, start_date: '2027-05-01', agreement_date: MAR1, reason_code: '8' });
+  const [g] = effectivePeriods([running(), plannedChange(), third, stop]);
+  const ids = (p) => [p.previous && p.previous.id, p.cancel.map((e) => e.id), p.error];
+  assert.equal(plannedStop(g, MAR1).id, id(4));
+  assert.deepEqual(ids(planSuccessor(g, '2027-06-01', MAR1, { stopping: true })), [id(3), [id(4)], null], 'later');
+  assert.deepEqual(ids(planSuccessor(g, '2027-05-01', MAR1, { stopping: true })), [id(3), [id(4)], null], 'dezelfde datum');
+  assert.deepEqual(ids(planSuccessor(g, '2027-04-20', MAR1, { stopping: true })), [id(3), [id(4)], null], 'eerder');
+  assert.deepEqual(ids(planSuccessor(g, '2027-03-20', MAR1, { stopping: true })), [id(2), [id(3), id(4)], null], 'vóór een geplande wijziging');
+  // Een staking die al is ingegaan, is geen geplande stop meer.
+  assert.equal(plannedStop(g, '2027-05-01'), null);
+  assert.deepEqual(ids(planSuccessor(g, '2027-06-01', '2027-05-01', { stopping: true })), [null, [], 'med.error.previousStopped']);
+  const [noStop] = effectivePeriods([running(), plannedChange()]);
+  assert.equal(plannedStop(noStop, MAR1), null);
+});
+
+test('sameStop: dezelfde datum en reden als de geplande stop, spaties tellen niet', () => {
+  const stop = { from: '2027-05-01', data: { reason_code: '8', reason_text: 'proeftoelichting' } };
+  assert.equal(sameStop(stop, '2027-05-01', { reason_code: '8', reason_text: ' proeftoelichting ' }), true);
+  assert.equal(sameStop(stop, '2027-05-02', { reason_code: '8', reason_text: 'proeftoelichting' }), false, 'andere datum');
+  assert.equal(sameStop(stop, '2027-05-01', { reason_code: '5', reason_text: 'proeftoelichting' }), false, 'andere reden');
+  assert.equal(sameStop(stop, '2027-05-01', { reason_code: '8', reason_text: '' }), false, 'andere toelichting');
+  assert.equal(sameStop(null, '2027-05-01', { reason_code: '8' }), false, 'geen geplande stop');
+});
+
 test('planSuccessor: een wijziging die vandaag ingaat, is de voorganger van een stop op dezelfde dag', () => {
   const later = a(3, { previous_id: id(2), start_date: '2027-03-25', agreement_date: MAR1, reason_code: '4' });
   const [g] = effectivePeriods([running(), plannedChange(), later]);
@@ -639,4 +675,14 @@ test('corrigeren: het eerste verstrekkingsverzoek bij de afspraak houdt het tege
   assert.equal(firstRequestFor('a1', [req(1, 'a1', '2027-03-09'), req(2, 'a1', '2027-03-02'), req(3, 'a2', '2027-01-01')]).id, 'r2', 'het eerste op datum');
   assert.equal(firstRequestFor('a1', [req(1, 'a1', null)]).id, 'r1', 'een onleesbaar verzoek telt ook');
   assert.equal(firstRequestFor('a1', [req(1, 'a1', null), req(2, 'a1', '2027-03-02')]).id, 'r2', 'met datum gaat voor');
+});
+
+test('checkDose: wat opslaan afwijst, geeft geen dosering; anders dezelfde als bij opslaan', () => {
+  const base = { type: 'frequency', amount: '2', times: '3', per: 'day', unit: 'T' };
+  assert.equal(checkDose(Object.assign({}, base, { as_needed: true, max_per_day: '' })), null, 'zo nodig zonder maximum');
+  assert.equal(checkDose(Object.assign({}, base, { as_needed: true, max_per_day: '1' })), null, 'maximum kleiner dan één gift');
+  assert.equal(checkDose(Object.assign({}, base, { times: '' })), null, 'onvolledig');
+  const ok = checkDose(Object.assign({}, base, { as_needed: true, max_per_day: '6' }));
+  assert.deepEqual(ok, { type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', unit_version: UNIT_VERSION, as_needed: true, max_per_day: 6 });
+  assert.match(doseText(ok), /^zo nodig 3 maal daags 2 .*maximaal 6 /);
 });

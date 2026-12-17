@@ -1,20 +1,19 @@
 // Het lintblad Medicatie: het medicatieoverzicht, één behandeling (Med.
 // afspraak), de formulieren voor starten, wijzigen, corrigeren en stoppen,
 // en het zoeken in de naslag geneesmiddelen vanuit het formulier.
-import { el, symbol } from '../dom.js';
+import { el, replace, symbol } from '../dom.js';
 import { t } from '../i18n.js';
 import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
-import { readAmount, readWhole } from '../fields.js';
 import {
-  DAYPARTS, DOSE_PERIODS, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, reasonCodes, reasonText,
+  DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, checkDose, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
   startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
 import {
   backLink, button, count, editForm, focusFirstError, formInput, hintFor, knownError, kv, openPatient, page, rowButton,
-  workValue,
+  sinceOrFrom, workValue,
 } from './common.js';
 import { closePatientBack, itemRow, patientHeader, versionsButton } from './dossier.js';
 import { standText } from './naslag.js';
@@ -23,7 +22,15 @@ import { searchScreen } from './patients.js';
 const MEDICINE_LIMIT = 30;
 const HYPERSENSITIVITY_REASON = '1';
 
-const medError = knownError(MED_ERRORS.concat([k('dossier.error.icpcUnknown'), k('dossier.error.icpc')]), 'dossier.error.text');
+const medError = knownError(MED_ERRORS.concat([k('dossier.error.icpcUnknown'), k('dossier.error.icpc'), k('med.error.stopBeforeStart')]), 'dossier.error.text');
+
+// De teksten bij de datum: dezelfde regels, maar het stopformulier spreekt
+// van de stopdatum.
+const START_WORDS = Object.freeze({ ahead: k('med.ahead'), aheadOne: k('med.aheadOne'), confirm: k('med.confirmAhead') });
+const STOP_WORDS = Object.freeze({
+  ahead: k('med.stopAhead'), aheadOne: k('med.stopAheadOne'), confirm: k('med.confirmStopAhead'),
+  errors: { [MED_ERR.beforePrevious]: k('med.error.stopBeforeStart') },
+});
 
 // --- Naslag geneesmiddelen --------------------------------------------------------------
 
@@ -140,7 +147,7 @@ function currentRow(group, today) {
   const cur = currentAgreement(group, today);
   const next = nextPlanned(group, today);
   return treatmentRow(group, today, [
-    doseText(cur.data.dose) + ' · ' + t('dossier.since', { date: formatDate(cur.from) }),
+    doseText(cur.data.dose) + ' · ' + sinceOrFrom(cur.from, today),
     next ? plannedText(next) : null,
   ]);
 }
@@ -262,7 +269,7 @@ function entryStatus(entry, today, cancelled) {
 function periodText(entry) {
   // Op de eigen ingangsdatum vervangen: geldt geen dag, dus alleen die datum.
   if (entry.to !== null && entry.to < entry.from) return formatDate(entry.from);
-  if (entry.stopped || entry.to === null) return t('med.fromDate', { date: formatDate(entry.from) });
+  if (entry.stopped || entry.to === null) return t('date.from', { date: formatDate(entry.from) });
   return formatDate(entry.from) + ' – ' + formatDate(entry.to);
 }
 
@@ -327,7 +334,7 @@ export function treatmentScreen() {
           button(t('med.change'), () => startForm('change'), 'primary'),
           button(t('med.correct'), () => startForm('correct'), 'secondary', { disabled: app.state.busy || !correctable })),
         el('p', { class: 'hint' }, correctable ? t('med.changeOrCorrect') : correctBlockedText(shown.id)),
-        button(t('med.stop'), () => startForm('stop'), 'warn-outline'),
+        button(t(plannedStop(group, today) ? k('med.changeStopDate') : k('med.stop')), () => startForm('stop'), 'warn-outline'),
       ] : null,
       el('h3', {}, t('med.history')),
       group.problem ? el('p', { class: 'muted' }, t('med.problemOpen'))
@@ -361,10 +368,11 @@ function errorOf(name) {
   return e ? medError(e) : null;
 }
 
-function medInput(name, label, start, { type = 'text', hint = null, required = false, errorKey = name, extra = {} } = {}) {
+function medInput(name, label, start, { type = 'text', hint = null, required = false, errorKey = name, errors = {}, extra = {} } = {}) {
   const id = 'med-' + name;
+  const e = app.state.medErrors[errorKey];
   return formInput(id, label + (required ? ' ' + t('patient.required') : ''), {
-    value: medField(name, start), error: errorOf(errorKey), hint,
+    value: medField(name, start), error: e ? medError(errors[e] || e) : null, hint,
     props: Object.assign({ type, oninput: (event) => app.setWorkField(id, event.target.value) }, extra),
   });
 }
@@ -447,11 +455,8 @@ function doseInput() {
 function updatePreview() {
   const node = document.getElementById('med-preview');
   if (!node) return;
-  const d = doseInput();
-  const num = (raw) => { const r = readAmount(raw, 1e9); return r.value || null; };
-  const dose = Object.assign({}, d, { amount: num(d.amount), times: readWhole(d.times, 1, 1000).value || null, max_per_day: num(d.max_per_day) });
-  for (const part of DAYPARTS) dose[part] = num(d[part]);
-  const text = doseText(dose);
+  const dose = checkDose(doseInput());
+  const text = dose ? doseText(dose) : '';
   node.textContent = text ? t('med.preview', { text }) : '';
 }
 
@@ -556,10 +561,10 @@ function episodeGroup(start, allowNew) {
 }
 
 // Geplande afspraken die bij opslaan vervallen, bij de gekozen datum.
-function cancelPart(group, start) {
+function cancelPart(group, start, stopping = false) {
   const date = medField('start_date', start);
   if (!group || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const plan = planSuccessor(group, date, app.today());
+  const plan = planSuccessor(group, date, app.today(), { stopping });
   if (plan.error || !plan.cancel.length) return null;
   return el('section', { class: 'card form-group warn' },
     el('h3', {}, t('med.cancelTitle')),
@@ -568,30 +573,35 @@ function cancelPart(group, start) {
     el('p', { class: 'hint' }, t('med.cancelHint')));
 }
 
-// Waarschuwing bij een ingangsdatum na vandaag, met bevestigen.
-function aheadPart(start) {
+// Waarschuwing bij een datum na vandaag, met bevestigen.
+function aheadPart(start, words = START_WORDS) {
   const date = medField('start_date', start);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const ahead = startAhead(date, app.today());
   if (!ahead) return null;
   return [
-    el('p', { class: 'note warn' }, t(ahead.days === 1 ? k('med.aheadOne') : k('med.ahead'), { date: formatDate(ahead.date), days: count(ahead.days) })),
-    confirmCheck('confirm_start', t('med.confirmAhead'), ahead.date),
+    el('p', { class: 'note warn' }, t(ahead.days === 1 ? words.aheadOne : words.ahead, { date: formatDate(ahead.date), days: count(ahead.days) })),
+    confirmCheck('confirm_start', t(words.confirm), ahead.date),
   ];
 }
 
-function dateField(start, label) {
+function dateField(start, label, words = START_WORDS) {
   return medInput('start_date', label, start, {
-    type: 'date', required: true,
+    type: 'date', required: true, errors: words.errors,
     extra: { onchange: (event) => { app.setWorkField('med-start_date', event.target.value); render(); } },
   });
 }
 
-function reasonField(start) {
+function reasonField(start, onTextInput = null) {
   const options = [['', t('med.reasonChoose')]].concat(reasonCodes().map((c) => [c, reasonText(c)]));
+  const id = 'med-reason_text';
+  // Geen render() bij het verlaten van het veld: die vervangt ook de knop
+  // Opslaan, en dan gaat een klik vanuit dit veld verloren.
+  const extra = onTextInput ? { oninput: (event) => { app.setWorkField(id, event.target.value); onTextInput(); } } : {};
   return [
     medSelect('reason_code', t('med.field.reason') + ' ' + t('patient.required'), start, options, { hint: t('med.reasonHint'), onchange: render }),
-    medInput('reason_text', t('med.field.reasonText') + (medField('reason_code', start) === STOP_REASON_OTHER ? ' ' + t('patient.required') : ''), start),
+    medInput('reason_text', t('med.field.reasonText') + (medField('reason_code', start) === STOP_REASON_OTHER ? ' ' + t('patient.required') : ''), start,
+      { extra }),
   ];
 }
 
@@ -668,8 +678,27 @@ export function stopFormScreen() {
   const today = app.today();
   const group = app.treatmentGroup(form.treatmentId);
   const saved = app.agreementById(form.agreementId);
-  const start = { start_date: today };
+  const stop = plannedStop(group, today);
+  const title = t(stop ? k('med.changeStopDate') : k('med.stop'));
+  // Bij een geplande staking begint het formulier met haar datum en reden.
+  const start = stop ? { start_date: stop.from, reason_code: stop.data.reason_code, reason_text: stop.data.reason_text } : { start_date: today };
   const next = group ? nextPlanned(group, today) : null;
+  // Zolang datum en reden die van de geplande staking zijn, verandert
+  // opslaan niets: dan geen waarschuwing en niets dat vervalt.
+  const isUnchanged = () => sameStop(stop, medField('start_date', start), { reason_code: medField('reason_code', start), reason_text: medField('reason_text', start) });
+  let unchanged = isUnchanged();
+  const ahead = () => (unchanged ? null : aheadPart(start, STOP_WORDS));
+  const cancel = () => (unchanged ? null : cancelPart(group, start, true));
+  const aheadBox = el('div', {}, ahead());
+  const cancelBox = el('div', {}, cancel());
+  // Typen in de toelichting kan 'ongewijzigd' omzetten; dan alleen deze
+  // twee blokken opnieuw, zodat focus, vinkjes en de knop blijven staan.
+  const reasonTyped = () => {
+    if (isUnchanged() === unchanged) return;
+    unchanged = !unchanged;
+    replace(aheadBox, ahead());
+    replace(cancelBox, cancel());
+  };
   const save = async () => {
     const ok = await app.saveAgreement({
       start_date: fieldValue('med-start_date'), reason_code: fieldValue('med-reason_code'), reason_text: fieldValue('med-reason_text'),
@@ -678,18 +707,18 @@ export function stopFormScreen() {
     if (!ok) focusFirstError();
   };
   return page({
-    head: patientHeader(t('med.stop'), backLink(t('med.treatment'), toTreatment)),
+    head: patientHeader(title, backLink(t('med.treatment'), toTreatment)),
     body: editForm(save, [
       el('section', { class: 'card' },
         el('p', { class: 'strong' }, productName(saved.data)),
-        el('p', { class: 'muted' }, doseText(saved.data.dose) + ' · ' + t('dossier.since', { date: formatDate(saved.data.start_date) })),
+        el('p', { class: 'muted' }, doseText(saved.data.dose) + ' · ' + sinceOrFrom(saved.data.start_date)),
         next ? el('p', { class: 'muted' }, plannedText(next)) : null),
       el('section', { class: 'card form-group' },
-        el('h3', {}, t('med.stop')),
-        dateField(start, t('med.field.stopDate')),
-        aheadPart(start),
-        reasonField(start)),
-      cancelPart(group, start),
+        el('h3', {}, title),
+        dateField(start, t('med.field.stopDate'), STOP_WORDS),
+        aheadBox,
+        reasonField(start, reasonTyped)),
+      cancelBox,
     ], toTreatment),
     navbar: true,
   });

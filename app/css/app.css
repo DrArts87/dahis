@@ -54,6 +54,10 @@ html, body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 17px;
   line-height: 1.45;
+  /* Tekst blijft binnen zijn vak: lijsten en detailschermen breken af op
+     een volgende regel, ook midden in een lang woord. Erft door naar elk
+     element; keuzelijsten en de kop korten af op één regel. */
+  overflow-wrap: anywhere;
 }
 
 .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
@@ -186,13 +190,14 @@ input[aria-invalid="true"] { border: 2px solid var(--warn); }
 
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 0.95rem; }
 dt { color: var(--muted); }
-dd { margin: 0; overflow-wrap: anywhere; }
+dd { margin: 0; }
 .hash { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.85rem; }
 
 /* --- Formulieren en knoppen ------------------------------------------------- */
 label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 0.95rem; }
 input, select {
   width: 100%;
+  max-width: 100%;
   min-height: 48px;
   padding: 10px 12px;
   border-radius: 10px;
@@ -201,6 +206,7 @@ input, select {
   color: var(--text);
   font: inherit;
 }
+select { text-overflow: ellipsis; }
 input:focus-visible, select:focus-visible, button:focus-visible {
   outline: 3px solid var(--moss);
   outline-offset: 2px;
@@ -225,7 +231,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .btn.file-btn { text-align: center; margin-top: 4px; line-height: 32px; }
 .btn.file-btn.disabled { opacity: 0.55; cursor: default; pointer-events: none; }
 .file-hidden:focus-visible + .file-btn { outline: 3px solid var(--moss); outline-offset: 2px; }
-.card.file-chosen { margin: 8px 0 0; padding: 12px; overflow-wrap: anywhere; font-weight: 600; }
+.card.file-chosen { margin: 8px 0 0; padding: 12px; font-weight: 600; }
 .card.file-chosen.none { font-weight: 400; color: var(--muted); }
 
 /* Herinnering aan een back-up op het hoofdscherm (taak 7). */
@@ -265,7 +271,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   display: grid; grid-template-columns: 1fr; gap: 2px; padding: 8px 2px; min-height: 0;
 }
 .list.log .when { color: var(--muted); font-size: 0.85rem; }
-.list.log .tech { color: var(--muted); overflow-wrap: anywhere; }
+.list.log .tech { color: var(--muted); }
 /* Instelling met vaste keuzes en "Anders" (#29). */
 .card.setting { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .card.setting .note { margin: 0; }
@@ -309,7 +315,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 
 /* Patiënten (E2) */
 .list.patients .stack { display: flex; flex-direction: column; min-width: 0; }
-.list.patients .name { font-weight: 600; overflow-wrap: anywhere; }
+.list.patients .name { font-weight: 600; }
 .list.patients .value { text-align: left; }
 .list.patients .row-btn { min-height: 64px; gap: 10px; }
 .pill {
@@ -318,8 +324,8 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 }
 /* Naslag geneesmiddelen (F1) */
 .list.medicines .stack { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
-.list.medicines .name { font-weight: 600; overflow-wrap: anywhere; }
-.list.medicines .value { text-align: left; overflow-wrap: anywhere; }
+.list.medicines .name { font-weight: 600; }
+.list.medicines .value { text-align: left; }
 .list.medicines li { display: block; }
 .list.medicines .row-btn { display: flex; min-height: 64px; align-items: flex-start; }
 .flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
@@ -328,7 +334,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .pill.muted-pill { color: var(--muted); background: var(--bg); }
 .medicine-detail { padding: 0 14px 12px; font-size: 0.9rem; }
 .medicine-detail dt { color: var(--muted); margin-top: 6px; }
-.medicine-detail dd { margin: 0; overflow-wrap: anywhere; }
+.medicine-detail dd { margin: 0; }
 .card.form-group { margin-top: 14px; }
 .card.form-group h3 { margin-top: 0; }
 .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
@@ -349,7 +355,7 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 .kv { display: grid; grid-template-columns: 9.5em 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .kv:last-child { border-bottom: none; }
 .kv dt { color: var(--muted); font-size: 0.9rem; }
-.kv dd { margin: 0; overflow-wrap: anywhere; }
+.kv dd { margin: 0; }
 
 /* Dossier (E3) */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -363,8 +369,8 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 .list.dossier .flag { flex: none; width: 18px; height: 18px; color: var(--warn); }
 .list.dossier .noflag { flex: none; width: 18px; }
 .list.dossier .stack { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.list.dossier .title { font-weight: 600; overflow-wrap: anywhere; }
-.list.dossier .detail { font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+.list.dossier .title { font-weight: 600; }
+.list.dossier .detail { font-size: 0.85rem; color: var(--muted); }
 .code { flex: none; min-width: 3.6em; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
 .row-static .code { color: var(--muted); }
 .add-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 0; border: none; background: none; color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }

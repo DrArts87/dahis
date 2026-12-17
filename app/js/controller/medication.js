@@ -9,7 +9,7 @@ import * as V from '../vault.js';
 import { EPISODE_KIND, DOSSIER_SCHEMA, validateItem, isOpen } from '../dossier.js';
 import {
   AGREEMENT_KIND, MEDICATION_SCHEMA, validateAgreement, effectivePeriods, focusAgreement, hasSuccessor,
-  sameProduct, planSuccessor, startAhead, firstRequestFor, MED_ERR,
+  sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, MED_ERR,
 } from '../medication.js';
 import { readDate } from '../fields.js';
 import { noMedForm } from './shared.js';
@@ -172,6 +172,11 @@ export class MedicationPart {
     const today = this.today();
     const draft = this.draftAgreement(form, src, patientId, today);
     if (draft.errors) return this.rejectMed(draft.errors, draft.message);
+    if (draft.unchanged) {
+      this.showTreatment(form.treatmentId);
+      this.say('med.stopUnchanged');
+      return true;
+    }
     const { data, id, previous, cancel, episode, detail } = draft;
     const cancelIds = new Set(cancel.map((e) => e.id));
     const group = form.treatmentId ? this.treatmentGroup(form.treatmentId) : null;
@@ -192,7 +197,10 @@ export class MedicationPart {
     const ahead = startAhead(result.data.start_date, today);
     if (ahead && src.confirm_start !== ahead.date) {
       this.set({ medWarning: ahead, medErrors: {} });
-      if (ahead.days === 1) this.say('med.confirmStartOne');
+      if (form.mode === 'stop') {
+        if (ahead.days === 1) this.say('med.confirmStopOne');
+        else this.say('med.confirmStop', { days: ahead.days });
+      } else if (ahead.days === 1) this.say('med.confirmStartOne');
       else this.say('med.confirmStart', { days: ahead.days });
       return false;
     }
@@ -245,7 +253,9 @@ export class MedicationPart {
     }
     const start = readDate(src.start_date);
     if (start.error || !start.value) return { errors: { start_date: start.error ? 'med.error.date' : 'dossier.error.required' } };
-    const plan = planSuccessor(group, start.value, today);
+    const stopping = form.mode === 'stop';
+    if (stopping && sameStop(plannedStop(group, today), start.value, src)) return { unchanged: true };
+    const plan = planSuccessor(group, start.value, today, { stopping });
     if (plan.error) return { errors: { start_date: plan.error } };
     const prev = plan.previous.data;
     const data = Object.assign(base, {

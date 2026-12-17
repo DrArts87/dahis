@@ -18,12 +18,13 @@ import { ICPC_KEY, icpcDocument, icpcFromDocument } from '../app/js/icpc.js';
 import { testCsv, TEST_PRODUCTS } from './helpers/geneesmiddelen.mjs';
 import { testNaslagText } from './helpers/icpc.mjs';
 import { AppController } from '../app/js/controller.js';
-import { EPISODE_KIND, HYPERSENSITIVITY_KINDS } from '../app/js/dossier.js';
+import { DOSSIER_KINDS, EPISODE_KIND, HYPERSENSITIVITY_KINDS } from '../app/js/dossier.js';
 import { doseText } from '../app/js/medication.js';
 import { bindViews, ui } from '../app/js/views/context.js';
 import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
-import { versionsScreen } from '../app/js/views/dossier.js';
+import { sinceOrFrom } from '../app/js/views/common.js';
+import { dossierScreen, itemFormScreen, itemScreen, versionsScreen } from '../app/js/views/dossier.js';
 
 const PASSWORD = 'correct paard batterij nietje';
 const PASSWORD2 = 'een heel ander wachtwoord 2';
@@ -783,6 +784,11 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
     app.setWorkField('med-start_date', '2027-03-05');
     let s = screenOf();
     has(s, 'Gepland vanaf 15-03-2027: ' + doseText(doseTimes(3)), 'het formulier noemt de wijziging die vervalt');
+    has(s, 'De stopdatum ligt in de toekomst: 05-03-2027, over 4 dagen.', 'waarschuwing noemt de stopdatum');
+    has(s, 'Ja, deze stopdatum klopt', 'bevestiging noemt de stopdatum');
+    hasNot(s, 'ingangsdatum', 'het stopformulier noemt geen ingangsdatum');
+    assert(!(await app.saveAgreement({ start_date: '2027-02-20', reason_code: '1' })), 'stopdatum vóór de ingang');
+    has(screenOf(), 'De stopdatum ligt vóór de ingangsdatum van de afspraak.', 'de fout noemt de stopdatum');
     assert(await app.saveAgreement({ start_date: '2027-03-05', reason_code: '1', confirm_start: '2027-03-05', confirm_cancel: [plannedC] }), 'stoppen');
     s = screenOf();
     has(s, 'Overgevoeligheid vastleggen', 'aanbod na stoppen om overgevoeligheid');
@@ -830,6 +836,235 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
   } catch (err) {
     await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
     throw err;
+  }
+});
+
+test('medicatie op het scherm: de voorvertoning van de dosering blijft leeg tot de dosering volledig is', async () => {
+  const { dev, app } = await medicationSession('med-voorvertoning');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    box.replaceChildren(screenOf().node);
+    await Promise.resolve();
+    const preview = () => box.querySelector('#med-preview').textContent;
+    assert(preview() === '', 'leeg formulier: ' + preview());
+    const type = (id, value) => {
+      const input = box.querySelector('#' + id);
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    type('med-times', '3');
+    assert(preview() === '', 'alleen aantal keer: ' + preview());
+    type('med-amount', '2');
+    assert(preview().startsWith('Op het overzicht: 3 maal daags 2 '), 'volledig: ' + preview());
+    type('med-times', '');
+    assert(preview() === '', 'aantal keer weer leeg: ' + preview());
+    assert(!box.textContent.includes('null'), 'nergens null');
+    type('med-times', '3');
+    // Zo nodig: de voorvertoning toont alleen wat opslaan ook aanneemt.
+    app.setWorkField('med-as_needed', 'true');
+    box.replaceChildren(screenOf().node);
+    await Promise.resolve();
+    assert(preview() === '', 'zo nodig zonder maximum: ' + preview());
+    type('med-max', '1');
+    assert(preview() === '', 'maximum kleiner dan één gift: ' + preview());
+    type('med-max', '6');
+    assert(preview().startsWith('Op het overzicht: zo nodig 3 maal daags 2 ') && preview().includes('maximaal 6 '), 'zo nodig met maximum: ' + preview());
+  } finally {
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});
+
+test('sinds of vanaf: sinds tot en met vandaag, vanaf voor een latere datum', () => {
+  assert(sinceOrFrom('2027-02-28', '2027-03-01') === 'sinds 28-02-2027', 'gisteren');
+  assert(sinceOrFrom('2027-03-01', '2027-03-01') === 'sinds 01-03-2027', 'vandaag');
+  assert(sinceOrFrom('2027-03-02', '2027-03-01') === 'vanaf 02-03-2027', 'morgen');
+});
+
+test('medicatie op het scherm: een behandeling die later begint, staat in het stopformulier als vanaf', async () => {
+  const { dev, app, episodeId } = await medicationSession('med-vanaf');
+  try {
+    assert(await startMed(app, { episode_id: episodeId, start_date: '2027-03-15', confirm_start: '2027-03-15' }), 'later starten');
+    app.showTreatment(treatmentIdOf(app, MED_B.name));
+    assert(app.showMedForm('stop'), 'formulier stoppen');
+    let s = screenOf();
+    has(s, doseText(doseTimes(1)) + ' · vanaf 15-03-2027', 'nog niet begonnen');
+    hasNot(s, 'sinds', 'geen sinds bij een latere datum');
+    dev.setToday('2027-03-15');
+    s = screenOf();
+    has(s, doseText(doseTimes(1)) + ' · sinds 15-03-2027', 'op de ingangsdatum');
+    dev.setToday(MED_TODAY);
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
+  }
+});
+
+test('medicatie op het scherm: bij een geplande stop heet de knop Stopdatum wijzigen en is het formulier voorgevuld', async () => {
+  const { dev, app, episodeId } = await medicationSession('med-stopdatum');
+  try {
+    assert(await startMed(app, { episode_id: episodeId, start_date: MED_TODAY }), 'starten');
+    const b = treatmentIdOf(app, MED_B.name);
+    assert(await changeMed(app, b, 'stop', { start_date: '2027-03-10', reason_code: '8', confirm_start: '2027-03-10' }), 'stop gepland');
+    app.showTreatment(b);
+    let s = screenOf();
+    clickButton(s, 'Stopdatum wijzigen');
+    assert(!Array.from(s.node.querySelectorAll('button')).some((x) => x.textContent.trim() === 'Stoppen'), 'geen tweede Stoppen');
+    assert(app.state.medForm.mode === 'stop', 'het stopformulier');
+    s = screenOf();
+    has(s, 'Stopdatum wijzigen', 'titel');
+    assert(s.node.querySelector('#med-start_date').value === '2027-03-10', 'stopdatum voorgevuld');
+    assert(s.node.querySelector('#med-reason_code').value === '8', 'reden voorgevuld');
+    hasNot(s, 'ligt in de toekomst', 'ongewijzigd: geen waarschuwing');
+    assert(!s.node.querySelector('#med-confirm_cancel'), 'ongewijzigd: niets vervalt');
+    app.setWorkField('med-start_date', '2027-03-20');
+    s = screenOf();
+    has(s, 'De stopdatum ligt in de toekomst: 20-03-2027, over 19 dagen.', 'andere datum: waarschuwing');
+    assert(s.node.querySelector('#med-confirm_cancel'), 'andere datum: de geplande stop vervalt');
+    has(s, 'Gestopt per 10-03-2027', 'de geplande stop staat bij wat vervalt');
+    app.setWorkField('med-start_date', '2027-03-10');
+    app.setWorkField('med-reason_code', '5');
+    s = screenOf();
+    assert(s.node.querySelector('#med-confirm_cancel'), 'andere reden: de geplande stop vervalt');
+    app.setWorkField('med-reason_code', '8');
+    s = screenOf();
+    assert(!s.node.querySelector('#med-confirm_cancel'), 'reden terug: niets vervalt');
+    // Typen in de toelichting werkt alleen de blokken bij; het veld en de
+    // knop Opslaan blijven dezelfde elementen.
+    const text = s.node.querySelector('#med-reason_text');
+    const saveButton = Array.from(s.node.querySelectorAll('button')).find((x) => x.textContent.trim() === 'Opslaan');
+    text.value = 'Andere toelichting';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(s.node.querySelector('#med-confirm_cancel'), 'andere toelichting: de geplande stop vervalt');
+    assert(s.node.querySelector('#med-confirm_start'), 'andere toelichting: meteen het vinkje bij de stopdatum');
+    assert(!s.node.textContent.includes('[object'), 'geen losse objecttekst in beeld');
+    assert(s.node.contains(text) && s.node.contains(saveButton), 'veld en knop blijven staan');
+    text.value = '';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(!s.node.querySelector('#med-confirm_cancel'), 'toelichting terug: niets vervalt');
+    dev.setToday('2027-03-10');
+    app.showTreatment(b);
+    hasNot(screenOf(), 'Stopdatum wijzigen', 'op de stopdatum is de stop ingegaan');
+    dev.setToday(MED_TODAY);
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
+  }
+});
+
+test('dossier op het scherm: elk nieuw gegeven begint op vandaag, ook na stoppen om een overgevoeligheid', async () => {
+  const { dev, app, episodeId } = await medicationSession('dossier-vandaag');
+  try {
+    const startOf = () => screenOf(itemFormScreen).node.querySelector('#it-start_date').value;
+    for (const kind of DOSSIER_KINDS) {
+      app.showItemForm(kind, 'new');
+      assert(startOf() === MED_TODAY, kind + ': begindatum vandaag');
+    }
+    assert(await startMed(app, { episode_id: episodeId, start_date: MED_TODAY }), 'starten');
+    assert(app.showHypersensitivityFor(treatmentIdOf(app, MED_B.name)), 'overgevoeligheid vastleggen');
+    assert(startOf() === MED_TODAY, 'na stoppen: begindatum vandaag');
+    assert(screenOf(itemFormScreen).node.querySelector('#it-agent').value === MED_B.name, 'het middel blijft voorgevuld');
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
+  }
+});
+
+// Een iframe met de CSS van de app, zo breed als een smalle telefoon.
+async function phoneFrame(width) {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width:' + width + 'px;height:800px;border:0;position:absolute;left:-10000px;top:0';
+  document.body.append(frame);
+  const doc = frame.contentDocument;
+  doc.open();
+  doc.write('<!doctype html><html lang="nl"><head><meta charset="utf-8"><link rel="stylesheet" href="' +
+    new URL('../app/css/app.css', location.href).href + '"></head><body><div id="app"></div></body></html>');
+  doc.close();
+  const link = doc.querySelector('link');
+  if (!link.sheet) await new Promise((resolve, reject) => { link.onload = resolve; link.onerror = () => reject(new Error('app.css niet geladen')); });
+  return frame;
+}
+
+// Tekst en elementen die buiten hun vak komen: een kaart, een lijstregel,
+// een knop of het scrollende middendeel. Tekst in een element dat afkapt
+// (overflow niet visible) telt als binnen; dat element zelf wordt gemeten.
+function outsideBoxes(root) {
+  const win = root.ownerDocument.defaultView;
+  const BOX = '.card, li, button, .inner';
+  const out = [];
+  const beyond = (r, box) => r.right > box.right + 0.5 || r.left < box.left - 0.5;
+  const describe = (node) => (node.className ? node.tagName.toLowerCase() + '.' + String(node.className).trim().replace(/\s+/g, '.') : node.tagName.toLowerCase());
+  for (const node of root.querySelectorAll('.inner *')) {
+    if (node.closest('.sr-only, select, svg')) continue;
+    const r = node.getBoundingClientRect();
+    if (!r.width) continue;
+    const box = node.parentElement.closest(BOX);
+    if (box && beyond(r, box.getBoundingClientRect())) out.push(describe(node) + ' buiten ' + describe(box));
+  }
+  const walker = root.ownerDocument.createTreeWalker(root.querySelector('.inner'), win.NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    if (!text.textContent.trim() || text.parentElement.closest('.sr-only, select, option')) continue;
+    let holder = text.parentElement;
+    while (!holder.matches(BOX) && win.getComputedStyle(holder).overflowX === 'visible') holder = holder.parentElement;
+    if (!holder.matches(BOX)) continue;
+    const range = root.ownerDocument.createRange();
+    range.selectNodeContents(text);
+    if (beyond(range.getBoundingClientRect(), holder.getBoundingClientRect())) out.push('tekst "' + text.textContent.trim().slice(0, 30) + '…" buiten ' + describe(holder));
+  }
+  return out;
+}
+
+test('lange teksten blijven op 360 px binnen hun vak: dossier, overgevoeligheid, medicatie en keuzelijst Episode', async () => {
+  const { dev, app } = await medicationSession('lange-teksten');
+  const frame = await phoneFrame(360);
+  try {
+    // Binnen 100 tekens (de grens van de velden): een woord zonder spaties en een lange zin.
+    const word = 'Proefwoordzonderspatiesdatveelbrederisdanhetschermvandetelefoon';
+    const long = 'Proefomschrijving lang ';
+    app.showItemForm(EPISODE_KIND, 'new');
+    assert(await app.saveItem({ name: long + word, icpc_code: 'R96', start_date: '2027-01-01' }), 'episode');
+    const episodeId = app.state.openItemId;
+    app.showItemForm(HYPERSENSITIVITY_KINDS[0], 'new');
+    assert(await app.saveItem(Object.assign({}, MED_HYP, { agent: long + word, reaction: long + word, source: word })), 'overgevoeligheid');
+    const hypId = app.state.openItemId;
+    const product = { source: 'free', name: long + word };
+    assert(await startMed(app, { product, episode_id: episodeId, start_date: MED_TODAY, instructions: long + word }), 'middel');
+    const treatment = treatmentIdOf(app, product.name);
+    const screens = [
+      ['dossier', () => dossierScreen()],
+      ['episode', () => { app.showItem(episodeId); return itemScreen(); }],
+      ['overgevoeligheid', () => { app.showItem(hypId); return itemScreen(); }],
+      ['medicatie', () => { app.showMedication(); return medicationScreen(); }],
+      ['behandeling', () => { app.showTreatment(treatment); return medicationScreen(); }],
+      ['schrijf voor', () => { app.showMedForm('new'); return medicationScreen(); }],
+      ['stoppen', () => { app.showTreatment(treatment); app.showMedForm('stop'); return medicationScreen(); }],
+    ];
+    const host = frame.contentDocument.getElementById('app');
+    const found = [];
+    for (const [name, draw] of screens) {
+      host.replaceChildren(frame.contentDocument.adoptNode(draw()));
+      for (const line of outsideBoxes(host)) found.push(name + ': ' + line);
+    }
+    // De keuzelijst Episode zelf blijft binnen haar vak.
+    app.showMedForm('new');
+    host.replaceChildren(frame.contentDocument.adoptNode(medicationScreen()));
+    const select = host.querySelector('#med-episode_id');
+    assert(select && select.getBoundingClientRect().right <= select.closest('.card').getBoundingClientRect().right + 0.5, 'keuzelijst Episode binnen de kaart');
+    assert(frame.contentWindow.getComputedStyle(select).textOverflow === 'ellipsis', 'keuzelijst Episode kort af met …');
+    assert(found.length === 0, 'buiten het vak:\n' + found.join('\n'));
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
+  } finally {
+    frame.remove();
   }
 });
 

@@ -30,7 +30,7 @@ ziet. De eerste refactorstap was het
 | Invoerregels: tekens, tekst, datum, verwijzing, getallen, veldtabellen, formulierwaarden | `app/js/fields.js` |
 | IndexedDB-verzoeken, database wissen, gekozen bestanden inlezen met een grenscontrole | `app/js/io.js` |
 | DOM-hulpen, afbeeldingen (`IMAGES`, `picture`) | `app/js/dom.js` |
-| Schermhulpen: formuliervelden, hints en fouten, bestandskiezers, nieuw wachtwoord, logboeklijst, getallen, naslagkaart | alleen `app/js/views/common.js` (`formInput`, `hintFor`, `knownError`, `workValue`, `focusFirstError`, `editForm`, `rowButton`, `filePicker`, `newPasswordFields`, `secretModeToggle`, `logList`, `count`, `referenceCard`); de wachtwoordmodus van het vergrendelscherm in `setLockedMode` (`views/unlock.js`) |
+| Schermhulpen: formuliervelden, hints en fouten, bestandskiezers, nieuw wachtwoord, logboeklijst, getallen, naslagkaart | alleen `app/js/views/common.js` (`formInput`, `hintFor`, `knownError`, `workValue`, `focusFirstError`, `editForm`, `rowButton`, `filePicker`, `newPasswordFields`, `secretModeToggle`, `logList`, `count`, `referenceCard`, `sinceOrFrom` voor "sinds" of "vanaf" bij een datum); de wachtwoordmodus van het vergrendelscherm in `setLockedMode` (`views/unlock.js`) |
 | Wat de schermen van de app krijgen (controller, `render`, `root`, `ui`) | `app/js/views/context.js`; een scherm importeert nooit `app.js` |
 | Schermwissels | `go` en `goSub` in `views/common.js`, `navigate` en `showScreen` in `controller.js` |
 | De app uit en in beeld | `appOutOfView` en `appInView` in `app.js` |
@@ -41,6 +41,9 @@ ziet. De eerste refactorstap was het
 | Laadschermen (tabblad, inhoud, leesfunctie, scherm eronder) en alle werkschermen | de registers `LOADED_SCREENS` en `SCREENS` in `app/js/screens.js`; de weergave in `LOADED_VIEWS` in `app.js`; openen alleen via `openLoaded(sub, doel)` |
 | NHG-tabellen en wetlijsten (codes, omschrijvingen, versies) | `app/naslag/*.js`, alleen via `app/js/naslag.js` (`table`, `codes`, `entry`, `text`) |
 | Opslag van de ingeladen naslag (ICPC, geneesmiddelen) | `NaslagStore` in `app/js/naslag.js`, een document per soort |
+| De keten van medicatieafspraken: welke afspraak geldt, welke volgt, wat vervalt | `app/js/medication.js` (`effectivePeriods`, `treatmentState`, `currentAgreement`, `focusAgreement`, `planSuccessor`, `plannedStop`, `sameStop`, `startAhead`) |
+| Een dosering keuren zoals opslaan dat doet (ook voor de voorvertoning) | `app/js/medication.js` (`checkDose`) |
+| Tekst binnen het vak | één regel `overflow-wrap: anywhere` op `body` in `app/css/app.css`; keuzelijsten korten af met "…" |
 | Grenzen in teksten | constanten als parameter in de tekst (`TEXT_LIMITS` in `views/common.js`) |
 | Regels in Python én JavaScript | gedeelde testgevallen in `tests/fixtures/regels.json` |
 
