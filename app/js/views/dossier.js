@@ -27,7 +27,8 @@ export function patientHeader(title, back) {
 // sluiten.
 export function closePatientBack() {
   return backLink(t('nav.patients'), () => {
-    ui.closedOpen = {}; ui.closing = false; ui.medicineQuery = ''; ui.medicineOpen = null; ui.medHypOpen = false; ui.medClosedOpen = false; ui.medProduct = null; app.say(null); app.closePatient();
+    ui.closedOpen = {}; ui.closing = false; ui.medicineQuery = ''; ui.medicineOpen = null; ui.medHypOpen = false; ui.medClosedOpen = false; ui.medProduct = null;
+    ui.medOverviewTab = 'medication'; ui.medTreatmentTab = 'agreements'; ui.rxPick = null; ui.rxAll = false; app.say(null); app.closePatient();
   }, t('nav.closePatient'));
 }
 

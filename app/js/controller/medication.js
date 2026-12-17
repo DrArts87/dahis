@@ -444,24 +444,46 @@ export class MedicationPart {
     return done && ok;
   }
 
-  // Een herdruk maakt geen nieuw verzoek; alleen de regel `print` bij elk
-  // verzoek van het blad, met de versie die herdrukt wordt.
-  async logReprint(requestIds) {
+  // Verstrekkingsverzoeken van de geopende patiënt (van één behandeling als
+  // `treatmentId` gegeven is), nieuwste eerst; bij gelijke datum het laatst
+  // opgeslagene eerst.
+  patientRequests(treatmentId = null) {
+    const patientId = this.state.openPatientId;
+    const list = this.state.medication.filter((it) => it.kind === REQUEST_KIND && it.valid !== false
+      && it.data.patient_id === patientId && (treatmentId === null || it.data.treatment_id === treatmentId));
+    return list.map((it, i) => [it, i])
+      .sort(([a, i], [b, j]) => (b.data.request_date || '').localeCompare(a.data.request_date || '') || j - i)
+      .map(([it]) => it);
+  }
+
+  // Opnieuw afdrukken: geen nieuw verzoek, alleen de regel `print` bij elk
+  // verzoek met de versie die herdrukt wordt. Daarna staat het blad klaar
+  // (medReprint) met vandaag als herdrukdatum.
+  async reprintPrescription(requestIds) {
     if (this.state.view !== 'ready') return false;
     const patientId = this.state.openPatientId;
     const ids = Array.isArray(requestIds) ? requestIds : [];
     const requests = ids.map((id) => this.state.medication.find((it) => it.id === id && it.kind === REQUEST_KIND));
-    if (!patientId || !requests.length || requests.some((r) => !r || !r.valid || r.data.patient_id !== patientId)) return false;
+    if (!patientId || !requests.length || requests.some((r) => !r || r.valid === false || r.data.patient_id !== patientId)) return false;
+    if (!this.prescriptionAllowed()) return false;
     const audit = requests.map((r) => ({ action: 'print', kind: REQUEST_KIND, record_id: r.id, version: r.version, patient_id: patientId }));
+    const sub = this.state.work.sub;
     let ok = false;
     const done = await this.guard(async (gen) => {
       await this.queue.run(this.session, (store, s, now) => V.auditTx(store, s, audit, { now }));
       this.alive(gen);
-      if (this.state.openPatientId !== patientId) return;
-      this.set({ lastFullCheckAt: this.session.lastFullCheckAt });
+      if (this.state.openPatientId !== patientId || this.state.work.sub !== sub) return;
+      this.set({ lastFullCheckAt: this.session.lastFullCheckAt, medReprint: { requestIds: ids.slice(), date: this.today() } });
       ok = true;
     });
     return done && ok;
+  }
+
+  // Na het opnieuw afdrukken: het blad weg, een melding.
+  finishReprint() {
+    if (!this.state.medReprint) return;
+    this.set({ medReprint: null });
+    this.say('rx.reprinted');
   }
 
   // Na het afdrukken: terug naar het medicatieoverzicht.

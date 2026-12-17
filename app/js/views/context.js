@@ -37,4 +37,8 @@ export const ui = {
   medClosedOpen: false,     // gestopte en afgelopen behandelingen uitgeklapt
   medProduct: null,         // gekozen product (momentopname) in het formulier
   medFree: false,           // middel als vrije tekst in het formulier
+  medOverviewTab: 'medication',  // medicatieoverzicht: medication | requests
+  medTreatmentTab: 'agreements', // behandeling: agreements | requests
+  rxPick: null,             // gekozen recept (verzoek-id) om opnieuw af te drukken
+  rxAll: false,             // tab Recepten: alle recepten in plaats van de laatste
 };

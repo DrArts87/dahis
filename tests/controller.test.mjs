@@ -3608,7 +3608,7 @@ const CLEARED = Object.freeze({
   patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
   dossier: [], medication: [], openItemId: null, itemForm: null, itemErrors: {},
   medTreatmentId: null, medForm: null, medErrors: {}, medWarning: null, medCancel: [], medHighlight: null, medStopped: null,
-  medRx: null, medBlocked: null,
+  medRx: null, medBlocked: null, medReprint: null,
   destroyedNumber: null, recentPatients: [], dossierLog: null, versions: null,
   backup: null, work: { tab: 'dossier', sub: 'search', form: null },
 });
@@ -3656,7 +3656,7 @@ async function filledApp() {
   Object.assign(again.state, {
     medTreatmentId: 'verzonnen', medForm: { mode: 'new', treatmentId: null, agreementId: null }, medErrors: { dose: 'med.error.number' },
     medWarning: { date: '2027-03-15', days: 14 }, medCancel: ['verzonnen'], medHighlight: 'verzonnen', medStopped: { treatmentId: 'verzonnen', reasonCode: '1' },
-    medRx: { agreementIds: ['verzonnen'], printed: null }, medBlocked: { saved: true, patient: ['city'], prescriber: [] },
+    medRx: { agreementIds: ['verzonnen'], printed: null }, medBlocked: { saved: true, patient: ['city'], prescriber: [] }, medReprint: { requestIds: ['verzonnen'], date: '2027-03-01' },
   });
   for (const key of Object.keys(CLEARED)) {
     assert.notDeepEqual(again.state[key], CLEARED[key], 'gevuld vóór het opruimen: ' + key);
@@ -4392,21 +4392,34 @@ test('herhaalrecept: actuele en geplande middelen met het vorige recept; ook van
   assert.equal(app.repeatRequests([]), false);
 });
 
-test('recept: een herdruk schrijft alleen een regel print bij het verzoek, geen nieuw verzoek', async () => {
-  const { app, patientId, episodeId } = await medicationApp('2027-03-01');
+test('recept: een herdruk schrijft alleen een regel print bij het verzoek, geen nieuw verzoek; recepten nieuwste eerst', async () => {
+  const { dev, app, patientId, episodeId } = await medicationApp('2027-03-01');
   await withAddress(app, patientId);
   assert.equal(app.showMedForm('new'), true);
   assert.equal(await app.saveAgreement({ product: MED_PRODUCT, dose: MED_DOSE, episode_id: episodeId, start_date: '2027-03-01' }, { prescription: true }), true);
   assert.equal(await app.savePrescription({ lines: [{ quantity: '30', duration_days: '30' }] }), true);
   const [request] = app.state.medication.filter((it) => it.kind === REQUEST_KIND);
   app.finishPrescription();
-  assert.equal(await app.logReprint([request.id]), true);
+  assert.equal(await app.reprintPrescription([request.id]), true);
+  assert.deepEqual(app.state.medReprint, { requestIds: [request.id], date: '2027-03-01' });
+  app.finishReprint();
+  assert.equal(app.state.medReprint, null);
   const prints = await printAudit(app);
   assert.deepEqual(prints.map((e) => [e.record_id, e.version]), [[request.id, 1], [request.id, 1]]);
   assert.equal(app.state.medication.filter((it) => it.kind === REQUEST_KIND).length, 1, 'geen nieuw verzoek');
-  assert.equal(await app.logReprint([]), false);
-  assert.equal(await app.logReprint([onlyGroup(app).chain[0].id]), false, 'alleen verzoeken');
-  assert.equal((await printAudit(app)).length, 2);
+  dev.now = new Date('2027-03-02T12:00:00.000Z');
+  assert.equal(app.openPrescription([onlyGroup(app).chain[0].id]), true);
+  assert.equal(await app.savePrescription({ lines: [{ quantity: '10', duration_days: '5' }] }), true);
+  const second = app.state.medRx.printed[0];
+  assert.equal(app.openPrescription([onlyGroup(app).chain[0].id]), true);
+  assert.equal(await app.savePrescription({ lines: [{ quantity: '12', duration_days: '6' }] }), true);
+  const third = app.state.medRx.printed[0];
+  app.finishPrescription();
+  assert.deepEqual(app.patientRequests().map((r) => r.id), [third, second, request.id], 'nieuwste eerst, bij gelijke datum het laatst opgeslagene');
+  assert.deepEqual(app.patientRequests('verzonnen'), []);
+  assert.equal(await app.reprintPrescription([]), false);
+  assert.equal(await app.reprintPrescription([onlyGroup(app).chain[0].id]), false, 'alleen verzoeken');
+  assert.equal((await printAudit(app)).length, 4, 'drie recepten en één herdruk');
 });
 
 test('recept: bij zo nodig is de hoeveelheid verplicht; de reden bij de wettelijke stoffen ook', async () => {

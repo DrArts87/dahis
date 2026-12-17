@@ -7,12 +7,13 @@ import { el } from '../dom.js';
 import { t } from '../i18n.js';
 import { formatDate } from '../patient.js';
 import {
-  MED_ERRORS, doseText, proposedDuration, quantityFor, prescriptionStart, unitText,
+  MED_ERRORS, amountWithWords, doseText, proposedDuration, quantityFor, prescriptionStart, unitText,
 } from '../medication.js';
 import { app, k, render, ui } from './context.js';
 import {
-  backLink, button, focusFirstError, formInput, knownError, openPrintDialog, page, workValue,
+  backLink, button, focusFirstError, formInput, knownError, openPrintDialog, page, rowButton, workValue,
 } from './common.js';
+import { symbol } from '../dom.js';
 import { patientHeader } from './dossier.js';
 import { durationText, prescriptionSheets } from './rxsheet.js';
 
@@ -266,4 +267,100 @@ export function repeatChoiceScreen() {
     ],
     navbar: true,
   });
+}
+
+// --- Recepten: lijsten en opnieuw afdrukken -------------------------------------------------
+
+// RECENT_REQUESTS: zoveel recepten toont de tab Recepten van het
+// medicatieoverzicht, tot Alle tonen.
+export const RECENT_REQUESTS = 10;
+
+// "01-03-2027 · 90 tabletten voor 90 dagen"; op een Opiumwetrecept ook in
+// letters.
+function requestLine(request, agreement) {
+  const r = request.data;
+  const opium = Boolean(agreement && agreement.data.product.opium === true);
+  const n = opium ? amountWithWords(r.quantity) : String(r.quantity);
+  const what = n + ' ' + unitText(r.unit, r.unit_version, r.quantity !== 1);
+  return formatDate(r.request_date) + ' · '
+    + (r.duration_days ? t('rx.forDays', { what, days: durationText(r.duration_days) }) : what);
+}
+
+function warnNote() {
+  return el('section', { class: 'note warn' },
+    el('p', { class: 'strong' }, t('overview.warnTitle')),
+    el('p', {}, t('overview.warnText')));
+}
+
+// Tab Recepten van een behandeling: kies een recept en druk het opnieuw af.
+// Het nieuwste staat gekozen.
+export function treatmentRequests(group) {
+  const requests = app.patientRequests(group.treatmentId);
+  if (!requests.length) return el('p', { class: 'muted' }, t('rx.none'));
+  const picked = requests.find((r) => r.id === ui.rxPick) || requests[0];
+  const reprint = app.state.medReprint;
+  const print = async () => {
+    app.say(null);
+    if (!(await app.reprintPrescription([picked.id]))) return;
+    render();
+    openPrintDialog('med-treatment', () => app.finishReprint());
+  };
+  const items = reprint ? reprint.requestIds.map((id) => app.state.medication.find((it) => it.id === id)).filter(Boolean)
+    .map((request) => ({ request, agreement: app.agreementById(request.data.agreement_id) })).filter((it) => it.agreement) : [];
+  return [
+    el('div', { class: 'no-print' },
+      el('section', { class: 'card' }, el('ul', { class: 'list dossier medication' }, requests.map((r) => {
+        const a = app.agreementById(r.data.agreement_id);
+        return el('li', { class: r === picked ? 'highlight' : null },
+          rowButton(() => { ui.rxPick = r.id; render(); }, el('span', { class: 'stack' },
+            el('span', { class: 'title' }, requestLine(r, a)),
+            a ? el('span', { class: 'detail' }, t('rx.withDose', { dose: doseText(a.data.dose) })) : null,
+            r.data.pharmacy ? el('span', { class: 'detail' }, t('rx.sheet.pharmacy') + ': ' + r.data.pharmacy) : null),
+          null, { pressed: r === picked }));
+      }))),
+      button(t('rx.reprint'), print, 'primary', { disabled: app.state.busy || Boolean(reprint) }),
+      warnNote()),
+    items.length ? prescriptionSheets(items, { signature: 'printed', reprintDate: reprint.date }) : null,
+  ];
+}
+
+// Tab Recepten van het medicatieoverzicht: de laatste recepten, nieuwste
+// eerst. Aanvinken om te herhalen (alleen bij een actueel of gepland
+// middel); een tik op de regel opent het recept in de behandeling.
+export function overviewRequests() {
+  const all = app.patientRequests();
+  if (!all.length) return el('p', { class: 'muted' }, t('rx.none'));
+  const shown = ui.rxAll ? all : all.slice(0, RECENT_REQUESTS);
+  const repeatable = new Set(app.repeatChoices().map((c) => c.group.treatmentId));
+  const chosen = all.filter((r) => repeatable.has(r.data.treatment_id) && workValue('rxsel-', r.id, {}) === 'true');
+  const open = (r) => { ui.medTreatmentTab = 'requests'; ui.rxPick = r.id; app.say(null); app.showTreatment(r.data.treatment_id); };
+  return [
+    button(t('rx.repeatSelected', { n: chosen.length }), () => app.repeatRequests(chosen.map((r) => r.id)), 'primary',
+      { disabled: app.state.busy || chosen.length === 0 }),
+    el('section', { class: 'card' }, el('ul', { class: 'list dossier medication rx-list' }, shown.map((r) => {
+      const a = app.agreementById(r.data.agreement_id);
+      const can = repeatable.has(r.data.treatment_id);
+      const id = 'rxsel-' + r.id;
+      return el('li', { class: can ? null : 'muted-row' },
+        el('input', {
+          id, type: 'checkbox', disabled: !can, checked: can && workValue('rxsel-', r.id, {}) === 'true',
+          'aria-label': t('rx.select', { name: a ? a.data.product.name : '' }),
+          onchange: (event) => { app.setWorkField(id, String(event.target.checked)); render(); },
+        }),
+        rowButton(() => open(r), [
+          el('span', { class: 'stack' },
+            el('span', { class: 'title' }, a ? a.data.product.name : t('rx.unknown'), ' ', a ? opiumTag(a) : null),
+            el('span', { class: 'detail' }, [requestLine(r, a), can ? null : t('rx.notRepeatable')].filter(Boolean).join(' · '))),
+          symbol('i-chev', 'chev'),
+        ]));
+    }))),
+    all.length > shown.length ? button(t('rx.showAll', { n: all.length }), () => { ui.rxAll = true; render(); }, 'secondary') : null,
+    el('p', { class: 'hint' }, t('rx.listHint')),
+  ];
+}
+
+// "01-03-2027 · 90 tabletten" bij de actuele afspraak.
+export function lastRequestText(request) {
+  const r = request.data;
+  return formatDate(r.request_date) + ' · ' + r.quantity + ' ' + unitText(r.unit, r.unit_version, r.quantity !== 1);
 }

@@ -496,6 +496,16 @@ ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
 /* --- Recept (F4) ---------------------------------------------------------------------- */
 .rx-line .dayparts, .rx-all { align-items: end; }
 .btn-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.tabs { display: flex; margin: -4px 0 14px; border-bottom: 1px solid var(--border); }
+.tabs .tab {
+  flex: 1; min-height: 44px; padding: 10px 4px; border: 0; border-bottom: 3px solid transparent; background: none;
+  color: var(--muted); font: inherit; cursor: pointer;
+}
+.tabs .tab.on { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
+.rx-list li { display: flex; align-items: center; gap: 10px; }
+.rx-list li > input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; margin: 0 0 0 4px; flex: none; }
+.rx-list li > .row-btn { flex: 1; min-width: 0; }
+.rx-list li.muted-row .title { color: var(--muted); }
 label.check .detail { display: block; color: var(--muted); font-size: 0.9rem; font-weight: 400; }
 fieldset.radios { border: 0; margin: 12px 0 0; padding: 0; }
 fieldset.radios legend { padding: 0; font-weight: 600; }

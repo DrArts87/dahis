@@ -172,6 +172,15 @@ export function knownError(list, fallback) {
 // logboek en het sluiten van het afdrukvenster (of het verlaten van het
 // scherm); anders geeft afdrukken een leeg blad. app.js trekt de vrijgave in
 // bij elk ander scherm (printAllowed).
+// Tabbladen boven een scherm: tekst met een streep onder het actieve.
+// `tabs`: [[waarde, tekstsleutel]].
+export function tabBar(tabs, current, select) {
+  return el('div', { class: 'tabs', role: 'tablist' }, tabs.map(([value, label]) => el('button', {
+    type: 'button', role: 'tab', class: value === current ? 'tab on' : 'tab', 'aria-selected': String(value === current),
+    onclick: () => { if (value !== current) select(value); },
+  }, t(label))));
+}
+
 export function allowPrint(on) {
   document.body.classList.toggle('print-ok', on);
 }
@@ -431,10 +440,13 @@ export function onTab() {
 // Knop over de hele regel van een lijst. Een regel die opent of dichtklapt
 // (`expanded` true of false) blijft ook tijdens een handeling bruikbaar;
 // een regel die naar een ander scherm of gegeven gaat niet.
-export function rowButton(onclick, content, expanded = null) {
+// `pressed`: een regel die je kiest (true/false), zoals een recept om
+// opnieuw af te drukken.
+export function rowButton(onclick, content, expanded = null, { pressed = null } = {}) {
   return el('button', {
     type: 'button', class: 'row-btn',
     'aria-expanded': expanded === null ? null : String(expanded),
+    'aria-pressed': pressed === null ? null : String(pressed),
     disabled: expanded === null ? app.state.busy : null,
     onclick,
   }, content);

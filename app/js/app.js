@@ -149,12 +149,13 @@ let lastFormKey = null;
 
 // Blijft de vrijgave voor het afdrukken staan? Alleen op het scherm dat de
 // regel `print` schreef: het overzicht na bevestigen, het receptscherm na
-// het opslaan van het recept.
+// het opslaan van het recept, de behandeling bij opnieuw afdrukken.
 function printAllowed() {
   const s = app.state;
   if (s.view !== 'ready') return false;
   if (s.work.sub === 'overview') return !ui.printAsk;
   if (s.work.sub === 'med-prescription') return Boolean(s.medRx && s.medRx.printed);
+  if (s.work.sub === 'med-treatment') return Boolean(s.medReprint);
   return false;
 }
 

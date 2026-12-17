@@ -1352,6 +1352,74 @@ test('herhaalrecept op het scherm: kiezen, waarden van het vorige recept, één 
   }
 });
 
+test('tabbladen Recepten: laatste tien, aanvinken en herhalen, opnieuw afdrukken in de behandeling', async () => {
+  const { dev, app, episodeId } = await medicationSession('recepten-tab');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    const patientId = app.state.openPatientId;
+    assert(await app.updatePatient(patientId, Object.assign({}, MED_PATIENT, { address: 'Proefstraat 3', postcode: '9999 ZZ', city: 'Teststad' })), 'adres');
+    const ids = [];
+    for (const product of [MED_B, MED_C]) {
+      app.showMedication();
+      assert(app.showMedForm('new'), 'formulier nieuw');
+      assert(await app.saveAgreement({ product, dose: doseTimes(1), episode_id: episodeId, start_date: MED_TODAY }), 'opgeslagen');
+      ids.push(app.state.medication.find((it) => it.data.product && it.data.product.name === product.name).id);
+    }
+    for (let n = 1; n <= 11; n++) {
+      assert(app.openPrescription([ids[n === 11 ? 1 : 0]]), 'recept ' + n);
+      assert(await app.savePrescription({ lines: [{ quantity: String(n), duration_days: String(n) }], pharmacy: 'Testapotheek' }), 'opslaan ' + n);
+      app.finishPrescription();
+    }
+    ui.medOverviewTab = 'requests';
+    box.replaceChildren(screenOf().node);
+    let screen = { text: box.textContent.replace(/\s+/g, ' ') };
+    has(screen, 'Geselecteerde herhalen (0)', 'knop');
+    has(screen, '01-03-2027 · 11 tabletten voor 11 dagen', 'nieuwste eerst');
+    has(screen, 'Alle tonen (11)', 'meer dan tien');
+    assert(box.querySelectorAll('.rx-list li').length === 10, 'de laatste tien');
+    const newest = app.patientRequests()[0];
+    const check = box.querySelector('#rxsel-' + newest.id);
+    check.checked = true;
+    check.dispatchEvent(new Event('change', { bubbles: true }));
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Geselecteerde herhalen (1)', 'telt mee');
+    Array.from(box.querySelectorAll('button')).find((b) => b.textContent.startsWith('Alle tonen')).click();
+    box.replaceChildren(screenOf().node);
+    assert(box.querySelectorAll('.rx-list li').length === 11, 'alle recepten');
+    Array.from(box.querySelectorAll('button')).find((b) => b.textContent.startsWith('Geselecteerde herhalen')).click();
+    assert(app.state.work.sub === 'med-prescription' && app.state.medRx.repeat, 'herhaalrecept');
+    assert(app.state.medRx.agreementIds[0] === ids[1], 'de afspraak van het gekozen recept');
+    // Een tik op een recept: de behandeling, tab Recepten, met dat recept gekozen.
+    app.showMedication();
+    box.replaceChildren(screenOf().node);
+    box.querySelector('.rx-list li:nth-child(2) .row-btn').click();
+    assert(app.state.work.sub === 'med-treatment', 'behandeling');
+    box.replaceChildren(screenOf().node);
+    screen = { text: box.textContent.replace(/\s+/g, ' ') };
+    has(screen, 'Opnieuw afdrukken', 'knop');
+    has(screen, 'bij 1 maal daags 1 tablet', 'dosering');
+    const picked = box.querySelector('.row-btn[aria-pressed="true"]');
+    assert(picked && picked.textContent.includes('10 tabletten voor 10 dagen'), 'gekozen recept: ' + (picked ? picked.textContent : 'geen'));
+    assert(await app.reprintPrescription([ui.rxPick]), 'herdruk vastgelegd');
+    box.replaceChildren(screenOf().node);
+    const sheet = box.querySelector('.rx-sheet');
+    assert(sheet && sheet.textContent.includes('Herdruk, vervangt het recept van 01-03-2027'), 'herdrukblad');
+    app.finishReprint();
+    ui.medTreatmentTab = 'agreements';
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent.replace(/\s+/g, ' ') }, 'Laatste recept01-03-2027 · 10 tabletten', 'bij de afspraak');
+  } finally {
+    ui.medOverviewTab = 'medication';
+    ui.medTreatmentTab = 'agreements';
+    ui.rxPick = null;
+    ui.rxAll = false;
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});
+
 test('receptbladen: gewone middelen samen, Opiumwet op een eigen blad; herdruk met drie datums', async () => {
   const { dev, app, episodeId } = await medicationSession('recept-blad');
   const box = document.createElement('div');
