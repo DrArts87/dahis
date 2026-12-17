@@ -3,7 +3,7 @@
 import { el, symbol, picture } from '../dom.js';
 import { t } from '../i18n.js';
 import { MIN_PASSWORD_LENGTH, MAX_BACKUP_BYTES } from '../crypto.js';
-import { EARLIEST_DATE } from '../fields.js';
+import { EARLIEST_DATE, formatDate } from '../fields.js';
 import { LISTS_VERSION, LISTS_SOURCES } from '../wetlijsten.js';
 import { app, k, render, root, ui } from './context.js';
 import { activateUpdate, install, sw } from '../update.js';
@@ -81,6 +81,11 @@ export function seconds(ms, digits = 1) {
 export function dateTime(ms) {
   if (ms === null || ms === undefined) return t('check.never');
   return new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms));
+}
+
+// "sinds" voor wat al geldt (vandaag of eerder), "vanaf" voor wat nog moet beginnen.
+export function sinceOrFrom(iso, today = app.today()) {
+  return t(iso > today ? k('date.from') : k('date.since'), { date: formatDate(iso) });
 }
 
 export function lastCheckText() {

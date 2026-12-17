@@ -14,7 +14,7 @@ import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
 import {
   backLink, button, count, editForm, focusFirstError, formInput, hintFor, knownError, kv, openPatient, page, rowButton,
-  workValue,
+  sinceOrFrom, workValue,
 } from './common.js';
 import { closePatientBack, itemRow, patientHeader, versionsButton } from './dossier.js';
 import { standText } from './naslag.js';
@@ -148,7 +148,7 @@ function currentRow(group, today) {
   const cur = currentAgreement(group, today);
   const next = nextPlanned(group, today);
   return treatmentRow(group, today, [
-    doseText(cur.data.dose) + ' · ' + t('dossier.since', { date: formatDate(cur.from) }),
+    doseText(cur.data.dose) + ' · ' + sinceOrFrom(cur.from, today),
     next ? plannedText(next) : null,
   ]);
 }
@@ -270,7 +270,7 @@ function entryStatus(entry, today, cancelled) {
 function periodText(entry) {
   // Op de eigen ingangsdatum vervangen: geldt geen dag, dus alleen die datum.
   if (entry.to !== null && entry.to < entry.from) return formatDate(entry.from);
-  if (entry.stopped || entry.to === null) return t('med.fromDate', { date: formatDate(entry.from) });
+  if (entry.stopped || entry.to === null) return t('date.from', { date: formatDate(entry.from) });
   return formatDate(entry.from) + ' – ' + formatDate(entry.to);
 }
 
@@ -691,7 +691,7 @@ export function stopFormScreen() {
     body: editForm(save, [
       el('section', { class: 'card' },
         el('p', { class: 'strong' }, productName(saved.data)),
-        el('p', { class: 'muted' }, doseText(saved.data.dose) + ' · ' + t('dossier.since', { date: formatDate(saved.data.start_date) })),
+        el('p', { class: 'muted' }, doseText(saved.data.dose) + ' · ' + sinceOrFrom(saved.data.start_date)),
         next ? el('p', { class: 'muted' }, plannedText(next)) : null),
       el('section', { class: 'card form-group' },
         el('h3', {}, t('med.stop')),

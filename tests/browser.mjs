@@ -23,6 +23,7 @@ import { doseText } from '../app/js/medication.js';
 import { bindViews, ui } from '../app/js/views/context.js';
 import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
+import { sinceOrFrom } from '../app/js/views/common.js';
 import { versionsScreen } from '../app/js/views/dossier.js';
 
 const PASSWORD = 'correct paard batterij nietje';
@@ -785,7 +786,7 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
     has(s, 'Gepland vanaf 15-03-2027: ' + doseText(doseTimes(3)), 'het formulier noemt de wijziging die vervalt');
     has(s, 'De stopdatum ligt in de toekomst: 05-03-2027, over 4 dagen.', 'waarschuwing noemt de stopdatum');
     has(s, 'Ja, deze stopdatum klopt', 'bevestiging noemt de stopdatum');
-    assert(!s.node.textContent.includes('ingangsdatum'), 'het stopformulier noemt geen ingangsdatum');
+    hasNot(s, 'ingangsdatum', 'het stopformulier noemt geen ingangsdatum');
     assert(!(await app.saveAgreement({ start_date: '2027-02-20', reason_code: '1' })), 'stopdatum vóór de ingang');
     has(screenOf(), 'De stopdatum ligt vóór de ingangsdatum van de afspraak.', 'de fout noemt de stopdatum');
     assert(await app.saveAgreement({ start_date: '2027-03-05', reason_code: '1', confirm_start: '2027-03-05', confirm_cancel: [plannedC] }), 'stoppen');
@@ -864,6 +865,32 @@ test('medicatie op het scherm: de voorvertoning van de dosering blijft leeg tot 
   } finally {
     box.remove();
     await medicationCleanup(dev, app);
+  }
+});
+
+test('sinds of vanaf: sinds tot en met vandaag, vanaf voor een latere datum', () => {
+  assert(sinceOrFrom('2027-02-28', '2027-03-01') === 'sinds 28-02-2027', 'gisteren');
+  assert(sinceOrFrom('2027-03-01', '2027-03-01') === 'sinds 01-03-2027', 'vandaag');
+  assert(sinceOrFrom('2027-03-02', '2027-03-01') === 'vanaf 02-03-2027', 'morgen');
+});
+
+test('medicatie op het scherm: een behandeling die later begint, staat in het stopformulier als vanaf', async () => {
+  const { dev, app, episodeId } = await medicationSession('med-vanaf');
+  try {
+    assert(await startMed(app, { episode_id: episodeId, start_date: '2027-03-15', confirm_start: '2027-03-15' }), 'later starten');
+    app.showTreatment(treatmentIdOf(app, MED_B.name));
+    assert(app.showMedForm('stop'), 'formulier stoppen');
+    let s = screenOf();
+    has(s, doseText(doseTimes(1)) + ' · vanaf 15-03-2027', 'nog niet begonnen');
+    hasNot(s, 'sinds', 'geen sinds bij een latere datum');
+    dev.setToday('2027-03-15');
+    s = screenOf();
+    has(s, doseText(doseTimes(1)) + ' · sinds 15-03-2027', 'op de ingangsdatum');
+    dev.setToday(MED_TODAY);
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
   }
 });
 

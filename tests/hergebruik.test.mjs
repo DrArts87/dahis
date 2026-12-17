@@ -288,3 +288,10 @@ test('schermhulpen staan alleen in views/common.js', () => {
     }
   }
 });
+
+test('sinds of vanaf bij een begindatum alleen via sinceOrFrom in views/common.js', () => {
+  for (const s of SOURCES) {
+    if (s.name === 'views/common.js') continue;
+    assert.ok(!s.text.includes("'date.since'"), s.name + ': eigen keuze tussen sinds en vanaf');
+  }
+});

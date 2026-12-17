@@ -6,7 +6,7 @@ import { MULTIPLE_BIRTH, displayName, formatDate, PATIENT_KIND } from '../patien
 import { RETENTION_YEARS, MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, overviewNameData, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL } from '../dossier.js';
 import { AGREEMENT_KIND, REQUEST_KIND, doseText, reasonText } from '../medication.js';
 import { app, k, render, ui } from './context.js';
-import { NAV, auditLabel, backLink, button, dateTime, editForm, emptyState, field, focusFirstError, form, formInput, go, goSub, header, knownError, listItem, logList, openPatient, page, rowButton, value, workValue } from './common.js';
+import { NAV, auditLabel, backLink, button, dateTime, editForm, emptyState, field, focusFirstError, form, formInput, go, goSub, header, knownError, listItem, logList, openPatient, page, rowButton, sinceOrFrom, value, workValue } from './common.js';
 import { RELATION_LABEL, codeLabel, patientLine, searchScreen } from './patients.js';
 
 const KIND_LABEL = { [MED_KIND]: k('dossier.kind.med'), [OTHER_KIND]: k('dossier.kind.other') };
@@ -48,7 +48,7 @@ function flagIcon(on, label = true) {
 function sinceText(d) {
   return d.end_date
     ? formatDate(d.start_date) + ' – ' + formatDate(d.end_date)
-    : t('dossier.since', { date: formatDate(d.start_date) });
+    : sinceOrFrom(d.start_date);
 }
 
 function hypDetail(it) {

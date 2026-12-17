@@ -443,6 +443,8 @@ export default Object.freeze({
   'restore.doneBackup': 'Maak daarna een nieuwe back-up: die hoort bij deze installatie.',
 
   // Dossier (fase 2, E3)
+  'date.since': 'sinds {date}',
+  'date.from': 'vanaf {date}',
   'dossier.title': 'Dossier',
   'dossier.allPersonal': 'Alle persoonsgegevens en wijzigen',
   'dossier.hypersensitivities': 'Overgevoeligheden',
@@ -455,7 +457,6 @@ export default Object.freeze({
   'dossier.addHypersensitivity': 'Overgevoeligheid toevoegen',
   'dossier.addEpisode': 'Episode toevoegen',
   'dossier.closedCount': 'Afgesloten ({n})',
-  'dossier.since': 'sinds {date}',
   'dossier.attention': 'Attentievlag',
   'dossier.kind': 'Soort',
   'dossier.kind.med': 'Medicatie',
@@ -752,7 +753,6 @@ export default Object.freeze({
   'med.status.planned': 'gepland',
   'med.status.stopped': 'gestopt',
   'med.status.current': 'actueel',
-  'med.fromDate': 'vanaf {date}',
   'med.reasonLine': 'reden: {reason}',
   'med.started': 'gestart',
   'med.treatment': 'Med. afspraak',
