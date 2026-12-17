@@ -214,7 +214,7 @@ function joinName(prefix, family) {
   return [prefix, family].filter(Boolean).join(' ');
 }
 
-function initialsOf(data) {
+export function initialsOf(data) {
   if (data.initials) return data.initials;
   if (!data.given_names) return '';
   return data.given_names.split(' ').filter(Boolean).map((p) => p.charAt(0).toUpperCase() + '.').join('');

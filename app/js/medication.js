@@ -15,14 +15,16 @@
 // eenheid. Alleen de gegevens, in verwerkte vorm.
 // De omschrijvingen staan in i18n/nl.js.
 //
-// De app rekent alleen de hoeveelheid uit (dosering × duur, niet afgerond,
-// besluit V2), nooit de dosis: geen doseeradvies of medicatiebewaking (MDR).
+// De app rekent alleen de hoeveelheid uit (dosering × duur, naar boven
+// afgerond op hele stuks), nooit de dosis: geen doseeradvies of medicatiebewaking (MDR).
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1).
 import { t } from './i18n.js';
 import { CURRENT, codes, entry, text as naslagText } from './naslag.js';
 import {
   own, isDataObject as isObject, readText, readDate, readRef, readAmount, readWhole, readVersion, addDays, daysBetween, formatAmount,
 } from './fields.js';
+import { PATIENT_FIELDS, surname, initialsOf } from './patient.js';
+import { PRESCRIBER_KEYS } from './prescriber.js';
 
 // Gedeeld (fields.js); hier ook te importeren.
 export { formatAmount };
@@ -82,6 +84,10 @@ export const MAX_AMOUNT = 10000;
 export const MAX_QUANTITY = 100000;
 export const MAX_TIMES = 24;
 export const MAX_DURATION_DAYS = 366;
+// Verstrekkingsduur bij een afspraak zonder einddatum en zonder vorig recept.
+export const DEFAULT_DURATION_DAYS = 30;
+// De apotheek op het verzoek is een momentopname van die van de patiënt.
+const MAX_PHARMACY = PATIENT_FIELDS.find((f) => f.field === 'pharmacy').max;
 const MAX_SUBSTANCES = 20;
 export const DOSE_TYPES = Object.freeze(['frequency', 'dayparts']);
 // Tijdseenheden van de frequentie: een selectie uit NHG-Tabel 25 versie 12
@@ -117,6 +123,7 @@ const ERR = Object.freeze({
   dayparts: k('med.error.dayparts'),
   unit: k('med.error.unit'),
   reasonRequired: k('med.error.reasonRequired'),
+  reasonOnPrescription: k('med.error.reasonOnPrescription'),
   reasonNotAllowed: k('med.error.reasonNotAllowed'),
   reasonText: k('med.error.reasonText'),
   notWhenStopped: k('med.error.notWhenStopped'),
@@ -369,7 +376,8 @@ export function validateAgreement(input, ctx = {}) {
 // ctx.today begrenst de datum; ctx.agreement ({id, data, valid?}) is de
 // afspraak: zelfde patiënt en behandeling, niet gestaakt, zelf geldig volgens
 // validateAgreement (met dosering), en dezelfde eenheid (met tabelversie) als
-// de dosering.
+// de dosering. Bij een stof waarvoor de wet de reden op het recept eist
+// (`product.reason_required`), moet `reason_on_prescription` aan staan.
 export function validateRequest(input, ctx = {}) {
   const src = isObject(input) ? input : {};
   const c = new Collector();
@@ -380,9 +388,14 @@ export function validateRequest(input, ctx = {}) {
   c.date(out, src, 'request_date', { required: true });
   if (ctx.today && out.request_date && out.request_date > ctx.today) c.fail('request_date', ERR.requestFuture);
   c.amount(out, src, 'quantity', MAX_QUANTITY, { required: true });
+  // Een nieuw verzoek (met ctx.today) vraagt hele stuks; opgeslagen
+  // verzoeken met decimalen blijven leesbaar.
+  if (ctx.today && out.quantity !== undefined && !Number.isInteger(out.quantity)) c.fail('quantity', ERR.whole);
   c.unit(out, src);
   c.whole(out, src, 'duration_days', 1, MAX_DURATION_DAYS);
+  c.text(out, src, 'pharmacy', MAX_PHARMACY);
   c.text(out, src, 'pharmacy_note', 200);
+  if (own(src, 'reason_on_prescription') === true) out.reason_on_prescription = true;
   if (out.agreement_id && ctx.agreement !== undefined) {
     const a = ctx.agreement;
     if (!a || a.id !== out.agreement_id || !isObject(a.data)
@@ -399,10 +412,15 @@ export function validateRequest(input, ctx = {}) {
       const checked = a.valid === false ? null : validateAgreement(a.data).data;
       if (!checked || !checked.dose) {
         c.fail('agreement_id', ERR.agreementUnreadable);
-      } else if (out.unit && (checked.dose.unit !== out.unit || checked.dose.unit_version !== out.unit_version)) {
-        // Zelfde eenheid als de dosering, zodat de hoeveelheid en de
-        // berekening over hetzelfde gaan.
-        c.fail('unit', ERR.unitMismatch);
+      } else {
+        if (out.unit && (checked.dose.unit !== out.unit || checked.dose.unit_version !== out.unit_version)) {
+          // Zelfde eenheid als de dosering, zodat de hoeveelheid en de
+          // berekening over hetzelfde gaan.
+          c.fail('unit', ERR.unitMismatch);
+        }
+        if (checked.product && checked.product.reason_required && !out.reason_on_prescription) {
+          c.fail('reason_on_prescription', ERR.reasonOnPrescription);
+        }
       }
     }
   }
@@ -534,23 +552,91 @@ export function dailyAmount(dose) {
   return d ? d.num / d.den / 1000 : null;
 }
 
-// Hoeveelheid voor `days` dagen: dosering × duur, niet afgerond,
-// in de eenheid van de dosering. null bij staken, zonder dosering, bij een
-// eenheid zonder G-Standaardeenheid of hoeveelheid (de arts vult zelf in), of
-// een ongeldige duur, en bij zo nodig: hoeveel er nodig is, weet alleen
-// de arts. Alleen bij 'per week' kan de uitkomst een breuk zijn;
-// die wordt op drie decimalen weergegeven. Ook null als de uitkomst niet in
-// een verstrekkingsverzoek past (0 na weergave, of meer dan MAX_QUANTITY):
-// dan vult de arts de hoeveelheid zelf in.
+// Hoeveelheid voor `days` dagen: dosering × duur, naar boven afgerond op
+// een geheel getal (ook bij een eenheid als milliliter: de apotheek telt in
+// hele eenheden), in de eenheid van de dosering. null bij staken, zonder
+// dosering, bij een eenheid zonder G-Standaardeenheid of hoeveelheid (de
+// arts vult zelf in), bij een ongeldige duur, en bij zo nodig: hoeveel er
+// nodig is, weet alleen de arts. Ook null als de uitkomst meer is dan
+// MAX_QUANTITY: dan vult de arts de hoeveelheid zelf in.
 export function quantityFor(dose, days) {
   if (!isObject(dose) || dose.as_needed || !unitCountable(dose.unit, dose.unit_version)) return null;
   if (!Number.isSafeInteger(days) || days < 1 || days > MAX_DURATION_DAYS) return null;
   const d = dailyMilli(dose);
   if (!d) return null;
-  const total = d.num * days;
-  const milli = total % d.den === 0 ? total / d.den : Math.round(total / d.den);
-  if (milli <= 0 || milli > MAX_QUANTITY * 1000) return null;
-  return milli / 1000;
+  const quantity = Math.ceil((d.num * days) / (d.den * 1000));
+  if (quantity <= 0 || quantity > MAX_QUANTITY) return null;
+  return quantity;
+}
+
+// De voorgestelde verstrekkingsduur bij een afspraak, op `today`:
+// - de duur van het vorige recept als die er is (herhaalrecept);
+// - anders bij een einddatum de dagen van de ingangsdatum tot en met de
+//   einddatum;
+// - anders DEFAULT_DURATION_DAYS.
+// Nooit voorbij de einddatum: de duur telt vanaf de ingangsdatum, of vanaf
+// vandaag als de afspraak al loopt. null als de afspraak voorbij is of
+// geen bruikbare datums heeft.
+export function proposedDuration(agreement, today, previousDays = null) {
+  if (!isObject(agreement) || !agreement.start_date) return null;
+  const from = agreement.start_date > today ? agreement.start_date : today;
+  const wanted = Number.isSafeInteger(previousDays) && previousDays >= 1 ? previousDays
+    : agreement.end_date ? daysBetween(agreement.start_date, agreement.end_date) + 1
+      : DEFAULT_DURATION_DAYS;
+  const left = agreement.end_date ? daysBetween(from, agreement.end_date) + 1 : Infinity;
+  const days = Math.min(wanted, left, MAX_DURATION_DAYS);
+  return days >= 1 ? days : null;
+}
+
+// --- Recept ------------------------------------------------------------------------------
+
+const ONES = ['', 'een', 'twee', 'drie', 'vier', 'vijf', 'zes', 'zeven', 'acht', 'negen',
+  'tien', 'elf', 'twaalf', 'dertien', 'veertien', 'vijftien', 'zestien', 'zeventien', 'achttien', 'negentien'];
+const TENS = ['', '', 'twintig', 'dertig', 'veertig', 'vijftig', 'zestig', 'zeventig', 'tachtig', 'negentig'];
+
+function belowHundred(n) {
+  if (n < 20) return ONES[n];
+  const unit = n % 10;
+  if (!unit) return TENS[Math.floor(n / 10)];
+  // Trema als "en" op een e volgt: tweeëntwintig, drieëndertig.
+  const and = ONES[unit].endsWith('e') ? 'ën' : 'en';
+  return ONES[unit] + and + TENS[Math.floor(n / 10)];
+}
+
+function belowThousand(n) {
+  const hundreds = Math.floor(n / 100);
+  const rest = belowHundred(n % 100);
+  if (!hundreds) return rest;
+  return (hundreds === 1 ? '' : ONES[hundreds]) + 'honderd' + rest;
+}
+
+// Een geheel getal van 1 tot en met MAX_QUANTITY in letters, zoals de
+// Opiumwet op het recept vraagt ("twintig", "honderdvijfentwintig",
+// "tweeduizend vijfhonderd"); na "duizend" een spatie (Taalunie). null
+// voor iets anders.
+export function amountInWords(n) {
+  if (!Number.isSafeInteger(n) || n < 1 || n > MAX_QUANTITY) return null;
+  const thousands = Math.floor(n / 1000);
+  const rest = belowThousand(n % 1000);
+  if (!thousands) return rest;
+  const head = (thousands === 1 ? '' : belowThousand(thousands)) + 'duizend';
+  return rest ? head + ' ' + rest : head;
+}
+
+// De gegevens die op een recept verplicht zijn en ontbreken, als veldnamen
+// van patiënt en voorschrijver; leeg als alles er is. Een recept zonder deze
+// gegevens wordt geweigerd, daarom gaat het receptscherm dan niet open.
+// `patient` en `prescriber` zijn de gelezen gegevens (readPatient,
+// readPrescriber).
+export function prescriptionBlockers(patient, prescriber) {
+  const p = isObject(patient) ? patient : {};
+  const v = isObject(prescriber) ? prescriber : {};
+  const filled = (value) => typeof value === 'string' && value !== '';
+  const patientMissing = [
+    ['family_name', surname(p)], ['initials', initialsOf(p)], ['birth_date', p.birth_date],
+    ['address', p.address], ['postcode', p.postcode], ['city', p.city],
+  ].filter(([, value]) => !filled(value)).map(([field]) => field);
+  return { patient: patientMissing, prescriber: PRESCRIBER_KEYS.filter((key) => !filled(v[key])) };
 }
 
 // --- Effectieve periode ----------------------------------------------------------------

@@ -702,6 +702,7 @@ export default Object.freeze({
   'med.error.requestFuture': 'De datum van het recept ligt in de toekomst.',
   'med.error.dayparts': 'Vul minstens één dagdeel in.',
   'med.error.unit': 'Kies een eenheid uit de lijst.',
+  'med.error.reasonOnPrescription': 'Bij dit middel is de reden op het recept wettelijk verplicht.',
   'med.error.reasonRequired': 'Kies een reden van wijzigen of stoppen.',
   'med.error.reasonNotAllowed': 'Een reden hoort alleen bij wijzigen of stoppen.',
   'med.error.reasonText': 'Bij de reden overig is een toelichting verplicht.',

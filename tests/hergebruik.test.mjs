@@ -54,6 +54,8 @@ const SINGLE_HOME = [
   [/function hasSuccessor\(/, 'medication.js'],
   [/function sameProduct\(/, 'medication.js'],
   [/function maxPerDose\(/, 'medication.js'],
+  [/function (proposedDuration|amountInWords|prescriptionBlockers)\(/, 'medication.js'],
+  [/function initialsOf\(/, 'patient.js'],
 ];
 
 test('een gedeelde regel staat in één bestand', () => {
