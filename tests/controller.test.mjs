@@ -4347,6 +4347,23 @@ test('recept: opslaan met recept opent het receptscherm; afdrukken legt het verz
   assert.equal(app.state.medRx, null);
 });
 
+test('recept: een herdruk schrijft alleen een regel print bij het verzoek, geen nieuw verzoek', async () => {
+  const { app, patientId, episodeId } = await medicationApp('2027-03-01');
+  await withAddress(app, patientId);
+  assert.equal(app.showMedForm('new'), true);
+  assert.equal(await app.saveAgreement({ product: MED_PRODUCT, dose: MED_DOSE, episode_id: episodeId, start_date: '2027-03-01' }, { prescription: true }), true);
+  assert.equal(await app.savePrescription({ lines: [{ quantity: '30', duration_days: '30' }] }), true);
+  const [request] = app.state.medication.filter((it) => it.kind === REQUEST_KIND);
+  app.finishPrescription();
+  assert.equal(await app.logReprint([request.id]), true);
+  const prints = await printAudit(app);
+  assert.deepEqual(prints.map((e) => [e.record_id, e.version]), [[request.id, 1], [request.id, 1]]);
+  assert.equal(app.state.medication.filter((it) => it.kind === REQUEST_KIND).length, 1, 'geen nieuw verzoek');
+  assert.equal(await app.logReprint([]), false);
+  assert.equal(await app.logReprint([onlyGroup(app).chain[0].id]), false, 'alleen verzoeken');
+  assert.equal((await printAudit(app)).length, 2);
+});
+
 test('recept: bij zo nodig is de hoeveelheid verplicht; de reden bij de wettelijke stoffen ook', async () => {
   const { app, patientId, episodeId } = await medicationApp('2027-03-01');
   await withAddress(app, patientId);

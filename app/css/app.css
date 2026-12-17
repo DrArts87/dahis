@@ -498,9 +498,52 @@ ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
 fieldset.radios { border: 0; margin: 12px 0 0; padding: 0; }
 fieldset.radios legend { padding: 0; font-weight: 600; }
 .rx-blocked ul { margin: 4px 0 8px; padding-left: 1.2em; }
+/* Het receptblad: een eigen A4 zonder paginamarge (named page), zodat de
+   groene band tot de rand loopt. Elk blad begint op een nieuwe pagina.
+   print-color-adjust: anders laat de browser de achtergrondkleuren weg. */
+@page rx { size: A4; margin: 0; }
 @media print {
-  .rx-sheet { font-size: 11pt; }
-  .rx-sheet p { margin: 0 0 2px; }
-  .rx-head, .rx-patient, .rx-item { margin-bottom: 10px; }
-  .rx-sign { margin-top: 24px; }
+  /* De schermkolom (smal, gecentreerd, met marges) geldt niet voor het blad. */
+  body:has(.rx-sheets) :is(#app, .shell, .content, .inner) {
+    max-width: none !important; margin: 0 !important; padding: 0 !important; display: block !important;
+  }
+  .rx-sheets { display: block; }
+  .rx-sheet {
+    page: rx; break-after: page; position: relative; z-index: 0; overflow: hidden;
+    box-sizing: border-box; width: 210mm; height: 296mm; padding: 0 14mm;
+    display: flex; flex-direction: column; gap: 3.5mm;
+    font: 10.5pt/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #111111;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .rx-sheet:last-child { break-after: auto; }
+  .rx-sheet p { margin: 0; }
+  .rx-rand { position: absolute; left: 0; bottom: 0; width: 100%; height: 35mm; object-fit: cover; object-position: bottom; z-index: -1; }
+  .rx-band { display: flex; justify-content: space-between; align-items: flex-start; margin: 0 -14mm; padding: 6mm 14mm 4mm; background: #123f32; color: #ffffff; }
+  .rx-who { display: flex; gap: 3mm; align-items: flex-start; }
+  .rx-logo { width: 10mm; height: 18mm; flex: none; color: #ffffff; }
+  .rx-name { font-size: 15pt; font-weight: 700; }
+  .rx-title { text-align: right; }
+  .rx-title .rx-name { letter-spacing: 1px; }
+  .rx-badge { display: inline-block; margin-top: 1mm; padding: 0 2mm; background: #ffffff; color: #123f32; font-weight: 700; }
+  .rx-flag { border: 2px solid #111111; padding: 1mm 3mm; font-weight: 700; }
+  .rx-boxes .rx-box + .rx-box { border-top: 0; }
+  .rx-box { display: flex; gap: 6mm; border: 1px solid #999999; padding: 1.5mm 3mm; }
+  .rx-label { color: #444444; width: 18mm; flex: none; }
+  .rx-big { font-size: 12pt; }
+  .rx-item { display: flex; gap: 3mm; border-bottom: 1px solid #bbbbbb; padding-bottom: 2mm; break-inside: avoid; }
+  .rx-r { font-size: 13pt; font-weight: 700; width: 8mm; flex: none; }
+  .rx-what { flex: 1; display: flex; flex-direction: column; gap: 0.5mm; }
+  .rx-count { color: #444444; font-size: 8.5pt; }
+  .rx-fill { flex: 1; }
+  .rx-sign { display: flex; justify-content: flex-end; }
+  .rx-sign > div { width: 60mm; }
+  .rx-sig { display: block; width: 40mm; height: 12.3mm; }
+  .rx-sig-space { height: 14mm; }
+  .rx-sig-name { border-top: 1px solid #111111; padding-top: 1mm; font-size: 9pt; }
+  .rx-small { font-size: 9pt; }
+  .rx-foot { border-top: 1px solid #999999; padding-top: 1.5mm; display: flex; justify-content: space-between; font-size: 8pt; color: #333333; }
+  .rx-contact {
+    margin: 0 -14mm; padding: 2.5mm 7mm; background: #123f32; color: #ffffff; font-size: 8.5pt;
+    display: flex; flex-wrap: wrap; justify-content: center; column-gap: 2mm; row-gap: 0.5mm;
+  }
 }

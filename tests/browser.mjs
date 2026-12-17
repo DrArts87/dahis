@@ -23,6 +23,7 @@ import { doseText } from '../app/js/medication.js';
 import { bindViews, ui } from '../app/js/views/context.js';
 import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
+import { prescriptionSheets } from '../app/js/views/rxsheet.js';
 import { sinceOrFrom } from '../app/js/views/common.js';
 import { dossierScreen, itemFormScreen, itemScreen, versionsScreen } from '../app/js/views/dossier.js';
 
@@ -601,6 +602,7 @@ const MED_PATIENT = Object.freeze({ family_name: 'Testpersoon', initials: 'C.', 
 const MED_HYP = Object.freeze({ agent: 'Testmiddel A', reaction: 'Proefreactie', severity: '3', source: 'Proefbron', start_date: '2019-02-03', attention: true });
 const MED_B = Object.freeze({ source: 'free', name: 'Proefmiddel B 10 mg, tabletten' });
 const MED_C = Object.freeze({ source: 'free', name: 'Proefmiddel C 5 mg, tabletten' });
+const MED_O = Object.freeze({ source: 'free', name: 'Proefmiddel O 5 mg, tabletten', opium: true });
 const doseTimes = (times) => ({ type: 'frequency', amount: 1, times, per: 'day', unit: 'T' });
 
 function medDevice(label) {
@@ -1294,7 +1296,62 @@ test('recept op het scherm: blokkade, voorstel, verbonden duur en hoeveelheid, r
     assert(await app.savePrescription({ lines: [{ quantity: '20', duration_days: '60' }], pharmacy: 'Testapotheek' }), 'afdrukken');
     box.replaceChildren(screenOf().node);
     const sheet = box.querySelector('.rx-sheet');
-    assert(sheet && sheet.textContent.includes('Da 20 tabletten'), 'blad na opslaan: ' + (sheet ? sheet.textContent : 'geen'));
+    assert(sheet && sheet.textContent.includes('Hoeveelheid: 20 tabletten'), 'blad na opslaan: ' + (sheet ? sheet.textContent : 'geen'));
+  } finally {
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});
+
+test('receptbladen: gewone middelen samen, Opiumwet op een eigen blad; herdruk met drie datums', async () => {
+  const { dev, app, episodeId } = await medicationSession('recept-blad');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    const patientId = app.state.openPatientId;
+    assert(await app.updatePatient(patientId, Object.assign({}, MED_PATIENT, { address: 'Proefstraat 3', postcode: '9999 ZZ', city: 'Teststad' })), 'adres');
+    const ids = [];
+    for (const product of [MED_B, MED_O, MED_C]) {
+      app.showMedication();
+      assert(app.showMedForm('new'), 'formulier nieuw');
+      const dose = product === MED_O ? Object.assign(doseTimes(4), { as_needed: true }) : doseTimes(1);
+      assert(await app.saveAgreement({ product, dose, episode_id: episodeId, start_date: MED_TODAY }), 'opgeslagen');
+      ids.push(app.state.medication.filter((it) => it.data.product && it.data.product.name === product.name)[0].id);
+    }
+    app.openPrescription(ids);
+    const lines = [{ quantity: '30', duration_days: '30' }, { quantity: '20', duration_days: '5' }, { quantity: '30', duration_days: '30' }];
+    assert(await app.savePrescription({ lines, pharmacy: 'Testapotheek' }), 'afdrukken');
+    box.replaceChildren(screenOf().node);
+    const sheets = Array.from(box.querySelectorAll('.rx-sheet'), (node) => node.textContent.replace(/\s+/g, ' '));
+    assert(sheets.length === 2, 'twee bladen: ' + sheets.length);
+    const [plain, opium] = sheets;
+    has({ text: plain }, 'Proefmiddel B', 'gewoon blad');
+    has({ text: plain }, 'Proefmiddel C', 'gewoon blad');
+    has({ text: plain }, '2 van 2', 'teller per blad');
+    has({ text: plain }, 'Testapotheek', 'apotheek');
+    has({ text: plain }, 'Dahis · pagina 1 van 2', 'paginanummer');
+    hasNot({ text: plain }, 'Proefmiddel O', 'Opiumwet niet op het gewone blad');
+    hasNot({ text: plain }, 'Datum ondertekening', 'alleen op het Opiumwetblad');
+    has({ text: opium }, 'Opiumwetrecept (art. 3 Opiumwetbesluit)', 'label');
+    has({ text: opium }, 'Hoeveelheid: 20 (twintig) tabletten', 'in letters');
+    has({ text: opium }, 'ten hoogste 4 (vier) tabletten per etmaal', 'maximum per etmaal');
+    has({ text: opium }, 'Herhalingen: geen', 'herhalingen');
+    has({ text: opium }, 'Datum ondertekening: 01-03-2027', 'datum van ondertekening');
+    has({ text: opium }, 'Testpersoon', 'patiënt');
+    hasNot({ text: opium }, 'Proefmiddel B', 'één middel per blad');
+    assert(box.querySelectorAll('canvas.rx-sig').length === 2, 'handtekening op elk blad');
+    // Herdruk op een latere dag: de receptdatum blijft, ondertekend op de dag van de herdruk.
+    const printed = app.state.medRx.printed.map((id) => app.state.medication.find((it) => it.id === id));
+    const items = printed.map((request) => ({ agreement: app.agreementById(request.data.agreement_id), request }));
+    const again = prescriptionSheets(items, { signature: 'blank', reprintDate: '2027-03-04' });
+    const reprint = again.querySelector('.rx-sheet').textContent.replace(/\s+/g, ' ');
+    has({ text: reprint }, 'Datum 01-03-2027', 'receptdatum');
+    has({ text: reprint }, 'HERDRUK', 'kenmerk');
+    has({ text: reprint }, 'Herdruk, vervangt het recept van 01-03-2027 (herdrukt op 04-03-2027)', 'vervangt');
+    has({ text: reprint }, 'Datum ondertekening: ______________', 'lege regel: datum met de hand');
+    has({ text: reprint }, 'Recept · 01-03-2027 · herdruk 04-03-2027', 'voetregel');
+    assert(!again.querySelector('canvas.rx-sig'), 'lege regel: geen afgedrukte handtekening');
   } finally {
     box.remove();
     await medicationCleanup(dev, app);

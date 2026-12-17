@@ -482,7 +482,9 @@ function doseComplete(dose) {
 // `maxPerDay`: altijd "ten hoogste … per etmaal" erachter (Opiumwetrecept);
 // anders alleen bij zo nodig met `show_max` het maximum per periode.
 // `short`: "z.n." in plaats van "zo nodig", voor een korte regel.
-export function doseText(dose, { maxPerDay = false, short = false } = {}) {
+// `inWords`: het maximum ook in letters ("4 (vier)"), zoals op het
+// Opiumwetblad naast de hoeveelheid.
+export function doseText(dose, { maxPerDay = false, short = false, inWords = false } = {}) {
   if (!isObject(dose)) return '';
   const many = (n) => n > 1;
   let text;
@@ -509,8 +511,15 @@ export function doseText(dose, { maxPerDay = false, short = false } = {}) {
       : null;
   if (!max || !max.amount || !max.per) return text;
   return t('med.dose.max', {
-    dose: text, max: formatAmount(max.amount), unit: unitText(dose.unit, dose.unit_version, many(max.amount)), per: t(max.per),
+    dose: text, max: inWords ? amountWithWords(max.amount) : formatAmount(max.amount),
+    unit: unitText(dose.unit, dose.unit_version, many(max.amount)), per: t(max.per),
   });
+}
+
+// "20 (twintig)"; zonder letters als het geen geheel getal is.
+export function amountWithWords(n) {
+  const words = amountInWords(n);
+  return words ? t('rx.amountWords', { n: formatAmount(n), words }) : formatAmount(n);
 }
 
 const MAX_PER = Object.freeze({
@@ -637,6 +646,23 @@ export function prescriptionBlockers(patient, prescriber) {
     ['address', p.address], ['postcode', p.postcode], ['city', p.city],
   ].filter(([, value]) => !filled(value)).map(([field]) => field);
   return { patient: patientMissing, prescriber: PRESCRIBER_KEYS.filter((key) => !filled(v[key])) };
+}
+
+// Hoeveel middelen samen op één gewoon blad passen, met kop, patiënt en
+// handtekening op hetzelfde A4.
+export const LINES_PER_SHEET = 6;
+
+// Verdeelt de regels van één recept over bladen: gewone middelen samen,
+// per LINES_PER_SHEET; elk Opiumwetmiddel op een eigen blad (Opiumwetbesluit
+// art. 3 lid 1). `isOpium(line)` zegt of een regel onder de Opiumwet valt.
+// Uitkomst: [{opium, lines}], eerst de gewone bladen, in de volgorde van
+// de regels.
+export function planSheets(lines, isOpium) {
+  const plain = lines.filter((line) => !isOpium(line));
+  const sheets = [];
+  for (let i = 0; i < plain.length; i += LINES_PER_SHEET) sheets.push({ opium: false, lines: plain.slice(i, i + LINES_PER_SHEET) });
+  for (const line of lines) if (isOpium(line)) sheets.push({ opium: true, lines: [line] });
+  return sheets;
 }
 
 // --- Effectieve periode ----------------------------------------------------------------

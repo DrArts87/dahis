@@ -385,6 +385,26 @@ export class MedicationPart {
     return done && ok;
   }
 
+  // Een herdruk maakt geen nieuw verzoek; alleen de regel `print` bij elk
+  // verzoek van het blad, met de versie die herdrukt wordt.
+  async logReprint(requestIds) {
+    if (this.state.view !== 'ready') return false;
+    const patientId = this.state.openPatientId;
+    const ids = Array.isArray(requestIds) ? requestIds : [];
+    const requests = ids.map((id) => this.state.medication.find((it) => it.id === id && it.kind === REQUEST_KIND));
+    if (!patientId || !requests.length || requests.some((r) => !r || !r.valid || r.data.patient_id !== patientId)) return false;
+    const audit = requests.map((r) => ({ action: 'print', kind: REQUEST_KIND, record_id: r.id, version: r.version, patient_id: patientId }));
+    let ok = false;
+    const done = await this.guard(async (gen) => {
+      await this.queue.run(this.session, (store, s, now) => V.auditTx(store, s, audit, { now }));
+      this.alive(gen);
+      if (this.state.openPatientId !== patientId) return;
+      this.set({ lastFullCheckAt: this.session.lastFullCheckAt });
+      ok = true;
+    });
+    return done && ok;
+  }
+
   // Na het afdrukken: terug naar het medicatieoverzicht.
   finishPrescription() {
     const rx = this.state.medRx;

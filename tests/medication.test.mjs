@@ -10,7 +10,7 @@ import {
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
   effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, checkDose, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
   focusAgreement, hasSuccessor, sameProduct, maxPerDose,
-  proposedDuration, amountInWords, prescriptionBlockers, DEFAULT_DURATION_DAYS,
+  proposedDuration, amountInWords, prescriptionBlockers, DEFAULT_DURATION_DAYS, amountWithWords, planSheets, LINES_PER_SHEET,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -686,6 +686,26 @@ test('ten hoogste: per periode bij zo nodig met vinkje, per etmaal op verzoek', 
     const text = doseText(d({ type: 'frequency', amount: 1, times: 1, per, unit: 'T', as_needed: true, show_max: true }));
     assert.match(text, /, ten hoogste 1 tablet per /, per);
   }
+});
+
+test('Opiumwetblad: het maximum per etmaal ook in letters', () => {
+  assert.equal(doseText(d({ type: 'frequency', amount: 1, times: 4, per: 'day', unit: 'T', as_needed: true }), { maxPerDay: true, inWords: true }),
+    'zo nodig 4 maal daags 1 tablet, ten hoogste 4 (vier) tabletten per etmaal');
+  assert.equal(doseText(d({ type: 'frequency', amount: 0.5, times: 3, per: 'day', unit: 'T' }), { maxPerDay: true, inWords: true }),
+    '3 maal daags 0,5 tablet, ten hoogste 1,5 tabletten per etmaal',
+    'een gebroken getal alleen in cijfers');
+  assert.equal(amountWithWords(20), '20 (twintig)');
+  assert.equal(amountWithWords(1.5), '1,5');
+});
+
+test('bladen: gewone middelen samen, per zes; elk Opiumwetmiddel op een eigen blad', () => {
+  const opium = (line) => line.startsWith('O');
+  assert.deepEqual(planSheets(['G1', 'O1', 'G2', 'O2'], opium),
+    [{ opium: false, lines: ['G1', 'G2'] }, { opium: true, lines: ['O1'] }, { opium: true, lines: ['O2'] }]);
+  assert.deepEqual(planSheets(['O1'], opium), [{ opium: true, lines: ['O1'] }]);
+  const many = Array.from({ length: LINES_PER_SHEET + 1 }, (_, i) => 'G' + i);
+  assert.deepEqual(planSheets(many, opium).map((s) => s.lines.length), [LINES_PER_SHEET, 1]);
+  assert.deepEqual(planSheets([], opium), []);
 });
 
 test('een afspraak uit een oude back-up met max_per_day blijft te lezen en rekent met de dosering', () => {

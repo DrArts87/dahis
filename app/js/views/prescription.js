@@ -1,11 +1,11 @@
 // Het receptscherm: per afspraak de hoeveelheid en verstrekkingsduur, de
 // receptgegevens (apotheek, reden op het recept, handtekening) en Afdrukken.
 // Afdrukken legt eerst de verstrekkingsverzoeken vast (met de regel `print`
-// in het logboek) en opent daarna het afdrukvenster; het blad zelf staat
-// als afdrukweergave op dit scherm.
+// in het logboek) en opent daarna het afdrukvenster; de bladen (rxsheet.js)
+// staan als afdrukweergave op dit scherm.
 import { el } from '../dom.js';
 import { t } from '../i18n.js';
-import { formatDate, initialsOf, surname } from '../patient.js';
+import { formatDate } from '../patient.js';
 import {
   MED_ERRORS, doseText, proposedDuration, quantityFor, unitText,
 } from '../medication.js';
@@ -14,6 +14,7 @@ import {
   backLink, button, focusFirstError, formInput, knownError, openPrintDialog, page, workValue,
 } from './common.js';
 import { patientHeader } from './dossier.js';
+import { prescriptionSheets } from './rxsheet.js';
 
 const rxError = knownError(MED_ERRORS.concat([k('rx.error.asNeededQuantity')]), 'dossier.error.text');
 
@@ -131,33 +132,6 @@ function isChecked(id) {
   return Boolean(node && node.checked);
 }
 
-// Het blad zoals het wordt afgedrukt: alleen zichtbaar in de afdruk.
-function sheet(agreements, requests, signature) {
-  const patient = app.patientById(app.state.openPatientId);
-  const v = app.state.prescriber;
-  const p = patient.data;
-  return el('div', { class: 'print-only rx-sheet' },
-    el('div', { class: 'rx-head' },
-      el('p', { class: 'strong' }, v.name), el('p', {}, v.profession + ' · BIG ' + v.big + ' · AGB ' + v.agb),
-      el('p', {}, v.practice), el('p', {}, v.address + ', ' + v.postcode + ' ' + v.city), el('p', {}, v.phone + ' · ' + v.email)),
-    el('p', {}, t('rx.sheetDate', { date: formatDate(requests[0].data.request_date) })),
-    el('div', { class: 'rx-patient' },
-      el('p', { class: 'strong' }, [surname(p), initialsOf(p)].filter(Boolean).join(', ')),
-      el('p', {}, formatDate(p.birth_date)), el('p', {}, p.address + ', ' + p.postcode + ' ' + p.city)),
-    requests.map((r, i) => {
-      const a = agreements[i].data;
-      return el('div', { class: 'rx-item' },
-        el('p', { class: 'strong' }, 'R/ ' + a.product.name),
-        el('p', {}, t('rx.sheetQuantity', {
-          n: r.data.quantity, unit: unitText(r.data.unit, r.data.unit_version, r.data.quantity !== 1),
-        })),
-        el('p', {}, 'S/ ' + doseText(a.dose)),
-        r.data.reason_on_prescription ? el('p', {}, t('rx.reason', { reason: episodeText(a.episode_id) })) : null);
-    }),
-    requests[0].data.pharmacy ? el('p', {}, t('rx.sheetPharmacy', { pharmacy: requests[0].data.pharmacy })) : null,
-    el('div', { class: 'rx-sign' }, signature === 'blank' ? el('p', {}, t('rx.signHere')) : el('p', {}, v.name)));
-}
-
 export function prescriptionScreen() {
   const rx = app.state.medRx;
   const today = app.today();
@@ -203,7 +177,9 @@ export function prescriptionScreen() {
         el('section', { class: 'note warn' },
           el('p', { class: 'strong' }, t('overview.warnTitle')),
           el('p', {}, t('overview.warnText')))),
-      printed && printed.length === agreements.length ? sheet(agreements, printed, ui.rxSignature || 'printed') : null,
+      printed && printed.length === agreements.length
+        ? prescriptionSheets(agreements.map((agreement, i) => ({ agreement, request: printed[i] })), { signature: ui.rxSignature || 'printed' })
+        : null,
     ],
     navbar: true,
   });
