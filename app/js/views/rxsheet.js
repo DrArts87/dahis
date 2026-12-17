@@ -48,7 +48,7 @@ function quantityText(r, opium) {
   return n + ' ' + unitText(r.data.unit, r.data.unit_version, r.data.quantity !== 1);
 }
 
-function durationText(days) {
+export function durationText(days) {
   return days === 1 ? t('rx.sheet.dayOne') : t('rx.sheet.days', { n: days });
 }
 

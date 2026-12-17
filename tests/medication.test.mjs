@@ -11,6 +11,7 @@ import {
   effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, checkDose, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
   focusAgreement, hasSuccessor, sameProduct, maxPerDose,
   proposedDuration, amountInWords, prescriptionBlockers, DEFAULT_DURATION_DAYS, amountWithWords, planSheets, LINES_PER_SHEET,
+  lastRequestFor, repeatAgreement, prescriptionStart,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -284,6 +285,33 @@ test('voorgestelde verstrekkingsduur: vaste duur, standaard of het vorige recept
   assert.equal(proposedDuration(ag('2027-01-01', '2027-02-01'), '2027-03-01'), null, 'voorbij');
   assert.equal(proposedDuration(ag('2027-01-01', '2028-12-31'), '2027-01-01'), 366, 'hooguit het maximum');
   assert.equal(proposedDuration({}, '2027-03-01'), null);
+});
+
+test('herhalen: het laatste verzoek van de behandeling, en de afspraak die het recept krijgt', () => {
+  const req = (n, date, extra = {}) => Object.assign({ id: id(n), kind: REQUEST_KIND, valid: true, data: { treatment_id: TREATMENT, request_date: date } }, extra);
+  const items = [req(1, '2027-01-03'), req(2, '2027-02-10'), req(3, '2027-02-10'), req(4, '2027-03-01', { valid: false }),
+    { id: id(5), kind: REQUEST_KIND, data: { treatment_id: 'ander', request_date: '2027-04-01' } }, { id: id(6), kind: AGREEMENT_KIND, data: { treatment_id: TREATMENT } }];
+  assert.equal(lastRequestFor(TREATMENT, items).id, id(3), 'laatste datum; bij gelijke datum het laatst opgeslagene');
+  assert.equal(lastRequestFor('geen', items), null);
+  const a = (n, start, extra = {}) => ({ id: id(n), valid: true, data: validateAgreement(agreement(Object.assign({ start_date: start, agreement_date: start }, extra))).data });
+  const [active] = effectivePeriods([a(10, '2027-01-01')]);
+  assert.equal(repeatAgreement(active, '2027-03-01').id, id(10), 'actueel');
+  const [planned] = effectivePeriods([a(11, '2027-04-01')]);
+  assert.equal(repeatAgreement(planned, '2027-03-01').id, id(11), 'gepland');
+  const [ended] = effectivePeriods([a(12, '2027-01-01', { end_date: '2027-01-31' })]);
+  assert.equal(repeatAgreement(ended, '2027-03-01'), null, 'beëindigd');
+});
+
+test('beginwaarden: zonder vorig recept als het eerste recept, met vorig recept diens duur', () => {
+  const fixed = { start_date: '2027-01-01', dose: { type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'T', unit_version: 12 } };
+  const asNeeded = Object.assign({}, fixed, { dose: Object.assign({}, fixed.dose, { times: 3, as_needed: true }) });
+  const prev = (quantity, days) => ({ data: { quantity, duration_days: days } });
+  assert.deepEqual(prescriptionStart(fixed, '2027-03-01'), { days: 30, quantity: 30 });
+  assert.deepEqual(prescriptionStart(fixed, '2027-03-01', prev(60, 60)), { days: 60, quantity: 60 });
+  assert.deepEqual(prescriptionStart(asNeeded, '2027-03-01'), { days: 30, quantity: '' }, 'zo nodig: leeg');
+  assert.deepEqual(prescriptionStart(asNeeded, '2027-03-01', prev(30, 45)), { days: 45, quantity: 30 }, 'zo nodig: de vorige hoeveelheid');
+  assert.deepEqual(prescriptionStart(Object.assign({}, fixed, { end_date: '2027-03-10' }), '2027-03-01', prev(90, 90)), { days: 10, quantity: 10 },
+    'begrensd tot de einddatum');
 });
 
 test('hoeveelheid in letters, zoals op het Opiumwetrecept', () => {

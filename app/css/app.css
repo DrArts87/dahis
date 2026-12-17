@@ -494,7 +494,9 @@ ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
 .card.form-group.warn { border-left: 4px solid var(--warn); }
 
 /* --- Recept (F4) ---------------------------------------------------------------------- */
-.rx-line .dayparts { align-items: end; }
+.rx-line .dayparts, .rx-all { align-items: end; }
+.btn-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+label.check .detail { display: block; color: var(--muted); font-size: 0.9rem; font-weight: 400; }
 fieldset.radios { border: 0; margin: 12px 0 0; padding: 0; }
 fieldset.radios legend { padding: 0; font-weight: 600; }
 .rx-blocked ul { margin: 4px 0 8px; padding-left: 1.2em; }

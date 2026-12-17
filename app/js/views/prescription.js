@@ -7,14 +7,14 @@ import { el } from '../dom.js';
 import { t } from '../i18n.js';
 import { formatDate } from '../patient.js';
 import {
-  MED_ERRORS, doseText, proposedDuration, quantityFor, unitText,
+  MED_ERRORS, doseText, proposedDuration, quantityFor, prescriptionStart, unitText,
 } from '../medication.js';
 import { app, k, render, ui } from './context.js';
 import {
   backLink, button, focusFirstError, formInput, knownError, openPrintDialog, page, workValue,
 } from './common.js';
 import { patientHeader } from './dossier.js';
-import { prescriptionSheets } from './rxsheet.js';
+import { durationText, prescriptionSheets } from './rxsheet.js';
 
 const rxError = knownError(MED_ERRORS.concat([k('rx.error.asNeededQuantity')]), 'dossier.error.text');
 
@@ -34,12 +34,21 @@ function periodText(data) {
   return formatDate(data.start_date) + ' – ' + formatDate(data.end_date);
 }
 
-// Beginwaarden per afspraak: de voorgestelde duur en de hoeveelheid daarbij
-// (bij zo nodig leeg: die vult de arts in).
-function startLine(agreement, today) {
-  const days = proposedDuration(agreement.data, today);
-  const quantity = days ? quantityFor(agreement.data.dose, days) : null;
-  return { days: days || '', quantity: quantity === null ? '' : quantity };
+function requestById(id) {
+  return id ? app.state.medication.find((it) => it.id === id) || null : null;
+}
+
+function opiumTag(agreement) {
+  return agreement.data.product.opium === true ? el('span', { class: 'pill warn' }, t('rx.opium')) : null;
+}
+
+// "Was 60 tabletten, 60 dagen (03-01-2027)." onder een middel bij herhalen.
+function wasText(previous) {
+  const r = previous.data;
+  return t(r.duration_days ? k('rx.was') : k('rx.wasNoDays'), {
+    quantity: r.quantity, unit: unitText(r.unit, r.unit_version, r.quantity !== 1),
+    days: r.duration_days ? durationText(r.duration_days) : '', date: formatDate(r.request_date),
+  });
 }
 
 function lineError(i, field) {
@@ -50,7 +59,45 @@ function lineError(i, field) {
 // Hoeveelheid en verstrekkingsduur naast elkaar; een fout over de hele
 // breedte eronder. Een andere duur rekent de hoeveelheid opnieuw uit,
 // behalve bij zo nodig.
-function lineBlock(agreement, i, start) {
+// Een nieuwe duur voor één regel: begrensd tot de einddatum; de hoeveelheid
+// rekent mee, behalve bij zo nodig.
+function setDays(agreement, i, value) {
+  const daysId = 'rx-days' + i;
+  const qId = 'rx-q' + i;
+  app.setWorkField(daysId, value);
+  const daysNode = document.getElementById(daysId);
+  if (daysNode && daysNode.value !== value) daysNode.value = value;
+  const dose = agreement.data.dose;
+  if (dose.as_needed) return;
+  const days = Number(value);
+  const q = Number.isSafeInteger(days) ? quantityFor(dose, days) : null;
+  if (q === null) return;
+  const node = document.getElementById(qId);
+  if (node) node.value = String(q);
+  app.setWorkField(qId, String(q));
+}
+
+// Het vak voor de duur van alle middelen tegelijk; zo nodig slaat het over.
+function allDaysBlock(agreements, today) {
+  const apply = () => {
+    const wanted = Number(inputValue('rx-all'));
+    if (!Number.isSafeInteger(wanted) || wanted < 1) return;
+    agreements.forEach((a, i) => {
+      if (a.data.dose.as_needed) return;
+      const days = proposedDuration(a.data, today, wanted);
+      if (days) setDays(a, i, String(days));
+    });
+  };
+  return el('section', { class: 'card form-group' },
+    el('div', { class: 'dayparts rx-all' },
+      el('div', {}, formInput('rx-all', t('rx.duration'), {
+        value: workValue('rx-', 'all', { all: '' }), error: null,
+        props: { inputmode: 'numeric', oninput: (event) => app.setWorkField('rx-all', event.target.value) },
+      })),
+      el('div', {}, button(t('rx.apply'), apply, 'secondary'))));
+}
+
+function lineBlock(agreement, i, start, previous, repeat) {
   const d = agreement.data;
   const dose = d.dose;
   const qId = 'rx-q' + i;
@@ -60,19 +107,10 @@ function lineBlock(agreement, i, start) {
   const shownError = qErr
     ? rxError(dose.as_needed && qErr === 'dossier.error.required' ? 'rx.error.asNeededQuantity' : qErr)
     : daysErr ? rxError(daysErr) : null;
-  const recalc = (event) => {
-    app.setWorkField(daysId, event.target.value);
-    if (dose.as_needed) return;
-    const days = Number(event.target.value);
-    const q = Number.isSafeInteger(days) ? quantityFor(dose, days) : null;
-    if (q === null) return;
-    const node = document.getElementById(qId);
-    if (node) node.value = String(q);
-    app.setWorkField(qId, String(q));
-  };
+  const recalc = (event) => setDays(agreement, i, event.target.value);
   return el('section', { class: 'card form-group rx-line' },
-    el('p', { class: 'strong' }, d.product.name),
-    el('p', { class: 'muted' }, doseText(dose) + ' · ' + periodText(d)),
+    el('p', { class: 'strong' }, d.product.name, ' ', opiumTag(agreement)),
+    el('p', { class: 'muted' }, doseText(dose, { maxPerDay: d.product.opium === true }) + (repeat ? '' : ' · ' + periodText(d))),
     el('div', { class: 'dayparts' },
       el('div', {}, formInput(qId, t('rx.quantity', { unit: unitText(dose.unit, dose.unit_version, true) }), {
         value: rxField('q' + i, start), error: null,
@@ -82,7 +120,8 @@ function lineBlock(agreement, i, start) {
         value: rxField('days' + i, start), error: null,
         props: { inputmode: 'numeric', 'aria-invalid': daysErr ? 'true' : null, oninput: recalc },
       }))),
-    shownError ? el('p', { class: 'hint error' }, shownError) : null);
+    shownError ? el('p', { class: 'hint error' }, shownError) : null,
+    previous ? el('p', { class: 'hint' }, wasText(previous)) : null);
 }
 
 // Reden op het recept: bij een stof waarvoor de wet het eist, aan en niet
@@ -138,8 +177,9 @@ export function prescriptionScreen() {
   const agreements = rx.agreementIds.map((id) => app.agreementById(id)).filter(Boolean);
   const patient = app.patientById(app.state.openPatientId);
   const start = { pharmacy: patient && patient.data.pharmacy ? patient.data.pharmacy : '', signature: 'printed' };
+  const previous = agreements.map((a) => (rx.repeat ? requestById((rx.previous || {})[a.id]) : null));
   agreements.forEach((a, i) => {
-    const line = startLine(a, today);
+    const line = prescriptionStart(a.data, today, previous[i]);
     start['q' + i] = line.quantity;
     start['days' + i] = line.days;
   });
@@ -159,10 +199,11 @@ export function prescriptionScreen() {
   const pharmacyError = Object.keys(app.state.medErrors).find((key) => key.endsWith('.pharmacy'));
   const printed = rx.printed ? rx.printed.map((id) => app.state.medication.find((it) => it.id === id)).filter(Boolean) : null;
   return page({
-    head: patientHeader(t('rx.title'), backLink(t('nav.medication'), back)),
+    head: patientHeader(t(rx.repeat ? k('rx.repeatTitle') : k('rx.title')), backLink(t('nav.medication'), back)),
     body: [
       el('div', { class: 'no-print' },
-        agreements.map((a, i) => lineBlock(a, i, start)),
+        rx.repeat ? allDaysBlock(agreements, today) : null,
+        agreements.map((a, i) => lineBlock(a, i, start, previous[i], rx.repeat)),
         el('h3', {}, t('rx.details')),
         el('section', { class: 'card form-group' },
           formInput('rx-pharmacy', t('rx.pharmacy'), {
@@ -180,6 +221,48 @@ export function prescriptionScreen() {
       printed && printed.length === agreements.length
         ? prescriptionSheets(agreements.map((agreement, i) => ({ agreement, request: printed[i] })), { signature: ui.rxSignature || 'printed' })
         : null,
+    ],
+    navbar: true,
+  });
+}
+
+// --- Herhaalrecept: middelen kiezen ----------------------------------------------------------
+
+// Actuele middelen staan aangevinkt, geplande niet.
+function choiceRow(choice, today) {
+  const a = choice.entry;
+  const id = 'rep-' + a.id;
+  const planned = a.from > today;
+  const checked = workValue('rep-', a.id, { [a.id]: planned ? 'false' : 'true' }) === 'true';
+  const r = choice.previous ? choice.previous.data : null;
+  const last = r
+    ? t('rx.lastRequest', { date: formatDate(r.request_date), quantity: r.quantity, unit: unitText(r.unit, r.unit_version, r.quantity !== 1) })
+    : t('rx.noRequest');
+  const sub = [doseText(a.data.dose), planned ? t('date.from', { date: formatDate(a.from) }) : null, last].filter(Boolean).join(' · ');
+  return el('label', { class: 'check' },
+    el('input', { id, type: 'checkbox', checked, onchange: (event) => { app.setWorkField(id, String(event.target.checked)); render(); } }),
+    el('span', {}, el('span', { class: 'strong' }, a.data.product.name), ' ', opiumTag(a), el('span', { class: 'detail' }, sub)));
+}
+
+export function repeatChoiceScreen() {
+  const today = app.today();
+  const choices = app.repeatChoices();
+  const chosen = () => choices.filter((c) => isChecked('rep-' + c.entry.id)).map((c) => c.entry.id);
+  const current = choices.filter((c) => c.entry.from <= today);
+  const planned = choices.filter((c) => c.entry.from > today);
+  const n = choices.filter((c) => workValue('rep-', c.entry.id, { [c.entry.id]: c.entry.from > today ? 'false' : 'true' }) === 'true').length;
+  const back = () => { app.say(null); app.showMedication(); };
+  const group = (title, list) => (list.length
+    ? [el('h3', {}, t(title)), el('section', { class: 'card form-group' }, list.map((c) => choiceRow(c, today)))]
+    : null);
+  return page({
+    head: patientHeader(t('rx.repeatTitle'), backLink(t('nav.medication'), back)),
+    body: [
+      choices.length ? null : el('p', { class: 'muted' }, t('rx.noRepeat')),
+      group(k('med.current'), current),
+      group(k('rx.planned'), planned),
+      button(t(n === 1 ? k('rx.repeatOne') : k('rx.repeatMany'), { n }), () => app.repeatPrescription(chosen()), 'primary', { disabled: app.state.busy || n === 0 }),
+      button(t('common.cancel'), back, 'secondary'),
     ],
     navbar: true,
   });

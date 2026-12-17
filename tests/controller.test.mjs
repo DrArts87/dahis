@@ -4323,7 +4323,7 @@ test('recept: opslaan met recept opent het receptscherm; afdrukken legt het verz
   }, { prescription: true }), true);
   const agreementId = onlyGroup(app).chain[0].id;
   assert.equal(app.state.work.sub, 'med-prescription');
-  assert.deepEqual(app.state.medRx, { agreementIds: [agreementId], printed: null });
+  assert.deepEqual(app.state.medRx, { agreementIds: [agreementId], printed: null, repeat: false, previous: {} });
   assert.equal(app.canCorrect(agreementId), true, 'nog geen verzoek');
   // Fouten per regel, onder volgnummer.veld.
   assert.equal(await app.savePrescription({ lines: [{ quantity: '21,5', duration_days: '7' }] }), false);
@@ -4345,6 +4345,51 @@ test('recept: opslaan met recept opent het receptscherm; afdrukken legt het verz
   app.finishPrescription();
   assert.equal(app.state.work.sub, null);
   assert.equal(app.state.medRx, null);
+});
+
+test('herhaalrecept: actuele en geplande middelen met het vorige recept; ook vanuit gekozen recepten', async () => {
+  const { app, patientId, episodeId } = await medicationApp('2027-03-01');
+  assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-01-01' }), true);
+  assert.equal(app.showRepeat(), false, 'zonder adres de blokkade');
+  assert.deepEqual(app.state.medBlocked, { saved: false, patient: ['address', 'postcode', 'city'], prescriber: [] });
+  await withAddress(app, patientId);
+  const groupOf = (name) => app.medicationGroups().find((g) => g.chain[0].data.product.name === name);
+  const active = groupOf(MED_PRODUCT.name).chain[0].id;
+  assert.equal(app.openPrescription([active]), true);
+  assert.equal(await app.savePrescription({ lines: [{ quantity: '120', duration_days: '60' }] }), true);
+  const [request] = app.state.medication.filter((it) => it.kind === REQUEST_KIND);
+  app.finishPrescription();
+  const planned = { source: 'free', name: 'Proefmiddel F 20 mg, capsules' };
+  assert.equal(await startAgreement(app, { product: planned, episode_id: episodeId, start_date: '2027-04-01', confirm_start: '2027-04-01' }), true);
+  const stoppedName = { source: 'free', name: 'Proefmiddel G 2 mg, tabletten' };
+  assert.equal(await startAgreement(app, { product: stoppedName, episode_id: episodeId, start_date: '2027-01-01' }), true);
+  const stopped = groupOf(stoppedName.name);
+  assert.equal(app.openPrescription([stopped.chain[0].id]), true);
+  assert.equal(await app.savePrescription({ lines: [{ quantity: '60', duration_days: '30' }] }), true);
+  const stoppedRequest = app.state.medication.find((it) => it.kind === REQUEST_KIND && it.data.treatment_id === stopped.treatmentId);
+  app.showTreatment(stopped.treatmentId);
+  app.showMedForm('stop');
+  assert.equal(await app.saveAgreement({ start_date: '2027-03-01', reason_code: '8' }), true);
+
+  const choices = app.repeatChoices();
+  assert.deepEqual(choices.map((c) => [c.entry.data.product.name, c.previous ? c.previous.id : null]),
+    [[MED_PRODUCT.name, request.id], [planned.name, null]], 'gestopt valt weg');
+  assert.equal(app.showRepeat(), true);
+  assert.equal(app.state.work.sub, 'med-repeat');
+  const plannedId = groupOf(planned.name).chain[0].id;
+  assert.equal(app.repeatPrescription([]), false);
+  assert.equal(app.repeatPrescription([stopped.chain[0].id]), false, 'gestopt niet te herhalen');
+  assert.equal(app.repeatPrescription([active, plannedId]), true);
+  assert.equal(app.state.work.sub, 'med-prescription');
+  assert.deepEqual(app.state.medRx, { agreementIds: [active, plannedId], printed: null, repeat: true, previous: { [active]: request.id } });
+
+  app.showMedication();
+  assert.equal(app.repeatRequests([request.id]), true, 'vanuit de recepten');
+  assert.deepEqual(app.state.medRx, { agreementIds: [active], printed: null, repeat: true, previous: { [active]: request.id } });
+  app.showMedication();
+  assert.equal(app.repeatRequests([stoppedRequest.id]), false, 'gestopt middel');
+  assert.equal(app.repeatRequests([request.id, request.id]), false, 'twee keer dezelfde behandeling');
+  assert.equal(app.repeatRequests([]), false);
 });
 
 test('recept: een herdruk schrijft alleen een regel print bij het verzoek, geen nieuw verzoek', async () => {
@@ -4390,7 +4435,7 @@ test('recept: ook na wijzigen; niet bij stoppen of corrigeren, en niet bij een g
   app.showMedForm('change');
   assert.equal(await app.saveAgreement({ dose: Object.assign({}, MED_DOSE, { times: 3 }), start_date: '2027-03-01', reason_code: '5' }, { prescription: true }), true);
   const changed = onlyGroup(app).chain[onlyGroup(app).chain.length - 1];
-  assert.deepEqual(app.state.medRx, { agreementIds: [changed.id], printed: null }, 'over de nieuwe afspraak');
+  assert.deepEqual(app.state.medRx, { agreementIds: [changed.id], printed: null, repeat: false, previous: {} }, 'over de nieuwe afspraak');
   app.showTreatment(treatmentId);
   app.showMedForm('stop');
   assert.equal(await app.saveAgreement({ start_date: '2027-03-01', reason_code: '8' }, { prescription: true }), true);

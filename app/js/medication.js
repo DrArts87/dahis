@@ -467,6 +467,26 @@ export function firstRequestFor(agreementId, items) {
   return requests.slice().sort((a, b) => (date(a) && date(b) ? date(a).localeCompare(date(b)) : date(a) ? -1 : date(b) ? 1 : 0))[0];
 }
 
+// Het laatste verstrekkingsverzoek van een behandeling (over alle afspraken
+// in de keten), of null: de waarden van het vorige recept bij herhalen.
+// Gelijke datum: het laatst opgeslagene telt.
+export function lastRequestFor(treatmentId, items) {
+  let last = null;
+  for (const it of items || []) {
+    if (!it || it.kind !== REQUEST_KIND || it.valid === false || !isObject(it.data) || it.data.treatment_id !== treatmentId) continue;
+    if (!last || (it.data.request_date || '') >= (last.data.request_date || '')) last = it;
+  }
+  return last;
+}
+
+// De afspraak die bij herhalen een recept krijgt: van een actuele
+// behandeling die van vandaag, van een geplande de eerstvolgende. null bij
+// een gestopte, beëindigde of kapotte behandeling.
+export function repeatAgreement(group, today) {
+  const state = treatmentState(group, today);
+  return state === 'active' || state === 'planned' ? focusAgreement(group, today) : null;
+}
+
 // --- Gebruiksvoorschrift en hoeveelheid -------------------------------------------------------
 
 // De dosering als zin ("2 maal daags 1 tablet"), of '' zolang de dosering
@@ -595,6 +615,19 @@ export function proposedDuration(agreement, today, previousDays = null) {
   const left = agreement.end_date ? daysBetween(from, agreement.end_date) + 1 : Infinity;
   const days = Math.min(wanted, left, MAX_DURATION_DAYS);
   return days >= 1 ? days : null;
+}
+
+// Beginwaarden op het receptscherm: de voorgestelde verstrekkingsduur en de
+// hoeveelheid daarbij. Met een vorig recept (herhalen) diens duur, en bij
+// zo nodig diens hoeveelheid; zonder vorig recept blijft die bij zo nodig
+// leeg (de arts vult haar in). Leeg is ''.
+export function prescriptionStart(agreement, today, previous = null) {
+  const prev = previous && isObject(previous.data) ? previous.data : null;
+  const days = proposedDuration(agreement, today, prev ? prev.duration_days : null);
+  let quantity = null;
+  if (agreement.dose && agreement.dose.as_needed) quantity = prev && Number.isSafeInteger(prev.quantity) ? prev.quantity : null;
+  else if (days) quantity = quantityFor(agreement.dose, days);
+  return { days: days || '', quantity: quantity === null ? '' : quantity };
 }
 
 // --- Recept ------------------------------------------------------------------------------

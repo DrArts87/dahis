@@ -18,7 +18,7 @@ import {
 import { closePatientBack, itemRow, patientHeader, versionsButton } from './dossier.js';
 import { standText } from './naslag.js';
 import { searchScreen } from './patients.js';
-import { prescriptionScreen } from './prescription.js';
+import { prescriptionScreen, repeatChoiceScreen } from './prescription.js';
 import { PRESCRIBER_LABEL } from './prescriber.js';
 
 const MEDICINE_LIMIT = 30;
@@ -227,6 +227,7 @@ export function medicationScreen() {
   const sub = app.state.work.sub;
   if (sub === 'med-treatment' && app.openTreatment()) return treatmentScreen();
   if (sub === 'med-prescription' && app.state.medRx) return prescriptionScreen();
+  if (sub === 'med-repeat') return repeatChoiceScreen();
   if (sub === 'med-form' && app.state.medForm) {
     return app.state.medForm.mode === 'stop' ? stopFormScreen() : agreementFormScreen();
   }
@@ -242,7 +243,9 @@ export function medicationScreen() {
       stoppedNote(),
       blockedNote(),
       hypersensitivityBox(p.id),
-      button(t('med.prescribe'), () => { startForm('new'); }, 'primary'),
+      el('div', { class: 'btn-pair' },
+        button(t('med.prescribe'), () => { startForm('new'); }, 'primary'),
+        button(t('rx.repeatTitle'), () => { app.say(null); app.showRepeat(); }, 'secondary', { disabled: app.state.busy || !app.repeatChoices().length })),
       problems.length ? el('p', { class: 'note warn' }, t(problems.length === 1 ? k('med.problemsOne') : k('med.problems'), { n: problems.length })) : null,
       el('h3', {}, t('med.current')),
       current.length
