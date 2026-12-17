@@ -24,7 +24,7 @@ import { bindViews, ui } from '../app/js/views/context.js';
 import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
 import { sinceOrFrom } from '../app/js/views/common.js';
-import { itemFormScreen, versionsScreen } from '../app/js/views/dossier.js';
+import { dossierScreen, itemFormScreen, itemScreen, versionsScreen } from '../app/js/views/dossier.js';
 
 const PASSWORD = 'correct paard batterij nietje';
 const PASSWORD2 = 'een heel ander wachtwoord 2';
@@ -937,6 +937,98 @@ test('dossier op het scherm: elk nieuw gegeven begint op vandaag, ook na stoppen
   } catch (err) {
     await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
     throw err;
+  }
+});
+
+// Een iframe met de CSS van de app, zo breed als een smalle telefoon.
+async function phoneFrame(width) {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width:' + width + 'px;height:800px;border:0;position:absolute;left:-10000px;top:0';
+  document.body.append(frame);
+  const doc = frame.contentDocument;
+  doc.open();
+  doc.write('<!doctype html><html lang="nl"><head><meta charset="utf-8"><link rel="stylesheet" href="' +
+    new URL('../app/css/app.css', location.href).href + '"></head><body><div id="app"></div></body></html>');
+  doc.close();
+  const link = doc.querySelector('link');
+  if (!link.sheet) await new Promise((resolve, reject) => { link.onload = resolve; link.onerror = () => reject(new Error('app.css niet geladen')); });
+  return frame;
+}
+
+// Tekst en elementen die buiten hun vak komen: een kaart, een lijstregel,
+// een knop of het scrollende middendeel. Tekst in een element dat afkapt
+// (overflow niet visible) telt als binnen; dat element zelf wordt gemeten.
+function outsideBoxes(root) {
+  const win = root.ownerDocument.defaultView;
+  const BOX = '.card, li, button, .inner';
+  const out = [];
+  const beyond = (r, box) => r.right > box.right + 0.5 || r.left < box.left - 0.5;
+  const describe = (node) => (node.className ? node.tagName.toLowerCase() + '.' + String(node.className).trim().replace(/\s+/g, '.') : node.tagName.toLowerCase());
+  for (const node of root.querySelectorAll('.inner *')) {
+    if (node.closest('.sr-only, select, svg')) continue;
+    const r = node.getBoundingClientRect();
+    if (!r.width) continue;
+    const box = node.parentElement.closest(BOX);
+    if (box && beyond(r, box.getBoundingClientRect())) out.push(describe(node) + ' buiten ' + describe(box));
+  }
+  const walker = root.ownerDocument.createTreeWalker(root.querySelector('.inner'), win.NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    if (!text.textContent.trim() || text.parentElement.closest('.sr-only, select, option')) continue;
+    let holder = text.parentElement;
+    while (!holder.matches(BOX) && win.getComputedStyle(holder).overflowX === 'visible') holder = holder.parentElement;
+    if (!holder.matches(BOX)) continue;
+    const range = root.ownerDocument.createRange();
+    range.selectNodeContents(text);
+    if (beyond(range.getBoundingClientRect(), holder.getBoundingClientRect())) out.push('tekst "' + text.textContent.trim().slice(0, 30) + '…" buiten ' + describe(holder));
+  }
+  return out;
+}
+
+test('lange teksten blijven op 360 px binnen hun vak: dossier, overgevoeligheid, medicatie en keuzelijst Episode', async () => {
+  const { dev, app } = await medicationSession('lange-teksten');
+  const frame = await phoneFrame(360);
+  try {
+    // Binnen 100 tekens (de grens van de velden): een woord zonder spaties en een lange zin.
+    const word = 'Proefwoordzonderspatiesdatveelbrederisdanhetschermvandetelefoon';
+    const long = 'Proefomschrijving lang ';
+    app.showItemForm(EPISODE_KIND, 'new');
+    assert(await app.saveItem({ name: long + word, icpc_code: 'R96', start_date: '2027-01-01' }), 'episode');
+    const episodeId = app.state.openItemId;
+    app.showItemForm(HYPERSENSITIVITY_KINDS[0], 'new');
+    assert(await app.saveItem(Object.assign({}, MED_HYP, { agent: long + word, reaction: long + word, source: word })), 'overgevoeligheid');
+    const hypId = app.state.openItemId;
+    const product = { source: 'free', name: long + word };
+    assert(await startMed(app, { product, episode_id: episodeId, start_date: MED_TODAY, instructions: long + word }), 'middel');
+    const treatment = treatmentIdOf(app, product.name);
+    const screens = [
+      ['dossier', () => dossierScreen()],
+      ['episode', () => { app.showItem(episodeId); return itemScreen(); }],
+      ['overgevoeligheid', () => { app.showItem(hypId); return itemScreen(); }],
+      ['medicatie', () => { app.showMedication(); return medicationScreen(); }],
+      ['behandeling', () => { app.showTreatment(treatment); return medicationScreen(); }],
+      ['schrijf voor', () => { app.showMedForm('new'); return medicationScreen(); }],
+      ['stoppen', () => { app.showTreatment(treatment); app.showMedForm('stop'); return medicationScreen(); }],
+    ];
+    const host = frame.contentDocument.getElementById('app');
+    const found = [];
+    for (const [name, draw] of screens) {
+      host.replaceChildren(frame.contentDocument.adoptNode(draw()));
+      for (const line of outsideBoxes(host)) found.push(name + ': ' + line);
+    }
+    // De keuzelijst Episode zelf blijft binnen haar vak.
+    app.showMedForm('new');
+    host.replaceChildren(frame.contentDocument.adoptNode(medicationScreen()));
+    const select = host.querySelector('#med-episode_id');
+    assert(select && select.getBoundingClientRect().right <= select.closest('.card').getBoundingClientRect().right + 0.5, 'keuzelijst Episode binnen de kaart');
+    assert(frame.contentWindow.getComputedStyle(select).textOverflow === 'ellipsis', 'keuzelijst Episode kort af met …');
+    assert(found.length === 0, 'buiten het vak:\n' + found.join('\n'));
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
+  } finally {
+    frame.remove();
   }
 });
 

@@ -302,3 +302,9 @@ test('een geplande stop herkennen alleen via plannedStop in medication.js', () =
     assert.ok(!/stopped\s*&&[^;\n]*\.from\s*>\s*today/.test(s.text), s.name + ': eigen herkenning van een geplande stop');
   }
 });
+
+test('tekst binnen het vak: de afbreekregel staat één keer in app.css, op body', () => {
+  const css = readFileSync(new URL('../app/css/app.css', import.meta.url), 'utf8');
+  assert.equal(css.match(/overflow-wrap\s*:/g).length, 1, 'geen losse afbreekregels per lijst');
+  assert.match(css, /html, body \{[^}]*overflow-wrap: anywhere;[^}]*\}/);
+});
