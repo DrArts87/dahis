@@ -13,13 +13,15 @@ van elke taak. Wat er eerder is gebouwd, staat in de
 | 1 Fundament ([plan](plans/2026-11-25-fase-1-fundament.md)) | Klaar: **alpha geaccepteerd** (2026-11-26, 0.3.1) |
 | Vervolgstappen A–D2 ([vervolgplan](plans/2026-11-26-vervolgplan.md)) | Klaar |
 | 2 Patiëntenbestand (E0–E6, [plan](plans/2026-11-26-fase-2-patientenbestand.md)) | Klaar; formaat 1 **vastgesteld** (2026-12-12) |
-| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), drie refactorstappen (0.9.2–0.9.4) en F3 medicatieoverzicht en afspraken (0.9.5) klaar, uitgebracht en getest; F3b kleine punten uit de proef (0.9.6) gebouwd op `fix/f3b-kleine-punten`, nog niet gemerged |
+| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), drie refactorstappen (0.9.2–0.9.4), F3 medicatieoverzicht en afspraken (0.9.5) en F3b kleine punten uit de proef (0.9.6) klaar, uitgebracht en getest. Volgende: F4 recept (0.9.7), daarna F4b wensen medicatiescherm (0.9.8) |
 
-**Live**: release `v0.9.5` (codehash
-`54a1cf18820fefde81a5579b134ec41ed4209eacb42588bc9e6bf526d2176614`) op
-`https://drarts87.github.io/dahis/`. Proef 0.9.5 op de OnePlus: r1–t9 in
-orde, t10 nog open; de wensen uit de proef zijn issues #119–#134 (zie
-[plan F3](plans/2026-12-16-f3-medicatieoverzicht.md), *Proef 0.9.5*).
+**Live**: release `v0.9.6` (codehash
+`8418f234a3a66d4f7cd5e8d9b738d7a3526e18bf4a41ab0d67a9c07afe6b15cd`) op
+`https://drarts87.github.io/dahis/`. Proef 0.9.6 op de OnePlus: r1–t8 in
+orde (wens #136 uit t4); t9 (stap t10 van proef 0.9.5) en t10 volgen later. De
+wensen uit proef 0.9.5 zijn issues #119–#134 (zie
+[plan F3](plans/2026-12-16-f3-medicatieoverzicht.md), *Proef 0.9.5*); de
+kleine punten zijn in 0.9.6 opgelost.
 
 **Gegevens**: nog steeds **alleen testgegevens**, plus de eigen gegevens van
 de voorschrijver (sinds 0.5.0). Echte dossiers pas als
@@ -58,7 +60,7 @@ De grenzen staan in [formaat](formaat.md) §2.4 en §9.4.
   [plan invoerregels](plans/2026-12-13-invoerregels.md) (I1–I8),
   [plan F3](plans/2026-12-16-f3-medicatieoverzicht.md) (D1–D5, B1–B6,
   routes R1–R10, proef 0.9.5) en
-  [plan F3b](plans/2026-12-17-f3b-kleine-punten.md) (G1–G3).
+  [plan F3b](plans/2026-12-17-f3b-kleine-punten.md) (G1–G4).
 - [`docs/formaat.md`](formaat.md): versleutelings- en opslagformaat, formaat
   1 **vastgesteld**. Wijzigen alleen met een nieuw formaatnummer en
   migratie (§14).
@@ -146,20 +148,18 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 
 ## Volgende stap
 
-1. **F3b afronden** ([plan](plans/2026-12-17-f3b-kleine-punten.md)):
-   PR van `fix/f3b-kleine-punten` met *Voor de review* (`Closes #119, #121,
-   #123, #124, #125, #133`; `Zie #122, #132`), review door Codex, merge,
-   release 0.9.6 en de proef. Op het canvas veranderen het stopformulier en
-   de behandeling met een geplande stop (*Stopdatum wijzigen*). Stap t10 van
-   proef 0.9.5 staat nog open bij de gebruiker.
-2. Daarna F4 (recept afdrukken en herhalen, 0.9.7; *Corrigeren* staat al
-   uit na het eerste verzoek, B2). Het plan van F4 neemt de wensen uit de
-   proef mee (#120, #127–#131, #134) en lost de spanning op tussen #131 (het
-   maximum bij zo nodig niet opslaan) en K3 (maximum per etmaal op een
-   Opiumwetrecept). Dan F5 (proef met een apotheker; U10 door de
-   gebruiker), F5b **faseafsluiting fase 3** (0.9.8,
-   [faseafsluiting](faseafsluiting.md)) en F6 afronden (0.10.0,
-   `Closes #54`).
+1. **F4** (recept, 0.9.7): plan `docs/plans/2026-12-17-f4-recept.md` met de
+   verwachtingen van de gebruiker (R1–R8, 2026-12-17). Termen: het
+   *verstrekkingsverzoek* (v-verzoek) met de *verstrekkingsduur* (v-duur);
+   *PDF genereren* en bij een herdruk *Opnieuw genereren*, geen delen of
+   afdrukken vanuit de app. #131 gaat mee: het maximum per etmaal volgt uit
+   de dosering (ook K3). Tabbladen eerst op het canvas, daarna als vast
+   onderdeel (#138). Adresboek van apotheken: #137 (later).
+2. **F4b** (0.9.8): wensen voor het medicatiescherm (#120, #127–#130, #134,
+   #136), een kleinere gerichte PR.
+3. Daarna F5 (proef met een apotheker; U10 door de gebruiker), F5b
+   **faseafsluiting fase 3** (0.9.9, [faseafsluiting](faseafsluiting.md))
+   en F6 afronden (0.10.0, `Closes #54`).
 
 Grenzen blijven: geen medicatiebewaking, interactiecontrole of doseeradvies
 (MDR, `CLAUDE.md` §1); een hoeveelheid uit dosering × duur mag als voorzet.
@@ -180,8 +180,9 @@ Terugkerend en buiten fase 3:
 Open issues (2026-12-17):
 - #18 (biometrie, later), #30 (delen via het deelmenu), #33 (Recente apps,
   restrisico geaccepteerd);
-- uit proef 0.9.5: #119, #121, #123–#125, #133 (in F3b); #120, #127–#131,
-  #134 (plan F4); #122, #126, #132 (later);
+- uit de proeven: #131 (F4); #120, #127–#130, #134, #136 (F4b); #122,
+  #126, #132 (later); #137 (adresboek apotheken), #138 (tabbladen als
+  vast onderdeel, na F4); #119, #121, #123–#125 en #133 zijn opgelost in 0.9.6;
 - #54 (fase 3), #73 (alle patiënten sorteren), #77 (tekengrootte);
 - #92 (dosering met NHG-Tabel 25, na fase 3), #93 (hele verpakkingen, na
   fase 3), #115 (alle tijdseenheden uit NHG-Tabel 25);
