@@ -427,14 +427,19 @@ const FORM_TITLE = {
   ep: { new: k('dossier.form.epNew'), edit: k('dossier.form.epEdit'), correct: k('dossier.form.epCorrect') },
 };
 
+// Een nieuw gegeven met een begindatum begint op vandaag; de arts past die
+// aan als het eerder begon.
+function newItemStart(kind) {
+  return DOSSIER_FIELDS[kind].some((f) => f.field === 'start_date') ? { start_date: app.today() } : {};
+}
+
 export function itemFormScreen() {
   const { kind, mode } = app.state.itemForm;
   const saved = mode === 'new' ? null : app.openItem();
   const isEpisode = kind === EPISODE_KIND;
   // Een nieuw gegeven kan voorgevuld zijn (overgevoeligheid na stoppen met
   // een middel); de arts vult de rest zelf in.
-  const start = saved ? Object.assign({}, saved.data)
-    : Object.assign({ start_date: isEpisode ? app.today() : '' }, app.state.itemForm.prefill || {});
+  const start = saved ? Object.assign({}, saved.data) : Object.assign(newItemStart(kind), app.state.itemForm.prefill || {});
   const errors = app.state.itemErrors;
   const cancel = () => {
     app.clearItemErrors(); app.say(null);

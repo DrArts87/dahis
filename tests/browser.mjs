@@ -18,13 +18,13 @@ import { ICPC_KEY, icpcDocument, icpcFromDocument } from '../app/js/icpc.js';
 import { testCsv, TEST_PRODUCTS } from './helpers/geneesmiddelen.mjs';
 import { testNaslagText } from './helpers/icpc.mjs';
 import { AppController } from '../app/js/controller.js';
-import { EPISODE_KIND, HYPERSENSITIVITY_KINDS } from '../app/js/dossier.js';
+import { DOSSIER_KINDS, EPISODE_KIND, HYPERSENSITIVITY_KINDS } from '../app/js/dossier.js';
 import { doseText } from '../app/js/medication.js';
 import { bindViews, ui } from '../app/js/views/context.js';
 import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
 import { sinceOrFrom } from '../app/js/views/common.js';
-import { versionsScreen } from '../app/js/views/dossier.js';
+import { itemFormScreen, versionsScreen } from '../app/js/views/dossier.js';
 
 const PASSWORD = 'correct paard batterij nietje';
 const PASSWORD2 = 'een heel ander wachtwoord 2';
@@ -914,6 +914,25 @@ test('medicatie op het scherm: bij een geplande stop heet de knop Stopdatum wijz
     app.showTreatment(b);
     hasNot(screenOf(), 'Stopdatum wijzigen', 'op de stopdatum is de stop ingegaan');
     dev.setToday(MED_TODAY);
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
+  }
+});
+
+test('dossier op het scherm: elk nieuw gegeven begint op vandaag, ook na stoppen om een overgevoeligheid', async () => {
+  const { dev, app, episodeId } = await medicationSession('dossier-vandaag');
+  try {
+    const startOf = () => screenOf(itemFormScreen).node.querySelector('#it-start_date').value;
+    for (const kind of DOSSIER_KINDS) {
+      app.showItemForm(kind, 'new');
+      assert(startOf() === MED_TODAY, kind + ': begindatum vandaag');
+    }
+    assert(await startMed(app, { episode_id: episodeId, start_date: MED_TODAY }), 'starten');
+    assert(app.showHypersensitivityFor(treatmentIdOf(app, MED_B.name)), 'overgevoeligheid vastleggen');
+    assert(startOf() === MED_TODAY, 'na stoppen: begindatum vandaag');
+    assert(screenOf(itemFormScreen).node.querySelector('#it-agent').value === MED_B.name, 'het middel blijft voorgevuld');
     await medicationCleanup(dev, app);
   } catch (err) {
     await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
