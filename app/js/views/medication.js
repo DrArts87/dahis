@@ -7,7 +7,7 @@ import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import { readAmount, readWhole } from '../fields.js';
 import {
-  DAYPARTS, DOSE_PERIODS, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, reasonCodes, reasonText,
+  DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, reasonCodes, reasonText,
   startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
@@ -23,7 +23,15 @@ import { searchScreen } from './patients.js';
 const MEDICINE_LIMIT = 30;
 const HYPERSENSITIVITY_REASON = '1';
 
-const medError = knownError(MED_ERRORS.concat([k('dossier.error.icpcUnknown'), k('dossier.error.icpc')]), 'dossier.error.text');
+const medError = knownError(MED_ERRORS.concat([k('dossier.error.icpcUnknown'), k('dossier.error.icpc'), k('med.error.stopBeforeStart')]), 'dossier.error.text');
+
+// De teksten bij de datum: dezelfde regels, maar het stopformulier spreekt
+// van de stopdatum.
+const START_WORDS = Object.freeze({ ahead: k('med.ahead'), aheadOne: k('med.aheadOne'), confirm: k('med.confirmAhead') });
+const STOP_WORDS = Object.freeze({
+  ahead: k('med.stopAhead'), aheadOne: k('med.stopAheadOne'), confirm: k('med.confirmStopAhead'),
+  errors: { [MED_ERR.beforePrevious]: k('med.error.stopBeforeStart') },
+});
 
 // --- Naslag geneesmiddelen --------------------------------------------------------------
 
@@ -361,10 +369,11 @@ function errorOf(name) {
   return e ? medError(e) : null;
 }
 
-function medInput(name, label, start, { type = 'text', hint = null, required = false, errorKey = name, extra = {} } = {}) {
+function medInput(name, label, start, { type = 'text', hint = null, required = false, errorKey = name, errors = {}, extra = {} } = {}) {
   const id = 'med-' + name;
+  const e = app.state.medErrors[errorKey];
   return formInput(id, label + (required ? ' ' + t('patient.required') : ''), {
-    value: medField(name, start), error: errorOf(errorKey), hint,
+    value: medField(name, start), error: e ? medError(errors[e] || e) : null, hint,
     props: Object.assign({ type, oninput: (event) => app.setWorkField(id, event.target.value) }, extra),
   });
 }
@@ -568,21 +577,21 @@ function cancelPart(group, start) {
     el('p', { class: 'hint' }, t('med.cancelHint')));
 }
 
-// Waarschuwing bij een ingangsdatum na vandaag, met bevestigen.
-function aheadPart(start) {
+// Waarschuwing bij een datum na vandaag, met bevestigen.
+function aheadPart(start, words = START_WORDS) {
   const date = medField('start_date', start);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const ahead = startAhead(date, app.today());
   if (!ahead) return null;
   return [
-    el('p', { class: 'note warn' }, t(ahead.days === 1 ? k('med.aheadOne') : k('med.ahead'), { date: formatDate(ahead.date), days: count(ahead.days) })),
-    confirmCheck('confirm_start', t('med.confirmAhead'), ahead.date),
+    el('p', { class: 'note warn' }, t(ahead.days === 1 ? words.aheadOne : words.ahead, { date: formatDate(ahead.date), days: count(ahead.days) })),
+    confirmCheck('confirm_start', t(words.confirm), ahead.date),
   ];
 }
 
-function dateField(start, label) {
+function dateField(start, label, words = START_WORDS) {
   return medInput('start_date', label, start, {
-    type: 'date', required: true,
+    type: 'date', required: true, errors: words.errors,
     extra: { onchange: (event) => { app.setWorkField('med-start_date', event.target.value); render(); } },
   });
 }
@@ -686,8 +695,8 @@ export function stopFormScreen() {
         next ? el('p', { class: 'muted' }, plannedText(next)) : null),
       el('section', { class: 'card form-group' },
         el('h3', {}, t('med.stop')),
-        dateField(start, t('med.field.stopDate')),
-        aheadPart(start),
+        dateField(start, t('med.field.stopDate'), STOP_WORDS),
+        aheadPart(start, STOP_WORDS),
         reasonField(start)),
       cancelPart(group, start),
     ], toTreatment),

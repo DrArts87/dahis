@@ -15,7 +15,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.5';
-const CODE_HASH = '63ff7a949aa0cf393c41c1c3507cc1fa7790643b38ac5d0008b7a224530b617a';
+const CODE_HASH = '01b06bb3d20b2c254ceda519dd675c2164e67aa9197f8e5a3657e9469d0fcae8';
 const FILES = {
   'css/app.css': '99c6df955f66fc17f3fc6172e3af900c4a8661876e7dfaad84c940cd100f1622',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -31,7 +31,7 @@ const FILES = {
   'js/controller.js': '9303a35ca6c14adefe751b8b38ce7da58d67efc77a26e74b0e2afc68a4f9bd10',
   'js/controller/data.js': '5601cc97a2ed88403c3d1c7c7bbc49c01dff8a9fe58ae540cfaad1d5a347faca',
   'js/controller/dossier.js': '862f69dd1bab0d4b74e65df5e81f0ba1157fa8a42f7f068c330d7168540734e1',
-  'js/controller/medication.js': 'c6a4a62f07376b7a729985864c8b6c5a142ddc012e69763dda476ce94d5f4660',
+  'js/controller/medication.js': 'c7dddbc147cb2b5dbd9862448975b280565e7279ebbf879a084287b3e57c58c4',
   'js/controller/naslag.js': '7b379950322fc39b7e01c7de14f00e656bfd582c201c91958a3b6dced9af5d2d',
   'js/controller/patients.js': '56370275fe824ae9dc4285c040231688d6ecbaf106a8ab02446564b17788ce1d',
   'js/controller/prescriber.js': '70eca433d98ec547010eee0f39622456fe9220ff24fef8ba79f631d36daa8853',
@@ -43,7 +43,7 @@ const FILES = {
   'js/fields.js': 'dc48ede25c72023bf66db97d38b69c9c4c6f3b9b9895c7ca781b255e931e713b',
   'js/frame.js': 'b9c0073550e85bbf81c4c9ddec3b0bdd252fd7d6e8470dafae70f8af7a6aa14b',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
-  'js/i18n/nl.js': '83f64d6b293fe871c8a3e68acc69194ad9c2849900b63579aae178b25700facc',
+  'js/i18n/nl.js': '73af3b616c2518c78b2cbd6a1558863b2747a8853e99d43fa68064897866345b',
   'js/icpc.js': '1c5408f2d43c43c6ce3caa8eed48e9223743b22313d4c60a0a76b7c8cc2b3906',
   'js/io.js': '0bc040bc69382a8d4ee39e8302b5288f452108e34c1f53ad7b9f0f77aafcd522',
   'js/medication.js': '8ba81e32550307bd18ac972b77c723c4445cf782475473fc5c10df7543d41520',
@@ -61,7 +61,7 @@ const FILES = {
   'js/views/common.js': 'cd7867e68dd7444fad402f145e3a0ccc7d5873a7afcf8fe6af8c8371082f6c62',
   'js/views/context.js': 'f863c96caa9d99ca33da06cd539729ba33b46c293f8a4268fb81e522ae49c5ef',
   'js/views/dossier.js': 'ee06f9552e1748e9e6f4cb37a183b24acc5cd79dcd5a7418fb0b484e86350163',
-  'js/views/medication.js': '0666d2854f0ce7980084b7a9962594fb1d655bf0e7e0d44a494e2d576b33dfa5',
+  'js/views/medication.js': '69af54487e9c733f33355c98eab52efc7efdc8feb491356bf7f36ca68765e3dd',
   'js/views/more.js': 'e10ab412348bd27314eb9f1d02a8341db26db3b6ba94a35827d5c6669f8c7e15',
   'js/views/naslag.js': '51fa3c61f5fa36ea45df41ba7a45c5bc1597d904e5672824ffa0a96debe78759',
   'js/views/patients.js': '3f67afb5cf861187c3438c7c2fb991520823a1c7d897021bf014fd2121506c21',

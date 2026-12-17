@@ -783,6 +783,11 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
     app.setWorkField('med-start_date', '2027-03-05');
     let s = screenOf();
     has(s, 'Gepland vanaf 15-03-2027: ' + doseText(doseTimes(3)), 'het formulier noemt de wijziging die vervalt');
+    has(s, 'De stopdatum ligt in de toekomst: 05-03-2027, over 4 dagen.', 'waarschuwing noemt de stopdatum');
+    has(s, 'Ja, deze stopdatum klopt', 'bevestiging noemt de stopdatum');
+    assert(!s.node.textContent.includes('ingangsdatum'), 'het stopformulier noemt geen ingangsdatum');
+    assert(!(await app.saveAgreement({ start_date: '2027-02-20', reason_code: '1' })), 'stopdatum vóór de ingang');
+    has(screenOf(), 'De stopdatum ligt vóór de ingangsdatum van de afspraak.', 'de fout noemt de stopdatum');
     assert(await app.saveAgreement({ start_date: '2027-03-05', reason_code: '1', confirm_start: '2027-03-05', confirm_cancel: [plannedC] }), 'stoppen');
     s = screenOf();
     has(s, 'Overgevoeligheid vastleggen', 'aanbod na stoppen om overgevoeligheid');

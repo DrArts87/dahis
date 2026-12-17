@@ -4059,6 +4059,20 @@ test('medicatie wijzigen vóór een geplande wijziging; een ingegane afspraak ve
   assert.equal(app.state.medErrors.start_date, 'med.error.beforePrevious');
 });
 
+test('medicatie stoppen in de toekomst: de melding en de fout noemen de stopdatum', async () => {
+  const { app, episodeId } = await medicationApp('2027-03-01');
+  assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);
+  const treatmentId = onlyGroup(app).treatmentId;
+  app.showTreatment(treatmentId);
+  app.showMedForm('stop');
+  assert.equal(await app.saveAgreement({ start_date: '2027-03-02', reason_code: '10' }), false);
+  assert.equal(app.state.message.key, 'med.confirmStopOne');
+  assert.equal(await app.saveAgreement({ start_date: '2027-03-10', reason_code: '10' }), false);
+  assert.equal(app.state.message.key, 'med.confirmStop');
+  assert.equal(await app.saveAgreement({ start_date: '2027-02-20', reason_code: '10' }), false);
+  assert.equal(app.state.medErrors.start_date, 'med.error.beforePrevious');
+});
+
 test('medicatie corrigeren: zelfde afspraak met detail correction, niet meer na een recept', async () => {
   const { dev, app, episodeId } = await medicationApp('2027-03-01');
   assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);

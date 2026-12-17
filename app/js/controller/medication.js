@@ -192,7 +192,10 @@ export class MedicationPart {
     const ahead = startAhead(result.data.start_date, today);
     if (ahead && src.confirm_start !== ahead.date) {
       this.set({ medWarning: ahead, medErrors: {} });
-      if (ahead.days === 1) this.say('med.confirmStartOne');
+      if (form.mode === 'stop') {
+        if (ahead.days === 1) this.say('med.confirmStopOne');
+        else this.say('med.confirmStop', { days: ahead.days });
+      } else if (ahead.days === 1) this.say('med.confirmStartOne');
       else this.say('med.confirmStart', { days: ahead.days });
       return false;
     }
