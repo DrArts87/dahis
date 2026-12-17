@@ -151,8 +151,8 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 1. **F4** (recept, 0.9.7): plan `docs/plans/2026-12-17-f4-recept.md` met de
    verwachtingen van de gebruiker (R1–R8, 2026-12-17). Termen: het
    *verstrekkingsverzoek* (v-verzoek) met de *verstrekkingsduur* (v-duur);
-   *PDF genereren* en bij een herdruk *Opnieuw genereren*, geen delen of
-   afdrukken vanuit de app. #131 gaat mee: het maximum per etmaal volgt uit
+   *Afdrukken* en bij een herdruk *Opnieuw afdrukken*, via het
+   afdrukvenster van het systeem (ook *Opslaan als PDF*), geen delen. #131 gaat mee: het maximum per etmaal volgt uit
    de dosering (ook K3). Tabbladen eerst op het canvas, daarna als vast
    onderdeel (#138). Adresboek van apotheken: #137 (later).
 2. **F4b** (0.9.8): wensen voor het medicatiescherm (#120, #127–#130, #134,
