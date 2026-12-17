@@ -8,7 +8,7 @@ import {
   AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
-  effectivePeriods, treatmentState, currentAgreement, planSuccessor, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
+  effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
   focusAgreement, hasSuccessor, sameProduct,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
@@ -475,6 +475,23 @@ test('planSuccessor: voorganger op de ingangsdatum, alles daarna vervalt; ingega
   assert.deepEqual(ids(planSuccessor(withStop, '2027-04-20', MAR1)), [id(3), [id(4)], null], 'een geplande stop vervalt ook');
   assert.deepEqual(ids(planSuccessor(withStop, '2027-06-01', MAR1)), [null, [], 'med.error.previousStopped']);
   assert.equal(planSuccessor(null, MAR1, MAR1).error, 'med.error.previous');
+});
+
+test('planSuccessor bij stoppen: een geplande stop vervangen door een latere of eerdere', () => {
+  const third = a(3, { previous_id: id(2), start_date: '2027-04-01', agreement_date: MAR1, reason_code: '4' });
+  const stop = a(4, { previous_id: id(3), stopped: true, dose: undefined, start_date: '2027-05-01', agreement_date: MAR1, reason_code: '8' });
+  const [g] = effectivePeriods([running(), plannedChange(), third, stop]);
+  const ids = (p) => [p.previous && p.previous.id, p.cancel.map((e) => e.id), p.error];
+  assert.equal(plannedStop(g, MAR1).id, id(4));
+  assert.deepEqual(ids(planSuccessor(g, '2027-06-01', MAR1, { stopping: true })), [id(3), [id(4)], null], 'later');
+  assert.deepEqual(ids(planSuccessor(g, '2027-05-01', MAR1, { stopping: true })), [id(3), [id(4)], null], 'dezelfde datum');
+  assert.deepEqual(ids(planSuccessor(g, '2027-04-20', MAR1, { stopping: true })), [id(3), [id(4)], null], 'eerder');
+  assert.deepEqual(ids(planSuccessor(g, '2027-03-20', MAR1, { stopping: true })), [id(2), [id(3), id(4)], null], 'vóór een geplande wijziging');
+  // Een staking die al is ingegaan, is geen geplande stop meer.
+  assert.equal(plannedStop(g, '2027-05-01'), null);
+  assert.deepEqual(ids(planSuccessor(g, '2027-06-01', '2027-05-01', { stopping: true })), [null, [], 'med.error.previousStopped']);
+  const [noStop] = effectivePeriods([running(), plannedChange()]);
+  assert.equal(plannedStop(noStop, MAR1), null);
 });
 
 test('planSuccessor: een wijziging die vandaag ingaat, is de voorganger van een stop op dezelfde dag', () => {

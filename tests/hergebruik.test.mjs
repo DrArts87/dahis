@@ -295,3 +295,10 @@ test('sinds of vanaf bij een begindatum alleen via sinceOrFrom in views/common.j
     assert.ok(!s.text.includes("'date.since'"), s.name + ': eigen keuze tussen sinds en vanaf');
   }
 });
+
+test('een geplande stop herkennen alleen via plannedStop in medication.js', () => {
+  for (const s of SOURCES) {
+    if (s.name === 'medication.js') continue;
+    assert.ok(!/stopped\s*&&[^;\n]*\.from\s*>\s*today/.test(s.text), s.name + ': eigen herkenning van een geplande stop');
+  }
+});

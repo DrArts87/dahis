@@ -666,18 +666,28 @@ export function sameProduct(a, b) {
   return canon(a) === canon(b);
 }
 
+// De staking die na `today` ingaat, of null.
+export function plannedStop(group, today) {
+  if (!group || group.problem || !group.chain.length) return null;
+  const last = group.chain[group.chain.length - 1];
+  return last.stopped && last.from > today ? last : null;
+}
+
 // Waar een nieuwe afspraak (wijzigen of stoppen) per `startDate` aan hangt.
 // De voorganger is de laatste afspraak die vóór `startDate` begint, of de
 // eerste als er geen eerdere is; alles wat daarna gepland staat, vervalt.
 // Een afspraak die op `startDate` begint en op `today` al geldt, is de
 // voorganger: ze is ingegaan en kan niet meer vervallen. Een afspraak die op
-// `today` al is ingegaan, laat de app niet vervallen: dan `error`. Uitkomst
+// `today` al is ingegaan, laat de app niet vervallen: dan `error`. Bij
+// `stopping` is een geplande staking nooit de voorganger: een nieuwe
+// stopdatum vervangt haar, ook als die later ligt. Uitkomst
 // {previous, cancel: [entries], error}.
-export function planSuccessor(group, startDate, today) {
+export function planSuccessor(group, startDate, today, { stopping = false } = {}) {
   if (!group || group.problem || !group.chain.length) return { previous: null, cancel: [], error: ERR.previous };
   const chain = group.chain;
+  const end = stopping && plannedStop(group, today) ? chain.length - 1 : chain.length;
   let at = 0;
-  for (let i = 1; i < chain.length; i++) if (chain[i].from < startDate || (chain[i].from === startDate && chain[i].from <= today)) at = i;
+  for (let i = 1; i < end; i++) if (chain[i].from < startDate || (chain[i].from === startDate && chain[i].from <= today)) at = i;
   const previous = chain[at];
   const cancel = chain.slice(at + 1);
   if (previous.stopped) return { previous: null, cancel: [], error: ERR.previousStopped };

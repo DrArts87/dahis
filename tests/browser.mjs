@@ -894,6 +894,33 @@ test('medicatie op het scherm: een behandeling die later begint, staat in het st
   }
 });
 
+test('medicatie op het scherm: bij een geplande stop heet de knop Stopdatum wijzigen en is het formulier voorgevuld', async () => {
+  const { dev, app, episodeId } = await medicationSession('med-stopdatum');
+  try {
+    assert(await startMed(app, { episode_id: episodeId, start_date: MED_TODAY }), 'starten');
+    const b = treatmentIdOf(app, MED_B.name);
+    assert(await changeMed(app, b, 'stop', { start_date: '2027-03-10', reason_code: '8', confirm_start: '2027-03-10' }), 'stop gepland');
+    app.showTreatment(b);
+    let s = screenOf();
+    clickButton(s, 'Stopdatum wijzigen');
+    assert(!Array.from(s.node.querySelectorAll('button')).some((x) => x.textContent.trim() === 'Stoppen'), 'geen tweede Stoppen');
+    assert(app.state.medForm.mode === 'stop', 'het stopformulier');
+    s = screenOf();
+    has(s, 'Stopdatum wijzigen', 'titel');
+    assert(s.node.querySelector('#med-start_date').value === '2027-03-10', 'stopdatum voorgevuld');
+    assert(s.node.querySelector('#med-reason_code').value === '8', 'reden voorgevuld');
+    has(s, 'Gestopt per 10-03-2027', 'de geplande stop staat bij wat vervalt');
+    dev.setToday('2027-03-10');
+    app.showTreatment(b);
+    hasNot(screenOf(), 'Stopdatum wijzigen', 'op de stopdatum is de stop ingegaan');
+    dev.setToday(MED_TODAY);
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
+  }
+});
+
 test('medicatie op het scherm: bevestigen hoort bij de datum, middel vast na een opvolger, de eerstvolgende geplande afspraak', async () => {
   const { dev, app, episodeId } = await medicationSession('med-bevestigen');
   const box = document.createElement('div');

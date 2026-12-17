@@ -7,7 +7,7 @@ import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import { readAmount, readWhole } from '../fields.js';
 import {
-  DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, reasonCodes, reasonText,
+  DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, plannedStop, reasonCodes, reasonText,
   startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
@@ -335,7 +335,7 @@ export function treatmentScreen() {
           button(t('med.change'), () => startForm('change'), 'primary'),
           button(t('med.correct'), () => startForm('correct'), 'secondary', { disabled: app.state.busy || !correctable })),
         el('p', { class: 'hint' }, correctable ? t('med.changeOrCorrect') : correctBlockedText(shown.id)),
-        button(t('med.stop'), () => startForm('stop'), 'warn-outline'),
+        button(t(plannedStop(group, today) ? k('med.changeStopDate') : k('med.stop')), () => startForm('stop'), 'warn-outline'),
       ] : null,
       el('h3', {}, t('med.history')),
       group.problem ? el('p', { class: 'muted' }, t('med.problemOpen'))
@@ -565,10 +565,10 @@ function episodeGroup(start, allowNew) {
 }
 
 // Geplande afspraken die bij opslaan vervallen, bij de gekozen datum.
-function cancelPart(group, start) {
+function cancelPart(group, start, stopping = false) {
   const date = medField('start_date', start);
   if (!group || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const plan = planSuccessor(group, date, app.today());
+  const plan = planSuccessor(group, date, app.today(), { stopping });
   if (plan.error || !plan.cancel.length) return null;
   return el('section', { class: 'card form-group warn' },
     el('h3', {}, t('med.cancelTitle')),
@@ -677,7 +677,10 @@ export function stopFormScreen() {
   const today = app.today();
   const group = app.treatmentGroup(form.treatmentId);
   const saved = app.agreementById(form.agreementId);
-  const start = { start_date: today };
+  const stop = plannedStop(group, today);
+  const title = t(stop ? k('med.changeStopDate') : k('med.stop'));
+  // Bij een geplande staking begint het formulier met haar datum en reden.
+  const start = stop ? { start_date: stop.from, reason_code: stop.data.reason_code, reason_text: stop.data.reason_text } : { start_date: today };
   const next = group ? nextPlanned(group, today) : null;
   const save = async () => {
     const ok = await app.saveAgreement({
@@ -687,18 +690,18 @@ export function stopFormScreen() {
     if (!ok) focusFirstError();
   };
   return page({
-    head: patientHeader(t('med.stop'), backLink(t('med.treatment'), toTreatment)),
+    head: patientHeader(title, backLink(t('med.treatment'), toTreatment)),
     body: editForm(save, [
       el('section', { class: 'card' },
         el('p', { class: 'strong' }, productName(saved.data)),
         el('p', { class: 'muted' }, doseText(saved.data.dose) + ' · ' + sinceOrFrom(saved.data.start_date)),
         next ? el('p', { class: 'muted' }, plannedText(next)) : null),
       el('section', { class: 'card form-group' },
-        el('h3', {}, t('med.stop')),
+        el('h3', {}, title),
         dateField(start, t('med.field.stopDate'), STOP_WORDS),
         aheadPart(start, STOP_WORDS),
         reasonField(start)),
-      cancelPart(group, start),
+      cancelPart(group, start, true),
     ], toTreatment),
     navbar: true,
   });
