@@ -8,7 +8,7 @@ import {
   AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
-  effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
+  effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
   focusAgreement, hasSuccessor, sameProduct,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
@@ -492,6 +492,15 @@ test('planSuccessor bij stoppen: een geplande stop vervangen door een latere of 
   assert.deepEqual(ids(planSuccessor(g, '2027-06-01', '2027-05-01', { stopping: true })), [null, [], 'med.error.previousStopped']);
   const [noStop] = effectivePeriods([running(), plannedChange()]);
   assert.equal(plannedStop(noStop, MAR1), null);
+});
+
+test('sameStop: dezelfde datum en reden als de geplande stop, spaties tellen niet', () => {
+  const stop = { from: '2027-05-01', data: { reason_code: '8', reason_text: 'proeftoelichting' } };
+  assert.equal(sameStop(stop, '2027-05-01', { reason_code: '8', reason_text: ' proeftoelichting ' }), true);
+  assert.equal(sameStop(stop, '2027-05-02', { reason_code: '8', reason_text: 'proeftoelichting' }), false, 'andere datum');
+  assert.equal(sameStop(stop, '2027-05-01', { reason_code: '5', reason_text: 'proeftoelichting' }), false, 'andere reden');
+  assert.equal(sameStop(stop, '2027-05-01', { reason_code: '8', reason_text: '' }), false, 'andere toelichting');
+  assert.equal(sameStop(null, '2027-05-01', { reason_code: '8' }), false, 'geen geplande stop');
 });
 
 test('planSuccessor: een wijziging die vandaag ingaat, is de voorganger van een stop op dezelfde dag', () => {

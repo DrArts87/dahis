@@ -673,6 +673,15 @@ export function plannedStop(group, today) {
   return last.stopped && last.from > today ? last : null;
 }
 
+// Dezelfde stopdatum en reden als de geplande staking `stop`: opslaan
+// verandert dan niets. `reason` bevat reason_code en reason_text zoals in
+// het formulier.
+export function sameStop(stop, startDate, reason) {
+  if (!stop || stop.from !== startDate) return false;
+  const text = (v) => (typeof v === 'string' ? v.trim() : '');
+  return text(reason.reason_code) === text(stop.data.reason_code) && text(reason.reason_text) === text(stop.data.reason_text);
+}
+
 // Waar een nieuwe afspraak (wijzigen of stoppen) per `startDate` aan hangt.
 // De voorganger is de laatste afspraak die vóór `startDate` begint, of de
 // eerste als er geen eerdere is; alles wat daarna gepland staat, vervalt.

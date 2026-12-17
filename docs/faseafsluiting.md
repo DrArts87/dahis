@@ -41,7 +41,7 @@ ziet. De eerste refactorstap was het
 | Laadschermen (tabblad, inhoud, leesfunctie, scherm eronder) en alle werkschermen | de registers `LOADED_SCREENS` en `SCREENS` in `app/js/screens.js`; de weergave in `LOADED_VIEWS` in `app.js`; openen alleen via `openLoaded(sub, doel)` |
 | NHG-tabellen en wetlijsten (codes, omschrijvingen, versies) | `app/naslag/*.js`, alleen via `app/js/naslag.js` (`table`, `codes`, `entry`, `text`) |
 | Opslag van de ingeladen naslag (ICPC, geneesmiddelen) | `NaslagStore` in `app/js/naslag.js`, een document per soort |
-| De keten van medicatieafspraken: welke afspraak geldt, welke volgt, wat vervalt | `app/js/medication.js` (`effectivePeriods`, `treatmentState`, `currentAgreement`, `focusAgreement`, `planSuccessor`, `plannedStop`, `startAhead`) |
+| De keten van medicatieafspraken: welke afspraak geldt, welke volgt, wat vervalt | `app/js/medication.js` (`effectivePeriods`, `treatmentState`, `currentAgreement`, `focusAgreement`, `planSuccessor`, `plannedStop`, `sameStop`, `startAhead`) |
 | Tekst binnen het vak | één regel `overflow-wrap: anywhere` op `body` in `app/css/app.css`; keuzelijsten korten af met "…" |
 | Grenzen in teksten | constanten als parameter in de tekst (`TEXT_LIMITS` in `views/common.js`) |
 | Regels in Python én JavaScript | gedeelde testgevallen in `tests/fixtures/regels.json` |

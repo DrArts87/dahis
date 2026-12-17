@@ -909,7 +909,17 @@ test('medicatie op het scherm: bij een geplande stop heet de knop Stopdatum wijz
     has(s, 'Stopdatum wijzigen', 'titel');
     assert(s.node.querySelector('#med-start_date').value === '2027-03-10', 'stopdatum voorgevuld');
     assert(s.node.querySelector('#med-reason_code').value === '8', 'reden voorgevuld');
+    hasNot(s, 'ligt in de toekomst', 'ongewijzigd: geen waarschuwing');
+    assert(!s.node.querySelector('#med-confirm_cancel'), 'ongewijzigd: niets vervalt');
+    app.setWorkField('med-start_date', '2027-03-20');
+    s = screenOf();
+    has(s, 'De stopdatum ligt in de toekomst: 20-03-2027, over 19 dagen.', 'andere datum: waarschuwing');
+    assert(s.node.querySelector('#med-confirm_cancel'), 'andere datum: de geplande stop vervalt');
     has(s, 'Gestopt per 10-03-2027', 'de geplande stop staat bij wat vervalt');
+    app.setWorkField('med-start_date', '2027-03-10');
+    app.setWorkField('med-reason_code', '5');
+    s = screenOf();
+    assert(s.node.querySelector('#med-confirm_cancel'), 'andere reden: de geplande stop vervalt');
     dev.setToday('2027-03-10');
     app.showTreatment(b);
     hasNot(screenOf(), 'Stopdatum wijzigen', 'op de stopdatum is de stop ingegaan');

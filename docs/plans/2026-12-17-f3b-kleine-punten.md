@@ -107,9 +107,11 @@ proefstappen verwijzen daarom naar de issues.
 - **G4 (besluit gebruiker, bij #123).** Bij *Stopdatum wijzigen* telt de
   reden mee: dezelfde datum met een andere reden laat de geplande stop
   vervallen en legt een nieuwe vast, zodat *Verloop* laat zien wat er
-  veranderde. Dezelfde datum en reden opslaan verandert niets.
-- **Nieuwe gedeelde functies**: `sinceOrFrom` (`views/common.js`) en
-  `plannedStop` (`medication.js`); `planSuccessor` kreeg de optie
+  veranderde. Dezelfde datum en reden opslaan verandert niets; zolang datum
+  en reden gelijk zijn, toont het formulier ook geen waarschuwing en niets
+  dat vervalt (gevonden bij het canvasvoorstel, akkoord gebruiker).
+- **Nieuwe gedeelde functies**: `sinceOrFrom` (`views/common.js`),
+  `plannedStop` en `sameStop` (`medication.js`); `planSuccessor` kreeg de optie
   `stopping`. Elk met een regel in `tests/hergebruik.test.mjs`, net als de
   ene afbreekregel in `app.css`.
 - **Tekst binnen het vak**: de browsertest op 360 px vond met de oude CSS

@@ -7,7 +7,7 @@ import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import { readAmount, readWhole } from '../fields.js';
 import {
-  DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, plannedStop, reasonCodes, reasonText,
+  DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
   startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
@@ -600,7 +600,8 @@ function reasonField(start) {
   const options = [['', t('med.reasonChoose')]].concat(reasonCodes().map((c) => [c, reasonText(c)]));
   return [
     medSelect('reason_code', t('med.field.reason') + ' ' + t('patient.required'), start, options, { hint: t('med.reasonHint'), onchange: render }),
-    medInput('reason_text', t('med.field.reasonText') + (medField('reason_code', start) === STOP_REASON_OTHER ? ' ' + t('patient.required') : ''), start),
+    medInput('reason_text', t('med.field.reasonText') + (medField('reason_code', start) === STOP_REASON_OTHER ? ' ' + t('patient.required') : ''), start,
+      { extra: { onchange: () => render() } }),
   ];
 }
 
@@ -682,6 +683,9 @@ export function stopFormScreen() {
   // Bij een geplande staking begint het formulier met haar datum en reden.
   const start = stop ? { start_date: stop.from, reason_code: stop.data.reason_code, reason_text: stop.data.reason_text } : { start_date: today };
   const next = group ? nextPlanned(group, today) : null;
+  // Zolang datum en reden die van de geplande staking zijn, verandert
+  // opslaan niets: dan geen waarschuwing en niets dat vervalt.
+  const unchanged = sameStop(stop, medField('start_date', start), { reason_code: medField('reason_code', start), reason_text: medField('reason_text', start) });
   const save = async () => {
     const ok = await app.saveAgreement({
       start_date: fieldValue('med-start_date'), reason_code: fieldValue('med-reason_code'), reason_text: fieldValue('med-reason_text'),
@@ -699,9 +703,9 @@ export function stopFormScreen() {
       el('section', { class: 'card form-group' },
         el('h3', {}, title),
         dateField(start, t('med.field.stopDate'), STOP_WORDS),
-        aheadPart(start, STOP_WORDS),
+        unchanged ? null : aheadPart(start, STOP_WORDS),
         reasonField(start)),
-      cancelPart(group, start, true),
+      unchanged ? null : cancelPart(group, start, true),
     ], toTreatment),
     navbar: true,
   });

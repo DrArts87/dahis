@@ -300,6 +300,7 @@ test('een geplande stop herkennen alleen via plannedStop in medication.js', () =
   for (const s of SOURCES) {
     if (s.name === 'medication.js') continue;
     assert.ok(!/stopped\s*&&[^;\n]*\.from\s*>\s*today/.test(s.text), s.name + ': eigen herkenning van een geplande stop');
+    assert.ok(!/function sameStop\(/.test(s.text), s.name + ': eigen vergelijking met de geplande stop');
   }
 });
 

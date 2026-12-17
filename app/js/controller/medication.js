@@ -9,7 +9,7 @@ import * as V from '../vault.js';
 import { EPISODE_KIND, DOSSIER_SCHEMA, validateItem, isOpen } from '../dossier.js';
 import {
   AGREEMENT_KIND, MEDICATION_SCHEMA, validateAgreement, effectivePeriods, focusAgreement, hasSuccessor,
-  sameProduct, planSuccessor, plannedStop, startAhead, firstRequestFor, MED_ERR,
+  sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, MED_ERR,
 } from '../medication.js';
 import { readDate } from '../fields.js';
 import { noMedForm } from './shared.js';
@@ -31,13 +31,6 @@ function sameIds(confirmed, entries) {
   if (!Array.isArray(confirmed) || confirmed.length !== entries.length) return false;
   const ids = new Set(confirmed);
   return entries.every((e) => ids.has(e.id));
-}
-
-// Dezelfde stopdatum en reden als de geplande staking: opslaan verandert niets.
-function sameStop(stop, startDate, src) {
-  if (!stop || stop.from !== startDate) return false;
-  const text = (v) => (typeof v === 'string' ? v.trim() : '');
-  return text(src.reason_code) === text(stop.data.reason_code) && text(src.reason_text) === text(stop.data.reason_text);
 }
 
 function pick(src, fields) {
