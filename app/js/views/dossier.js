@@ -4,7 +4,7 @@ import { el, symbol } from '../dom.js';
 import { t } from '../i18n.js';
 import { MULTIPLE_BIRTH, displayName, formatDate, PATIENT_KIND } from '../patient.js';
 import { RETENTION_YEARS, MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, overviewNameData, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL } from '../dossier.js';
-import { AGREEMENT_KIND, REQUEST_KIND, doseText, reasonText } from '../medication.js';
+import { AGREEMENT_KIND, REQUEST_KIND, currentAgreement, doseText, reasonText } from '../medication.js';
 import { app, k, render, ui } from './context.js';
 import { NAV, auditLabel, backLink, button, dateTime, editForm, emptyState, field, focusFirstError, form, formInput, go, goSub, header, knownError, listItem, logList, openPatient, openPrintDialog, page, rowButton, sinceOrFrom, value, workValue } from './common.js';
 import { RELATION_LABEL, codeLabel, patientLine, searchScreen } from './patients.js';
@@ -646,6 +646,22 @@ function overviewPart(title, part, closedKey, mode) {
   ];
 }
 
+// Alleen de actuele middelen, elk op twee regels: het middel en de dosering
+// kort. Gepland en gestopt horen niet in een samenvatting van wat nu geldt.
+function medicationPart() {
+  const today = app.today();
+  const current = app.medicationGroups().map((g) => currentAgreement(g, today)).filter(Boolean);
+  return [
+    el('h3', {}, t('overview.medication')),
+    current.length
+      ? el('section', { class: 'card' }, el('ul', { class: 'list dossier overview' }, current.map((entry) => el('li', { class: 'row-static' },
+        el('span', { class: 'stack' },
+          el('span', { class: 'title' }, entry.data.product.name),
+          el('span', { class: 'detail' }, doseText(entry.data.dose, { short: true })))))))
+      : el('p', { class: 'muted nothing' }, t('overview.nothing')),
+  ];
+}
+
 // Persoonsgegevens per soort overzicht (OVERVIEW_PERSONAL).
 function personalRows(d, mode) {
   const join = (...parts) => parts.filter(Boolean).join(' ');
@@ -708,8 +724,7 @@ export function overviewScreen() {
       el('section', { class: 'card' }, kvStack(personalRows(d, mode))),
       overviewPart('dossier.hypersensitivities', parts.hyp, k('overview.closed'), mode),
       overviewPart('dossier.episodes', parts.eps, mode === 'full' ? k('overview.closed') : k('overview.closedFlagged'), mode),
-      el('h3', {}, t('overview.medication')),
-      el('p', { class: 'muted nothing' }, t('overview.nothing')),
+      medicationPart(),
       el('p', { class: 'print-only print-foot' }, t('overview.printFoot', { number: d.number })),
       el('div', { class: 'no-print' },
         ui.printAsk

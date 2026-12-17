@@ -25,7 +25,7 @@ import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
 import { prescriptionSheets } from '../app/js/views/rxsheet.js';
 import { sinceOrFrom } from '../app/js/views/common.js';
-import { dossierScreen, itemFormScreen, itemScreen, versionsScreen } from '../app/js/views/dossier.js';
+import { dossierScreen, itemFormScreen, itemScreen, overviewScreen, versionsScreen } from '../app/js/views/dossier.js';
 
 const PASSWORD = 'correct paard batterij nietje';
 const PASSWORD2 = 'een heel ander wachtwoord 2';
@@ -1415,6 +1415,40 @@ test('tabbladen Recepten: laatste tien, aanvinken en herhalen, opnieuw afdrukken
     ui.medTreatmentTab = 'agreements';
     ui.rxPick = null;
     ui.rxAll = false;
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});
+
+test('dossieroverzicht: blok Medicatie met alleen de actuele middelen, de dosering kort', async () => {
+  const { dev, app, episodeId } = await medicationSession('overzicht-medicatie');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    app.showOverview();
+    box.replaceChildren(screenOf(overviewScreen).node);
+    const medPart = () => {
+      const heads = Array.from(box.querySelectorAll('h3'));
+      const h = heads.find((n) => n.textContent === 'Medicatie');
+      return h.nextElementSibling.textContent.replace(/\s+/g, ' ');
+    };
+    assert(medPart().includes('Niets vastgelegd.'), 'nog geen medicatie');
+    const start = async (product, dose, inputs = {}) => {
+      app.showMedication();
+      assert(app.showMedForm('new'), 'formulier nieuw');
+      assert(await app.saveAgreement(Object.assign({ product, dose, episode_id: episodeId, start_date: MED_TODAY }, inputs)), product.name);
+    };
+    await start(MED_B, doseTimes(1));
+    await start(MED_C, Object.assign(doseTimes(3), { as_needed: true }));
+    await start(MED_O, doseTimes(2), { start_date: '2027-04-01', confirm_start: '2027-04-01' });
+    app.showOverview();
+    box.replaceChildren(screenOf(overviewScreen).node);
+    const part = medPart();
+    assert(part.includes('Proefmiddel B 10 mg, tabletten') && part.includes('1 maal daags 1 tablet'), 'actueel: ' + part);
+    assert(part.includes('Proefmiddel C 5 mg, tabletten') && part.includes('z.n. 3 maal daags 1 tablet'), 'zo nodig kort: ' + part);
+    assert(!part.includes('Proefmiddel O'), 'gepland niet: ' + part);
+  } finally {
     box.remove();
     await medicationCleanup(dev, app);
   }

@@ -15,7 +15,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.6';
-const CODE_HASH = '70e5dd6dad076002d259cbb020bbb73b4fa518cf72f6335c98627ca45f339b06';
+const CODE_HASH = '3f91552da2116f62657f058aeccf4fcbded7127b4c04465b4cc5f1c4e9afddf9';
 const FILES = {
   'css/app.css': '46cec8c6805fc4df877a32bcfcd1c804593dab3de285ab435dc5aef7c606addd',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -60,7 +60,7 @@ const FILES = {
   'js/vault.js': '6cca853dacf639e4ed81e0b4ccbf7523cefa86cec88b59c9616cfd7e14246b43',
   'js/views/common.js': '1650fdb11d8a32d63660aec16eed24dc01c3cb438c728f2aece70cb55d1444ed',
   'js/views/context.js': 'f0e71a7595f3faedf87af7b847ca3517c16c3dd033876c72dcf5760fddce43a5',
-  'js/views/dossier.js': 'dc1d7dbb6493045b810aba3a7f8a255a42e7ca5f9ea163f8daa51356add59a63',
+  'js/views/dossier.js': '8b5511253e887284273fc15ef276c7390139ee32b2ea1e74a4814b5a48959f7e',
   'js/views/medication.js': 'a4fe0ac3ac04f293b2223d96dfdc9b7d6bf3a15a84f4eb390c584ab13367f9a1',
   'js/views/more.js': 'e10ab412348bd27314eb9f1d02a8341db26db3b6ba94a35827d5c6669f8c7e15',
   'js/views/naslag.js': '51fa3c61f5fa36ea45df41ba7a45c5bc1597d904e5672824ffa0a96debe78759',
