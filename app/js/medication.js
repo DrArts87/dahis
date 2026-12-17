@@ -114,8 +114,6 @@ const ERR = Object.freeze({
   decimalComma: k('med.error.decimalComma'),
   unitMismatch: k('med.error.unitMismatch'),
   whole: k('med.error.whole'),
-  maxPerDay: k('med.error.maxPerDay'),
-  maxNotAsNeeded: k('med.error.maxNotAsNeeded'),
   dayparts: k('med.error.dayparts'),
   unit: k('med.error.unit'),
   reasonRequired: k('med.error.reasonRequired'),
@@ -255,22 +253,13 @@ function readDose(c, src) {
     if (!partErrors && !DAYPARTS.some((p) => out[p] !== undefined)) c.fail('dose.dayparts', ERR.dayparts);
   }
   c.unit(out, src, { path: 'dose.unit' });
-  const asNeeded = own(src, 'as_needed') === true;
-  if (asNeeded) {
+  if (own(src, 'as_needed') === true) {
     out.as_needed = true;
-    c.amount(out, src, 'max_per_day', MAX_AMOUNT, { required: true, path: 'dose.max_per_day' });
-    if (c.errors['dose.max_per_day'] === ERR.required) c.errors['dose.max_per_day'] = ERR.maxPerDay;
-    // Samenhang van de invoer, geen medisch maximum: één gift (bij dagdelen
-    // elk ingevuld dagdeel) past binnen het eigen maximum per dag.
-    const gifts = type === 'frequency' ? [out.amount] : DAYPARTS.map((p) => out[p]);
-    if (out.max_per_day !== undefined && gifts.some((g) => g !== undefined && g > out.max_per_day)) {
-      c.fail('dose.max_per_day', ERR.maxPerDay);
-    }
-  } else {
-    const max = own(src, 'max_per_day');
-    if (max !== undefined && max !== null && max !== '') c.fail('dose.max_per_day', ERR.maxNotAsNeeded);
+    if (own(src, 'show_max') === true) out.show_max = true;
   }
-  // Velden van de andere soort dosering vallen weg (alleen de eigen worden gelezen).
+  // Velden van de andere soort dosering vallen weg (alleen de eigen worden
+  // gelezen). Ook `max_per_day` uit afspraken tot app 0.9.6: het maximum
+  // volgt nu uit de dosering, zodat oude back-ups terug te zetten blijven.
   return out;
 }
 
@@ -472,7 +461,10 @@ function doseComplete(dose) {
   return false;
 }
 
-export function doseText(dose) {
+// `maxPerDay`: altijd "ten hoogste … per etmaal" erachter (Opiumwetrecept);
+// anders alleen bij zo nodig met `show_max` het maximum per periode.
+// `short`: "z.n." in plaats van "zo nodig", voor een korte regel.
+export function doseText(dose, { maxPerDay = false, short = false } = {}) {
   if (!isObject(dose)) return '';
   const many = (n) => n > 1;
   let text;
@@ -493,20 +485,37 @@ export function doseText(dose) {
   } else {
     return '';
   }
-  if (dose.as_needed && dose.max_per_day) {
-    return t('med.dose.asNeeded', {
-      dose: text, max: formatAmount(dose.max_per_day), unit: unitText(dose.unit, dose.unit_version, many(dose.max_per_day)),
-    });
-  }
-  return text;
+  if (dose.as_needed) text = t(short ? k('med.dose.asNeededShort') : k('med.dose.asNeeded'), { dose: text });
+  const max = maxPerDay ? { amount: maxPerDose(dose), per: k('med.max.per.etmaal') }
+    : dose.as_needed && dose.show_max ? { amount: maxPerDose(dose), per: MAX_PER[dose.type === 'dayparts' ? 'day' : dose.per] }
+      : null;
+  if (!max || !max.amount || !max.per) return text;
+  return t('med.dose.max', {
+    dose: text, max: formatAmount(max.amount), unit: unitText(dose.unit, dose.unit_version, many(max.amount)), per: t(max.per),
+  });
+}
+
+const MAX_PER = Object.freeze({
+  day: k('med.max.per.day'), other_day: k('med.max.per.other_day'), week: k('med.max.per.week'), two_weeks: k('med.max.per.two_weeks'),
+  month: k('med.max.per.month'), three_months: k('med.max.per.three_months'), year: k('med.max.per.year'),
+});
+
+// Het maximum dat de dosering toestaat: aantal keer × per keer, of bij
+// dagdelen hun som. Per periode van de dosering; als bovengrens per etmaal
+// geldt hetzelfde getal, want de hele gift van een periode kan op één dag
+// vallen. null als de dosering niet volledig is.
+export function maxPerDose(dose) {
+  if (!isObject(dose) || !doseComplete(dose)) return null;
+  const milli = (n) => Math.round(n * 1000);
+  if (dose.type === 'frequency') return milli(dose.amount) * dose.times / 1000;
+  return DAYPARTS.reduce((s, p) => s + (Number.isFinite(dose[p]) ? milli(dose[p]) : 0), 0) / 1000;
 }
 
 // Hoeveelheid per dag in duizendsten, als breuk {num, den}; null als het
-// niet te berekenen is. Bij 'zo nodig' het maximum per dag.
+// niet te berekenen is. Zo nodig telt als de volle dosering.
 function dailyMilli(dose) {
   if (!isObject(dose)) return null;
   const milli = (n) => Math.round(n * 1000);
-  if (dose.as_needed) return Number.isFinite(dose.max_per_day) ? { num: milli(dose.max_per_day), den: 1 } : null;
   if (dose.type === 'frequency') {
     const period = DOSE_PERIOD_TABLE[dose.per];
     if (!period || !period.days || !Number.isFinite(dose.amount) || !Number.isSafeInteger(dose.times)) return null;
@@ -528,12 +537,13 @@ export function dailyAmount(dose) {
 // Hoeveelheid voor `days` dagen: dosering × duur, niet afgerond,
 // in de eenheid van de dosering. null bij staken, zonder dosering, bij een
 // eenheid zonder G-Standaardeenheid of hoeveelheid (de arts vult zelf in), of
-// een ongeldige duur. Alleen bij 'per week' kan de uitkomst een breuk zijn;
+// een ongeldige duur, en bij zo nodig: hoeveel er nodig is, weet alleen
+// de arts. Alleen bij 'per week' kan de uitkomst een breuk zijn;
 // die wordt op drie decimalen weergegeven. Ook null als de uitkomst niet in
 // een verstrekkingsverzoek past (0 na weergave, of meer dan MAX_QUANTITY):
 // dan vult de arts de hoeveelheid zelf in.
 export function quantityFor(dose, days) {
-  if (!isObject(dose) || !unitCountable(dose.unit, dose.unit_version)) return null;
+  if (!isObject(dose) || dose.as_needed || !unitCountable(dose.unit, dose.unit_version)) return null;
   if (!Number.isSafeInteger(days) || days < 1 || days > MAX_DURATION_DAYS) return null;
   const d = dailyMilli(dose);
   if (!d) return null;

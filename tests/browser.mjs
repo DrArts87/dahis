@@ -863,15 +863,21 @@ test('medicatie op het scherm: de voorvertoning van de dosering blijft leeg tot 
     assert(preview() === '', 'aantal keer weer leeg: ' + preview());
     assert(!box.textContent.includes('null'), 'nergens null');
     type('med-times', '3');
-    // Zo nodig: de voorvertoning toont alleen wat opslaan ook aanneemt.
+    assert(!box.querySelector('#med-show_max'), 'ten hoogste alleen bij zo nodig');
+    // Zo nodig: geen apart maximum; het vinkje zet het maximum uit de dosering erachter.
     app.setWorkField('med-as_needed', 'true');
     box.replaceChildren(screenOf().node);
     await Promise.resolve();
-    assert(preview() === '', 'zo nodig zonder maximum: ' + preview());
-    type('med-max', '1');
-    assert(preview() === '', 'maximum kleiner dan één gift: ' + preview());
-    type('med-max', '6');
-    assert(preview().startsWith('Op het overzicht: zo nodig 3 maal daags 2 ') && preview().includes('maximaal 6 '), 'zo nodig met maximum: ' + preview());
+    assert(!box.querySelector('#med-max'), 'geen vak voor een maximum');
+    type('med-amount', '2');
+    assert(preview() === 'Op het overzicht: zo nodig 3 maal daags 2 tabletten.', 'zo nodig: ' + preview());
+    const showMax = box.querySelector('#med-show_max');
+    assert(showMax && !showMax.checked, 'vinkje ten hoogste, standaard uit');
+    app.setWorkField('med-show_max', 'true');
+    box.replaceChildren(screenOf().node);
+    await Promise.resolve();
+    type('med-amount', '2');
+    assert(preview() === 'Op het overzicht: zo nodig 3 maal daags 2 tabletten, ten hoogste 6 tabletten per dag.', 'met ten hoogste: ' + preview());
   } finally {
     box.remove();
     await medicationCleanup(dev, app);

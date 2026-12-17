@@ -360,7 +360,7 @@ function startForm(mode) {
 }
 
 function medField(name, start) {
-  return workValue('med-', name, start, ['as_needed']);
+  return workValue('med-', name, start, ['as_needed', 'show_max']);
 }
 
 function errorOf(name) {
@@ -430,7 +430,7 @@ function startValues(d, mode, today) {
   const dose = d.dose || {};
   Object.assign(out, {
     per: dose.type === 'dayparts' ? 'dayparts' : (dose.per || 'day'), unit: dose.unit || 'T',
-    times: dose.times, amount: dose.amount, max: dose.max_per_day, as_needed: dose.as_needed === true,
+    times: dose.times, amount: dose.amount, as_needed: dose.as_needed === true, show_max: dose.show_max === true,
     instructions: d.instructions, end_date: mode === 'correct' ? d.end_date : '',
     episode_id: d.episode_id,
   });
@@ -447,7 +447,11 @@ function doseInput() {
   if (per === 'dayparts') for (const part of DAYPARTS) dose[part] = v(part);
   dose.unit = v('unit');
   const asNeeded = document.getElementById('med-as_needed');
-  if (asNeeded && asNeeded.checked) { dose.as_needed = true; dose.max_per_day = v('max'); }
+  if (asNeeded && asNeeded.checked) {
+    dose.as_needed = true;
+    const showMax = document.getElementById('med-show_max');
+    if (showMax && showMax.checked) dose.show_max = true;
+  }
   return dose;
 }
 
@@ -484,8 +488,7 @@ function doseGroup(start) {
     medSelect('unit', null, start, units, { errorKey: 'dose.unit', onchange: updatePreview, aria: t('med.field.unit') }),
     app.state.medErrors['dose.dayparts'] ? el('p', { class: 'hint error' }, medError(app.state.medErrors['dose.dayparts'])) : null,
     medCheck('as_needed', t('med.field.asNeeded'), start),
-    medField('as_needed', start) === 'true'
-      ? medInput('max', t('med.field.max'), start, { errorKey: 'dose.max_per_day', extra: Object.assign({ inputmode: 'decimal' }, watch) }) : null,
+    medField('as_needed', start) === 'true' ? medCheck('show_max', t('med.field.showMax'), start) : null,
     medInput('instructions', t('med.field.instructions'), start, { errorKey: 'instructions' }),
     el('p', { class: 'hint', id: 'med-preview', 'aria-live': 'polite' }));
 }
