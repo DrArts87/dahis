@@ -1,13 +1,12 @@
 // Het lintblad Medicatie: het medicatieoverzicht, één behandeling (Med.
 // afspraak), de formulieren voor starten, wijzigen, corrigeren en stoppen,
 // en het zoeken in de naslag geneesmiddelen vanuit het formulier.
-import { el, symbol } from '../dom.js';
+import { el, replace, symbol } from '../dom.js';
 import { t } from '../i18n.js';
 import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
-import { readAmount, readWhole } from '../fields.js';
 import {
-  DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
+  DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, checkDose, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
   startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
@@ -456,11 +455,8 @@ function doseInput() {
 function updatePreview() {
   const node = document.getElementById('med-preview');
   if (!node) return;
-  const d = doseInput();
-  const num = (raw) => { const r = readAmount(raw, 1e9); return r.value || null; };
-  const dose = Object.assign({}, d, { amount: num(d.amount), times: readWhole(d.times, 1, 1000).value || null, max_per_day: num(d.max_per_day) });
-  for (const part of DAYPARTS) dose[part] = num(d[part]);
-  const text = doseText(dose);
+  const dose = checkDose(doseInput());
+  const text = dose ? doseText(dose) : '';
   node.textContent = text ? t('med.preview', { text }) : '';
 }
 
@@ -596,12 +592,16 @@ function dateField(start, label, words = START_WORDS) {
   });
 }
 
-function reasonField(start) {
+function reasonField(start, onTextInput = null) {
   const options = [['', t('med.reasonChoose')]].concat(reasonCodes().map((c) => [c, reasonText(c)]));
+  const id = 'med-reason_text';
+  // Geen render() bij het verlaten van het veld: die vervangt ook de knop
+  // Opslaan, en dan gaat een klik vanuit dit veld verloren.
+  const extra = onTextInput ? { oninput: (event) => { app.setWorkField(id, event.target.value); onTextInput(); } } : {};
   return [
     medSelect('reason_code', t('med.field.reason') + ' ' + t('patient.required'), start, options, { hint: t('med.reasonHint'), onchange: render }),
     medInput('reason_text', t('med.field.reasonText') + (medField('reason_code', start) === STOP_REASON_OTHER ? ' ' + t('patient.required') : ''), start,
-      { extra: { onchange: () => render() } }),
+      { extra }),
   ];
 }
 
@@ -685,7 +685,20 @@ export function stopFormScreen() {
   const next = group ? nextPlanned(group, today) : null;
   // Zolang datum en reden die van de geplande staking zijn, verandert
   // opslaan niets: dan geen waarschuwing en niets dat vervalt.
-  const unchanged = sameStop(stop, medField('start_date', start), { reason_code: medField('reason_code', start), reason_text: medField('reason_text', start) });
+  const isUnchanged = () => sameStop(stop, medField('start_date', start), { reason_code: medField('reason_code', start), reason_text: medField('reason_text', start) });
+  let unchanged = isUnchanged();
+  const ahead = () => (unchanged ? null : aheadPart(start, STOP_WORDS));
+  const cancel = () => (unchanged ? null : cancelPart(group, start, true));
+  const aheadBox = el('div', {}, ahead());
+  const cancelBox = el('div', {}, cancel());
+  // Typen in de toelichting kan 'ongewijzigd' omzetten; dan alleen deze
+  // twee blokken opnieuw, zodat focus, vinkjes en de knop blijven staan.
+  const reasonTyped = () => {
+    if (isUnchanged() === unchanged) return;
+    unchanged = !unchanged;
+    replace(aheadBox, ahead());
+    replace(cancelBox, cancel());
+  };
   const save = async () => {
     const ok = await app.saveAgreement({
       start_date: fieldValue('med-start_date'), reason_code: fieldValue('med-reason_code'), reason_text: fieldValue('med-reason_text'),
@@ -703,9 +716,9 @@ export function stopFormScreen() {
       el('section', { class: 'card form-group' },
         el('h3', {}, title),
         dateField(start, t('med.field.stopDate'), STOP_WORDS),
-        unchanged ? null : aheadPart(start, STOP_WORDS),
-        reasonField(start)),
-      unchanged ? null : cancelPart(group, start, true),
+        aheadBox,
+        reasonField(start, reasonTyped)),
+      cancelBox,
     ], toTreatment),
     navbar: true,
   });

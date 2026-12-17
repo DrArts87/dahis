@@ -862,6 +862,16 @@ test('medicatie op het scherm: de voorvertoning van de dosering blijft leeg tot 
     type('med-times', '');
     assert(preview() === '', 'aantal keer weer leeg: ' + preview());
     assert(!box.textContent.includes('null'), 'nergens null');
+    type('med-times', '3');
+    // Zo nodig: de voorvertoning toont alleen wat opslaan ook aanneemt.
+    app.setWorkField('med-as_needed', 'true');
+    box.replaceChildren(screenOf().node);
+    await Promise.resolve();
+    assert(preview() === '', 'zo nodig zonder maximum: ' + preview());
+    type('med-max', '1');
+    assert(preview() === '', 'maximum kleiner dan één gift: ' + preview());
+    type('med-max', '6');
+    assert(preview().startsWith('Op het overzicht: zo nodig 3 maal daags 2 ') && preview().includes('maximaal 6 '), 'zo nodig met maximum: ' + preview());
   } finally {
     box.remove();
     await medicationCleanup(dev, app);
@@ -920,6 +930,20 @@ test('medicatie op het scherm: bij een geplande stop heet de knop Stopdatum wijz
     app.setWorkField('med-reason_code', '5');
     s = screenOf();
     assert(s.node.querySelector('#med-confirm_cancel'), 'andere reden: de geplande stop vervalt');
+    app.setWorkField('med-reason_code', '8');
+    s = screenOf();
+    assert(!s.node.querySelector('#med-confirm_cancel'), 'reden terug: niets vervalt');
+    // Typen in de toelichting werkt alleen de blokken bij; het veld en de
+    // knop Opslaan blijven dezelfde elementen.
+    const text = s.node.querySelector('#med-reason_text');
+    const saveButton = Array.from(s.node.querySelectorAll('button')).find((x) => x.textContent.trim() === 'Opslaan');
+    text.value = 'Andere toelichting';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(s.node.querySelector('#med-confirm_cancel'), 'andere toelichting: de geplande stop vervalt');
+    assert(s.node.contains(text) && s.node.contains(saveButton), 'veld en knop blijven staan');
+    text.value = '';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(!s.node.querySelector('#med-confirm_cancel'), 'toelichting terug: niets vervalt');
     dev.setToday('2027-03-10');
     app.showTreatment(b);
     hasNot(screenOf(), 'Stopdatum wijzigen', 'op de stopdatum is de stop ingegaan');

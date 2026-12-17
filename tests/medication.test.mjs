@@ -8,7 +8,7 @@ import {
   AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
-  effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
+  effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, checkDose, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
   focusAgreement, hasSuccessor, sameProduct,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
@@ -675,4 +675,14 @@ test('corrigeren: het eerste verstrekkingsverzoek bij de afspraak houdt het tege
   assert.equal(firstRequestFor('a1', [req(1, 'a1', '2027-03-09'), req(2, 'a1', '2027-03-02'), req(3, 'a2', '2027-01-01')]).id, 'r2', 'het eerste op datum');
   assert.equal(firstRequestFor('a1', [req(1, 'a1', null)]).id, 'r1', 'een onleesbaar verzoek telt ook');
   assert.equal(firstRequestFor('a1', [req(1, 'a1', null), req(2, 'a1', '2027-03-02')]).id, 'r2', 'met datum gaat voor');
+});
+
+test('checkDose: wat opslaan afwijst, geeft geen dosering; anders dezelfde als bij opslaan', () => {
+  const base = { type: 'frequency', amount: '2', times: '3', per: 'day', unit: 'T' };
+  assert.equal(checkDose(Object.assign({}, base, { as_needed: true, max_per_day: '' })), null, 'zo nodig zonder maximum');
+  assert.equal(checkDose(Object.assign({}, base, { as_needed: true, max_per_day: '1' })), null, 'maximum kleiner dan één gift');
+  assert.equal(checkDose(Object.assign({}, base, { times: '' })), null, 'onvolledig');
+  const ok = checkDose(Object.assign({}, base, { as_needed: true, max_per_day: '6' }));
+  assert.deepEqual(ok, { type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', unit_version: UNIT_VERSION, as_needed: true, max_per_day: 6 });
+  assert.match(doseText(ok), /^zo nodig 3 maal daags 2 .*maximaal 6 /);
 });

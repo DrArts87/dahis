@@ -274,6 +274,14 @@ function readDose(c, src) {
   return out;
 }
 
+// De dosering zoals opslaan haar zou vastleggen, of null als opslaan haar
+// afwijst; voor de voorvertoning, zodat die nooit meer of iets anders belooft.
+export function checkDose(input) {
+  const c = new Collector();
+  const dose = readDose(c, input);
+  return dose && !Object.keys(c.errors).length ? dose : null;
+}
+
 // --- Medicatieafspraak -------------------------------------------------------------------
 
 // Uitkomst {data} of {errors} (pad -> tekstsleutel). `data` bevat alleen
