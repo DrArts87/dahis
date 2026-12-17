@@ -1,6 +1,6 @@
 # Plan F3b: kleine punten uit proef 0.9.5
 
-Status: **akkoord** (gebruiker 2026-12-17)
+Status: **gebouwd** op `fix/f3b-kleine-punten` (2026-12-17); akkoord gebruiker 2026-12-17
 Datum: 2026-12-17
 Hoort bij: [#54](https://github.com/DrArts87/dahis/issues/54) (fase 3),
 [plan fase 3](2026-12-12-fase-3-medicatie.md) stap F3b (nieuw, tussen F3 en F4)
@@ -102,6 +102,22 @@ proefstappen verwijzen daarom naar de issues.
 8. **Release 0.9.6** na de merge: releasetekst, proeflijst en het canvas
    waar een scherm zichtbaar verandert (stopformulier, behandeling met een
    geplande stop).
+
+## Uitvoering (2026-12-17)
+- **G4 (besluit gebruiker, bij #123).** Bij *Stopdatum wijzigen* telt de
+  reden mee: dezelfde datum met een andere reden laat de geplande stop
+  vervallen en legt een nieuwe vast, zodat *Verloop* laat zien wat er
+  veranderde. Dezelfde datum en reden opslaan verandert niets.
+- **Nieuwe gedeelde functies**: `sinceOrFrom` (`views/common.js`) en
+  `plannedStop` (`medication.js`); `planSuccessor` kreeg de optie
+  `stopping`. Elk met een regel in `tests/hergebruik.test.mjs`, net als de
+  ene afbreekregel in `app.css`.
+- **Tekst binnen het vak**: de browsertest op 360 px vond met de oude CSS
+  drie plekken (regel in het Dossier, kaart van een episode, kop van het
+  stopformulier), met de nieuwe geen. Tien schermen op 360 en 390 px met
+  gewone teksten zijn vóór en na gelijk tot op de pixel; alleen de
+  keuzelijst met een lange episode toont nu "…". Chrome op Android volgt
+  in de proef van 0.9.6.
 
 ## Buiten de omvang
 - De keten: #120, #122, #132, #134.

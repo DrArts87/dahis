@@ -20,9 +20,9 @@ Na de verwachtingen (blok 4) en een kritische ronde:
 | D5 | Stoppen met reden *overgevoeligheid* (NHG-Tabel 54 code 1) biedt een knop *Overgevoeligheid vastleggen*, met het middel al ingevuld. Niets automatisch | Een bijwerking is niet altijd een overgevoeligheid; reactie en ernst vult de arts zelf in |
 | B2 | *Corrigeren* staat uit (grijs) zodra bij de afspraak een verstrekkingsverzoek is afgedrukt of verstuurd. Besluit R2 (M7) vervalt | Zo werkt het ook in bestaande HIS'sen: wat de apotheek kreeg, verander je niet stilletjes. Een fout na het recept herstel je met wijzigen of stoppen |
 | B4 | De interne naam van het tabblad wordt `medication` in plaats van `recept`. Algemeen: een interne naam die niet meer past bij wat de gebruiker ziet, hernoemt Claude voortaan zonder te vragen | De code moet herkenbaar blijven bij wat er op het scherm staat |
-| B5 | Een geplande afspraak kan vervallen: een wijziging of stop hangt aan de afspraak die op haar ingangsdatum geldt; latere geplande afspraken vervallen na bevestiging, als nieuwe versie met het optionele veld `cancelled` (zie *Review van Codex*) | Antwoord op Codex R2; zonder dit kan een geplande wijziging niet meer terug |
+| B5 | Een geplande afspraak kan vervallen: een wijziging of stop hangt aan de afspraak die op haar ingangsdatum geldt; latere geplande afspraken vervallen na bevestiging, als nieuwe versie met het optionele veld `cancelled` (zie *Review van Codex*) | Antwoord op Codex R2; zonder dit kan een geplande wijziging niet meer terug. Vervolg na de proef: een afspraak in de keten kiezen om te corrigeren of te wijzigen ([#134](https://github.com/DrArts87/dahis/issues/134)) |
 | B3 | Een ingangsdatum mag elke datum in de toekomst zijn, met een waarschuwing: *"Startdatum ligt in de toekomst: dd-mm-jjjj, over n dagen. Klopt dat?"*. De grens van een jaar (P4) vervalt | Langer vooruit vastleggen moet kunnen; het aantal dagen maakt een typefout zichtbaar. Een oudere app (0.9.1–0.9.4) controleert bij terugzetten alleen de buitenkant van een record (`validateRecordRow`), niet de inhoud, en heeft geen medicatieschermen |
-| B6 | *Corrigeren* mag het middel alleen aanpassen bij een afspraak zonder opvolger. Heeft de afspraak al een wijziging of stop (ook gepland), dan staat het middel vast in het formulier; is het fout, stop de behandeling en schrijf het juiste middel opnieuw voor. Dosering en de andere velden blijven te corrigeren | Antwoord op Codex R1 op PR #118: een opvolger nam het middel over, en een mengsel van middelen in één behandeling klopt nooit. Zo werkt het ook in een HIS: een verkeerd middel is stoppen en opnieuw voorschrijven |
+| B6 | *Corrigeren* mag het middel alleen aanpassen bij een afspraak zonder opvolger. Heeft de afspraak al een wijziging of stop (ook gepland), dan staat het middel vast in het formulier; is het fout, stop de behandeling en schrijf het juiste middel opnieuw voor. Dosering en de andere velden blijven te corrigeren | Antwoord op Codex R1 op PR #118: een opvolger nam het middel over, en een mengsel van middelen in één behandeling klopt nooit. Zo werkt het ook in een HIS: een verkeerd middel is stoppen en opnieuw voorschrijven. Na de proef herbevestigd: binnen één behandeling blijft het middel hetzelfde; corrigeren zolang er niets verstuurd is, met de positie in de keten te kiezen ([#134](https://github.com/DrArts87/dahis/issues/134)) |
 
 ### Uit de canvasronde (2026-12-16)
 Opmerkingen van de gebruiker op het canvas, verwerkt in de voorstellen:
@@ -265,6 +265,33 @@ en `Onderdeel-Randen`.
 - *Eerdere versies* en *Dossier log* tonen afspraken met eigen teksten.
 - Alle controles uit `CLAUDE.md` §2 slagen; `privacy_check.py` schoon;
   alleen verzonnen gegevens.
+
+## Proef 0.9.5 (2026-12-17)
+De gebruiker deed de proef op de telefoon met verzonnen gegevens
+(*Dahis proeflijst*, stappen r1, r2 en t1–t10). r1–t9 in orde; t10 nog
+open. Claude liep elke stap vooraf zelf na in de app (wegwerpprofiel) en
+vond daarbij de punten #119–#123 en #125.
+
+| Uit de proef | Issue | Waar |
+|---|---|---|
+| Stopformulier noemt de stopdatum "ingangsdatum" | [#119](https://github.com/DrArts87/dahis/issues/119) | F3b (0.9.6) |
+| Een behandeling die nog niet begonnen is, laten vervallen | [#120](https://github.com/DrArts87/dahis/issues/120) | Plan F4 |
+| "sinds" bij een datum in de toekomst | [#121](https://github.com/DrArts87/dahis/issues/121) | F3b |
+| Stop op de startdag van een geplande behandeling niet zichtbaar | [#122](https://github.com/DrArts87/dahis/issues/122) | Later, met #132 |
+| Knop *Stoppen* bij een geplande stop | [#123](https://github.com/DrArts87/dahis/issues/123) | F3b: *Stopdatum wijzigen* |
+| Lange tekst loopt buiten het vak (gemeld tijdens de proef) | [#124](https://github.com/DrArts87/dahis/issues/124) | F3b |
+| Leeg formulier toont "null maal daags 0 tablet" | [#125](https://github.com/DrArts87/dahis/issues/125) | F3b |
+| t2: terugknop volgt de schermgeschiedenis | [#126](https://github.com/DrArts87/dahis/issues/126) | Later |
+| t3: vaak voorgeschreven middelen bovenaan, met een ster | [#127](https://github.com/DrArts87/dahis/issues/127) | Plan F4 |
+| t3: generiek voorschrijven op stof, sterkte en vorm | [#128](https://github.com/DrArts87/dahis/issues/128) | Plan F4 |
+| t3: zoekresultaat op één regel | [#129](https://github.com/DrArts87/dahis/issues/129) | Plan F4 |
+| t3: formulier *Schrijf voor* compacter | [#130](https://github.com/DrArts87/dahis/issues/130) | Plan F4 |
+| t3: bij zo nodig volgt het maximum uit de dosering | [#131](https://github.com/DrArts87/dahis/issues/131) | Plan F4 (zie K3 in het faseplan) |
+| t4: geplande medicatie als eigen groep | [#132](https://github.com/DrArts87/dahis/issues/132) | Later |
+| t6: begindatum van een nieuwe overgevoeligheid vandaag | [#133](https://github.com/DrArts87/dahis/issues/133) | F3b |
+| t8: een afspraak in de keten kiezen om te corrigeren of te wijzigen | [#134](https://github.com/DrArts87/dahis/issues/134) | Plan F4 (wat telt als *verstuurd*) |
+
+De kleine punten gaan in [F3b](2026-12-17-f3b-kleine-punten.md).
 
 ## Leerwaarde
 De keuzes D1, D5 en B2 zijn afwegingen tussen gemak en veiligheid. In een
