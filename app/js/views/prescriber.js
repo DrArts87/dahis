@@ -8,7 +8,7 @@ import { backLink, button, filePicker, formInput, header, knownError, page, valu
 import { onboardingFlag, step } from './unlock.js';
 
 // Teksten per veld; de foutsleutels komen uit prescriber.js.
-const PRESCRIBER_LABEL = {
+export const PRESCRIBER_LABEL = Object.freeze({
   name: k('prescriber.field.name'),
   profession: k('prescriber.field.profession'),
   big: k('prescriber.field.big'),
@@ -19,7 +19,7 @@ const PRESCRIBER_LABEL = {
   city: k('prescriber.field.city'),
   phone: k('prescriber.field.phone'),
   email: k('prescriber.field.email'),
-};
+});
 const PRESCRIBER_ERRORS = [
   k('prescriber.error.required'), k('prescriber.error.text'), k('prescriber.error.big'), k('prescriber.error.agb'),
   k('prescriber.error.postcode'), k('prescriber.error.phone'), k('prescriber.error.email'), k('prescriber.error.unknown'),

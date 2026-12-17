@@ -6,7 +6,7 @@ import { MULTIPLE_BIRTH, displayName, formatDate, PATIENT_KIND } from '../patien
 import { RETENTION_YEARS, MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, overviewNameData, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL } from '../dossier.js';
 import { AGREEMENT_KIND, REQUEST_KIND, doseText, reasonText } from '../medication.js';
 import { app, k, render, ui } from './context.js';
-import { NAV, auditLabel, backLink, button, dateTime, editForm, emptyState, field, focusFirstError, form, formInput, go, goSub, header, knownError, listItem, logList, openPatient, page, rowButton, sinceOrFrom, value, workValue } from './common.js';
+import { NAV, auditLabel, backLink, button, dateTime, editForm, emptyState, field, focusFirstError, form, formInput, go, goSub, header, knownError, listItem, logList, openPatient, openPrintDialog, page, rowButton, sinceOrFrom, value, workValue } from './common.js';
 import { RELATION_LABEL, codeLabel, patientLine, searchScreen } from './patients.js';
 
 const KIND_LABEL = { [MED_KIND]: k('dossier.kind.med'), [OTHER_KIND]: k('dossier.kind.other') };
@@ -675,23 +675,12 @@ function personalRows(d, mode) {
 
 // Afdrukken: eerst de melding dat de afdruk niet versleuteld is,
 // dan de regel `print` in het logboek, en pas daarna het afdrukvenster.
-// De afdrukweergave staat alleen open tussen de regel `print` en het sluiten
-// van het afdrukvenster (of het verlaten van het overzicht); anders geeft
-// afdrukken een leeg blad.
-export function allowPrint(on) {
-  document.body.classList.toggle('print-ok', on);
-}
-
-async function printNow() {
+async function printOverviewNow() {
   const ok = await app.printOverview(ui.overviewMode);
   if (!ok) return;
   ui.printAsk = false;
   render();
-  if (app.state.work.sub !== 'overview' || !openPatient()) return;
-  allowPrint(true);
-  globalThis.addEventListener('afterprint', () => allowPrint(false), { once: true });
-  app.armPicker();   // het afdrukvenster kan de app naar de achtergrond sturen
-  globalThis.print();   // de uitzondering vervalt vanzelf na PICKER_ARM_MS
+  if (openPatient()) openPrintDialog('overview');
 }
 
 export function overviewScreen() {
@@ -728,7 +717,7 @@ export function overviewScreen() {
             el('p', {}, t('overview.warnText')),
             el('div', { class: 'pair' },
               button(t('common.cancel'), () => { ui.printAsk = false; render(); }, 'secondary'),
-              button(t('overview.print'), printNow, 'primary')))
+              button(t('overview.print'), printOverviewNow, 'primary')))
           : button(t('overview.printOrPdf'), () => { ui.printAsk = true; app.say(null); render(); }, 'primary')),
     ],
     navbar: true,

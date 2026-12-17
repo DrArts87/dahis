@@ -1237,3 +1237,66 @@ if (new URLSearchParams(location.search).get('alleen') === 'hulp') {
 } else {
   runAll();
 }
+
+test('recept op het scherm: blokkade, voorstel, verbonden duur en hoeveelheid, receptgegevens', async () => {
+  const { dev, app, episodeId } = await medicationSession('recept-scherm');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    // Zonder adres: de afspraak wordt opgeslagen, het receptscherm gaat niet open.
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Opslaan met recept', 'knop bij nieuw');
+    assert(await app.saveAgreement({ product: MED_B, dose: doseTimes(3), episode_id: episodeId, start_date: MED_TODAY }, { prescription: true }), 'opgeslagen');
+    let screen = screenOf();
+    has(screen, 'Recept maken kan nog niet', 'blokkade');
+    has(screen, 'Patiënt: Adres (straat en huisnummer)', 'wat ontbreekt');
+    has(screen, 'Patiënt: Plaats', 'wat ontbreekt');
+    has(screen, 'De afspraak is opgeslagen', 'afspraak bewaard');
+    const patientId = app.state.openPatientId;
+    assert(await app.updatePatient(patientId, Object.assign({}, MED_PATIENT, { address: 'Proefstraat 3', postcode: '9999 ZZ', city: 'Teststad', pharmacy: 'Testapotheek' })), 'adres');
+    // Met adres: vaste duur van een week, 3 maal daags 1 = 21.
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    assert(await app.saveAgreement({
+      product: MED_C, dose: doseTimes(3), episode_id: episodeId, start_date: MED_TODAY, end_date: '2027-03-07',
+    }, { prescription: true }), 'opgeslagen met recept');
+    assert(app.state.work.sub === 'med-prescription', 'receptscherm');
+    box.replaceChildren(screenOf().node);
+    screen = { text: box.textContent.replace(/\s+/g, ' ') };
+    has(screen, 'Proefmiddel C 5 mg, tabletten', 'middel');
+    has(screen, 'Receptgegevens', 'kop');
+    has(screen, 'Reden op het recept: R96 · Proefepisode', 'reden');
+    has(screen, 'Afgedrukte handtekening', 'handtekening');
+    has(screen, 'De afdruk is niet versleuteld', 'melding');
+    const q = box.querySelector('#rx-q0');
+    const days = box.querySelector('#rx-days0');
+    assert(q.value === '21' && days.value === '7', 'voorstel: ' + q.value + ' / ' + days.value);
+    assert(box.querySelector('#rx-pharmacy').value === 'Testapotheek', 'apotheek van de patiënt');
+    days.value = '14';
+    days.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(q.value === '42', 'duur rekent de hoeveelheid opnieuw uit: ' + q.value);
+    assert(!box.querySelector('.rx-sheet'), 'nog geen blad');
+    // Zo nodig: geen voorstel voor de hoeveelheid, en de duur verandert haar niet.
+    app.showMedication();
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    assert(await app.saveAgreement({ product: MED_B, dose: Object.assign(doseTimes(3), { as_needed: true }), episode_id: episodeId, start_date: MED_TODAY }, { prescription: true }), 'zo nodig');
+    box.replaceChildren(screenOf().node);
+    const qn = box.querySelector('#rx-q0');
+    const dn = box.querySelector('#rx-days0');
+    assert(qn.value === '' && dn.value === '30', 'zo nodig: ' + qn.value + ' / ' + dn.value);
+    dn.value = '60';
+    dn.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(qn.value === '', 'zo nodig blijft leeg');
+    assert(!(await app.savePrescription({ lines: [{ quantity: '', duration_days: '60' }] })), 'leeg weigert');
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Vul de hoeveelheid in: bij zo nodig rekent de app die niet uit.', 'fout bij zo nodig');
+    assert(await app.savePrescription({ lines: [{ quantity: '20', duration_days: '60' }], pharmacy: 'Testapotheek' }), 'afdrukken');
+    box.replaceChildren(screenOf().node);
+    const sheet = box.querySelector('.rx-sheet');
+    assert(sheet && sheet.textContent.includes('Da 20 tabletten'), 'blad na opslaan: ' + (sheet ? sheet.textContent : 'geen'));
+  } finally {
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});

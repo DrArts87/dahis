@@ -18,6 +18,8 @@ import {
 import { closePatientBack, itemRow, patientHeader, versionsButton } from './dossier.js';
 import { standText } from './naslag.js';
 import { searchScreen } from './patients.js';
+import { prescriptionScreen } from './prescription.js';
+import { PRESCRIBER_LABEL } from './prescriber.js';
 
 const MEDICINE_LIMIT = 30;
 const HYPERSENSITIVITY_REASON = '1';
@@ -198,11 +200,33 @@ function stoppedNote() {
     ] : null);
 }
 
+const PATIENT_FIELD_LABEL = Object.freeze({
+  family_name: k('patient.field.family_name'), initials: k('patient.field.initials'), birth_date: k('patient.field.birth_date'),
+  address: k('patient.field.address'), postcode: k('patient.field.postcode'), city: k('patient.field.city'),
+});
+
+// Een recept kan nog niet: wat er ontbreekt, met de weg ernaartoe.
+function blockedNote() {
+  const b = app.state.medBlocked;
+  if (!b) return null;
+  return el('section', { class: 'note warn rx-blocked', role: 'status' },
+    el('p', { class: 'strong' }, t('rx.blocked')),
+    el('p', {}, t('rx.blockedMissing')),
+    el('ul', {},
+      b.patient.map((f) => el('li', {}, t('rx.blockedPatient', { field: t(PATIENT_FIELD_LABEL[f]) }))),
+      b.prescriber.map((f) => el('li', {}, t('rx.blockedPrescriber', { field: t(PRESCRIBER_LABEL[f]) })))),
+    el('div', { class: 'pair' },
+      b.patient.length ? button(t('rx.toPatientData'), () => { app.say(null); app.showPatientData(); }, 'secondary small') : null,
+      b.prescriber.length ? button(t('rx.toPrescriber'), () => { app.say(null); app.showScreen('more', 'prescriber'); }, 'secondary small') : null),
+    b.saved ? el('p', { class: 'hint' }, t('rx.blockedSaved')) : null);
+}
+
 export function medicationScreen() {
   const p = openPatient();
   if (!p) return searchScreen();
   const sub = app.state.work.sub;
   if (sub === 'med-treatment' && app.openTreatment()) return treatmentScreen();
+  if (sub === 'med-prescription' && app.state.medRx) return prescriptionScreen();
   if (sub === 'med-form' && app.state.medForm) {
     return app.state.medForm.mode === 'stop' ? stopFormScreen() : agreementFormScreen();
   }
@@ -216,6 +240,7 @@ export function medicationScreen() {
     head: patientHeader(t('nav.medication'), closePatientBack()),
     body: [
       stoppedNote(),
+      blockedNote(),
       hypersensitivityBox(p.id),
       button(t('med.prescribe'), () => { startForm('new'); }, 'primary'),
       problems.length ? el('p', { class: 'note warn' }, t(problems.length === 1 ? k('med.problemsOne') : k('med.problems'), { n: problems.length })) : null,
@@ -631,7 +656,7 @@ export function agreementFormScreen() {
   const group = form.treatmentId ? app.treatmentGroup(form.treatmentId) : null;
   const saved = form.agreementId ? app.agreementById(form.agreementId) : null;
   const start = startValues(saved ? saved.data : null, form.mode, today);
-  const save = async () => {
+  const save = async (prescription = false) => {
     const inputs = {
       dose: doseInput(), instructions: fieldValue('med-instructions'), start_date: fieldValue('med-start_date'),
       end_date: fieldValue('med-end_date'), confirm_start: confirmed('med-confirm_start'), confirm_cancel: confirmedIds('med-confirm_cancel'),
@@ -649,8 +674,9 @@ export function agreementFormScreen() {
       inputs.reason_text = fieldValue('med-reason_text');
     }
     if (form.mode === 'correct' && !ui.medProduct && !ui.medFree) delete inputs.product;
-    if (!(await app.saveAgreement(inputs))) focusFirstError();
+    if (!(await app.saveAgreement(inputs, { prescription }))) focusFirstError();
   };
+  const withPrescription = form.mode === 'new' || form.mode === 'change' ? [t('med.saveWithRx'), () => save(true)] : null;
   const groups = [
     form.mode === 'correct' ? el('p', { class: 'note' }, t('med.correctText')) : null,
     form.mode === 'change' || (form.mode === 'correct' && !app.canCorrectProduct(saved.id))
@@ -671,7 +697,7 @@ export function agreementFormScreen() {
   queueMicrotask(updatePreview);
   return page({
     head: patientHeader(t(FORM_TITLE[form.mode]), backLink(form.treatmentId ? t('med.treatment') : t('nav.medication'), toTreatment)),
-    body: editForm(save, groups, toTreatment),
+    body: editForm(() => save(), groups, toTreatment, withPrescription),
     navbar: true,
   });
 }

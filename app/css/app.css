@@ -492,3 +492,15 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 .dayparts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
 .card.form-group.warn { border-left: 4px solid var(--warn); }
+
+/* --- Recept (F4) ---------------------------------------------------------------------- */
+.rx-line .dayparts { align-items: end; }
+fieldset.radios { border: 0; margin: 12px 0 0; padding: 0; }
+fieldset.radios legend { padding: 0; font-weight: 600; }
+.rx-blocked ul { margin: 4px 0 8px; padding-left: 1.2em; }
+@media print {
+  .rx-sheet { font-size: 11pt; }
+  .rx-sheet p { margin: 0 0 2px; }
+  .rx-head, .rx-patient, .rx-item { margin-bottom: 10px; }
+  .rx-sign { margin-top: 24px; }
+}

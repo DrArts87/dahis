@@ -36,6 +36,7 @@ export const SCREENS = Object.freeze({
   versions: Object.freeze({ patient: true }),
   'med-treatment': Object.freeze({ patient: true }),
   'med-form': Object.freeze({ restore: null }),
+  'med-prescription': Object.freeze({ restore: null }),
 });
 
 function namesWhere(test) {

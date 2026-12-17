@@ -292,6 +292,14 @@ test('schermhulpen staan alleen in views/common.js', () => {
   }
 });
 
+test('afdrukken alleen via openPrintDialog in views/common.js: eerst de regel print, dan het venster', () => {
+  for (const s of SOURCES) {
+    if (s.name === 'views/common.js') continue;
+    assert.ok(!/\bprint\(\)/.test(s.text), s.name + ': eigen print()');
+    assert.ok(!/print-ok/.test(s.text), s.name + ': eigen vrijgave voor het afdrukken');
+  }
+});
+
 test('sinds of vanaf bij een begindatum alleen via sinceOrFrom in views/common.js', () => {
   for (const s of SOURCES) {
     if (s.name === 'views/common.js') continue;

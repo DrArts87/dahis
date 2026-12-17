@@ -168,6 +168,25 @@ export function knownError(list, fallback) {
   return (key) => limitText(list.includes(key) ? key : fallback);
 }
 
+// De afdrukweergave staat alleen open tussen de regel `print` in het
+// logboek en het sluiten van het afdrukvenster (of het verlaten van het
+// scherm); anders geeft afdrukken een leeg blad. app.js trekt de vrijgave in
+// bij elk ander scherm (printAllowed).
+export function allowPrint(on) {
+  document.body.classList.toggle('print-ok', on);
+}
+
+// Het afdrukvenster voor scherm `sub`, als dat nog open is; de regel `print`
+// staat dan al in het logboek. `after` volgt op het sluiten van het venster.
+export function openPrintDialog(sub, after = null) {
+  if (app.state.work.sub !== sub) return false;
+  allowPrint(true);
+  globalThis.addEventListener('afterprint', () => { allowPrint(false); if (after) after(); }, { once: true });
+  app.armPicker();   // het afdrukvenster kan de app naar de achtergrond sturen
+  globalThis.print();   // de uitzondering vervalt vanzelf na PICKER_ARM_MS
+  return true;
+}
+
 // Waarde van een veld (`prefix` + naam) uit de werkstand, anders de
 // beginwaarde; een vlag als 'true' of 'false'.
 export function workValue(prefix, name, start, flags = []) {
@@ -306,12 +325,16 @@ export function form(onsubmit, ...children) {
 // Formulier om een gegeven te bewaren (patiënt, dossiergegeven): Enter of
 // Opslaan bewaart (niet tijdens een handeling), Annuleren gaat terug. De
 // invoer blijft staan: bij een fout moet de gebruiker hem kunnen verbeteren.
-export function editForm(save, groups, cancel) {
+// `lead`: [tekst, handeling] van een knop vóór Opslaan, die dan de
+// hoofdknop is (zoals Opslaan met recept); Opslaan wordt dan secundair.
+export function editForm(save, groups, cancel, lead = null) {
+  const busy = app.state.busy;
   return el('form', {
     novalidate: true,
-    onsubmit: (event) => { event.preventDefault(); if (!app.state.busy) save(); },
+    onsubmit: (event) => { event.preventDefault(); if (!busy) save(); },
   }, groups,
-  el('button', { type: 'submit', class: 'btn primary', disabled: app.state.busy }, app.state.busy ? t('common.busy') : t('common.save')),
+  lead ? button(lead[0], () => { if (!app.state.busy) lead[1](); }, 'primary', { disabled: busy }) : null,
+  el('button', { type: 'submit', class: lead ? 'btn secondary' : 'btn primary', disabled: busy }, busy ? t('common.busy') : t('common.save')),
   button(t('common.cancel'), cancel, 'secondary'));
 }
 

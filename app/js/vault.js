@@ -848,7 +848,9 @@ export async function putRecordTx(store, session, { id = uuid(), kind, data, sch
 // regel create of update. items: [{id?, kind, data, schema?, detail?}] (0.5.2:
 // voorschrijver en handtekening samen). `detail` is een vaste code bij een
 // nieuwe versie, zoals `correction` (een fout herstellen).
-export async function putRecordsTx(store, session, { items, now }) {
+// `audit`: extra regels in dezelfde transactie, zoals `print` bij een
+// recept dat meteen wordt afgedrukt.
+export async function putRecordsTx(store, session, { items, now, audit = [] }) {
   if (!Array.isArray(items) || items.length === 0) throw new FormatError('Geen records');
   const records = items.map((it) => {
     const id = it.id || uuid();
@@ -865,7 +867,7 @@ export async function putRecordsTx(store, session, { items, now }) {
     auditItems: records.map((r, i) => (h) => ({
       action: r.version === 1 ? 'create' : 'update', kind: r.kind, record_id: r.id, version: r.version, vh: h[i],
       detail: r.detail, patient_id: r.patientId,
-    })),
+    })).concat(audit),
     now,
   });
 }

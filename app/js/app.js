@@ -7,8 +7,8 @@ import { t } from './i18n.js';
 import { PATIENT_SUBS, loadedScreen, loadedTab } from './screens.js';
 import { AppController } from './controller.js';
 import { app, bindViews, k, root, ui } from './views/context.js';
-import { backLink, header, openPatient, page, toSearchStart } from './views/common.js';
-import { allowPrint, destroyScreen, destroyedScreen, dossierLogScreen, dossierScreen, itemFormScreen, itemScreen, laterScreen, overviewScreen, patientDataScreen, versionsScreen } from './views/dossier.js';
+import { allowPrint, backLink, header, openPatient, page, toSearchStart } from './views/common.js';
+import { destroyScreen, destroyedScreen, dossierLogScreen, dossierScreen, itemFormScreen, itemScreen, laterScreen, overviewScreen, patientDataScreen, versionsScreen } from './views/dossier.js';
 import { medicationScreen } from './views/medication.js';
 import { aboutScreen, auditScreen, backupScreen, changePasswordScreen, dataScreen, eraseScreen, generalScreen, measureScreen, moreTab } from './views/more.js';
 import { allPatientsScreen, patientFormScreen, searchScreen } from './views/patients.js';
@@ -147,6 +147,17 @@ function view() {
 // (Ontgrendelen en Back-up controleren delen veld-id's).
 let lastFormKey = null;
 
+// Blijft de vrijgave voor het afdrukken staan? Alleen op het scherm dat de
+// regel `print` schreef: het overzicht na bevestigen, het receptscherm na
+// het opslaan van het recept.
+function printAllowed() {
+  const s = app.state;
+  if (s.view !== 'ready') return false;
+  if (s.work.sub === 'overview') return !ui.printAsk;
+  if (s.work.sub === 'med-prescription') return Boolean(s.medRx && s.medRx.printed);
+  return false;
+}
+
 function formKey() {
   const s = app.state;
   return [s.view, s.step, s.work.tab, s.work.sub, ui.lockedMode, ui.unlockMode].join('|');
@@ -156,7 +167,7 @@ function formKey() {
 // service worker tijdens het typen), behalve direct na versturen.
 function render() {
   if (app.state.view === 'locked') quietUpdateCheck();
-  if (app.state.view !== 'ready' || app.state.work.sub !== 'overview' || ui.printAsk) allowPrint(false);
+  if (!printAllowed()) allowPrint(false);
   const focused = document.activeElement && document.activeElement.id;
   const caret = collectCaret(document.activeElement);   // cursor in het veld met focus
   const saved = ui.clearInputs ? new Map() : collectInputs(root.querySelectorAll('input[id]'), lastFormKey);
