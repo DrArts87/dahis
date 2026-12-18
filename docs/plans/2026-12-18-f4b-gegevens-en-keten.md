@@ -130,7 +130,7 @@ details naar MP9.
 | Welke knop | Bestaat niet | Eén functie `endActions(entry, today, withRequest)` die *annuleren*, *stoppen* of *stoppen en schrappen* teruggeeft volgens de tabel in *Termen* (gebouwd in T3) |
 | Wat mee geannuleerd wordt | B5 in `planSuccessor` | `cancelPlan(group, agreementId, today)`: de afspraak en de geplande afspraken erna; `cancelledWithRequest(group, items)`: welke geannuleerde zichtbaar blijven (gebouwd in T3; T4 voegt de keuzes *Naar voren schuiven* en *Laten staan* toe) |
 | Wat een recept dekt | `prescriptionStart`, `lastUseDay`, `durationLimit` | Voor de melding *mogelijk tekort* (P5). Gebouwd in T5: die functies rekenen een voorstel uit, niet wat een gemaakt recept dekt; daarvoor kwam `coveredUntil` (receptdatum of ingangsdatum, plus de duur), met `shortages` en `chainAfterPlan` (de keten na een plan, ook voor de voorvertoning) |
-| Einddatum | `lastUseDay(group, agreement)` | Geeft de effectieve einddatum; uitbreiden met de reden (P6) |
+| Einddatum | `lastUseDay(group, agreement)` | Geeft de effectieve einddatum; uitbreiden met de reden (P6). Gebouwd in T6 als `endReason(group, entry)` naast `lastUseDay`, met `lastRequestOf` (het laatste recept van één stap; ook gebruikt door `shortages`) |
 | Bevestigen | `confirmCheck` (`views/medication.js`) | Voor annuleren, schrappen en de vragen in de keten |
 
 Nieuwe gedeelde functies (`planShift`, `hasRequest`, `endAction`,
@@ -379,6 +379,19 @@ effectieve einddatum met een label:
 Gelden er twee, dan de vroegste. Zonder einde blijft het *onbepaald*. Berekend
 uit de keten, niet opgeslagen.
 
+*Gebouwd in T6 (2026-12-18), volgens het canvas (Stap gekozen):*
+- `endReason(group, entry)` geeft `temporary`, `stop`, `change` of null. Valt
+  de eigen einddatum op de dag vóór de volgende stap, dan telt *tijdelijk*:
+  die datum koos de voorschrijver zelf.
+- In de behandeling staat de effectieve einddatum met het label. Het
+  overzicht en het Verloop tonen alleen *tijdelijk* (in het overzicht
+  "tot 28-01-2027 (tijdelijk)", in het Verloop "einde: tijdelijk"): een stop
+  of wijziging staat daar al als eigen regel.
+- *Laatste recept* in de behandeling is het laatste recept van de getoonde
+  stap, of "nog geen recept"; daarvoor was het dat van de hele behandeling,
+  ook bij een gekozen stap. Het Verloop toont per stap met recept "recept
+  01-03-2027, dekt t/m 14-03-2027" (`coveredUntil`).
+
 **P7. Meer eenheden herkennen.** `parseStrength` herkent ook IU, *internationale
 eenheden*, *eenheden*, SQ-T, SQ-HDM en SQ-E, met tests. Gemeten op het CBG-bestand
 van 2026-12-18: 789 van de 18.137 producten (4%) hebben geen herkende sterkte;
@@ -426,7 +439,7 @@ sterkte als eigen regel met het label *product* (K5).
   - controller (`saveAgreement`, `canCorrectProduct`).
 - **T5 Tekort.** P5 met `coveredUntil`, `shortages` en `chainAfterPlan`.
 - **T6 Einddatum.** P6 met `endReason`, in de behandeling, het overzicht en het
-  Verloop.
+  Verloop. Erbij (akkoord 2026-12-18): *Laatste recept* volgt de getoonde stap.
 - **T7 Documentatie.**
   - `formaat.md`;
   - het fase 3-plan (F4b/F4c, versies 0.9.8–0.9.11, B5/B6 vervangen);

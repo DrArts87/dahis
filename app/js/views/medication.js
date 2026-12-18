@@ -7,8 +7,8 @@ import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import {
   DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, checkDose, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
-  startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement, lastRequestFor, cancelledWithRequest,
-  selectableStep, chainAfterPlan, shortages, NEW_STEP, STOP_STEP,
+  startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement, cancelledWithRequest,
+  selectableStep, chainAfterPlan, shortages, NEW_STEP, STOP_STEP, endReason, lastRequestOf, coveredUntil,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
@@ -31,6 +31,9 @@ const medError = knownError(MED_ERRORS.concat([k('dossier.error.icpcUnknown'), k
 
 // De teksten bij de datum: dezelfde regels, maar het stopformulier spreekt
 // van de stopdatum.
+const END_WORDS = Object.freeze({
+  temporary: k('med.endReason.temporary'), stop: k('med.endReason.stop'), change: k('med.endReason.change'),
+});
 const START_WORDS = Object.freeze({ ahead: k('med.ahead'), aheadOne: k('med.aheadOne'), confirm: k('med.confirmAhead') });
 const STOP_WORDS = Object.freeze({
   ahead: k('med.stopAhead'), aheadOne: k('med.stopAheadOne'), confirm: k('med.confirmStopAhead'),
@@ -168,6 +171,28 @@ function treatmentRow(group, today, lines, cls = '') {
     ]));
 }
 
+// Een zelf gekozen einddatum; een einde door een stop of wijziging staat al
+// als geplande regel eronder.
+function temporaryEnd(group, entry) {
+  return endReason(group, entry) === 'temporary' ? t('med.untilReason', { date: formatDate(entry.to), reason: t(END_WORDS.temporary) }) : null;
+}
+
+// De einddatum van een stap met de reden ervan, of onbepaald.
+function endValue(group, entry) {
+  const reason = endReason(group, entry);
+  if (entry.to === null) return t('med.endOpen');
+  return [formatDate(entry.to), reason ? [' ', el('span', { class: 'pill' }, t(END_WORDS[reason]))] : null];
+}
+
+// "recept 05-01-2027, dekt t/m 14-01-2027" bij een stap met een recept.
+function requestLine(entry) {
+  const request = lastRequestOf(entry.id, app.state.medication);
+  if (!request) return '';
+  const until = coveredUntil(request, entry.data);
+  return until ? t('med.requestLine', { date: formatDate(request.data.request_date), until: formatDate(until) })
+    : t('med.requestLineOpen', { date: formatDate(request.data.request_date) });
+}
+
 function currentRow(group, today) {
   const state = treatmentState(group, today);
   if (state === 'planned') {
@@ -177,7 +202,7 @@ function currentRow(group, today) {
   const cur = currentAgreement(group, today);
   const next = nextPlanned(group, today);
   return treatmentRow(group, today, [
-    doseText(cur.data.dose) + ' · ' + sinceOrFrom(cur.from, today),
+    [doseText(cur.data.dose), sinceOrFrom(cur.from, today), temporaryEnd(group, cur)].filter(Boolean).join(' · '),
     next ? plannedText(next) : null,
   ]);
 }
@@ -362,7 +387,9 @@ function historyList(group, today) {
     const text = el('span', { class: 'stack' },
       el('span', { class: 'title' }, entryText(entry)),
       el('span', { class: 'detail' }, [periodText(entry), status].filter(Boolean).join(' · ')),
-      el('span', { class: 'detail' }, entry.data.reason_code ? t('med.reasonLine', { reason: reasonOf(entry.data) }) : (first ? t('med.started') : '')));
+      el('span', { class: 'detail' }, entry.data.reason_code ? t('med.reasonLine', { reason: reasonOf(entry.data) }) : (first ? t('med.started') : '')),
+      !cancelled && endReason(group, entry) === 'temporary' ? el('span', { class: 'detail' }, t('med.endLine', { reason: t(END_WORDS.temporary) })) : null,
+      el('span', { class: 'detail' }, requestLine(entry)));
     if (cancelled || !selectableStep(entry, today)) return el('li', { class: cancelled ? 'row-static cancelled' : 'row-static' }, text);
     return el('li', { class: chosen === entry.id ? 'sel' : null },
       rowButton(() => { app.say(null); app.chooseStep(entry.id); }, [text, symbol('i-chev', 'chev')], null, { pressed: chosen === entry.id }));
@@ -398,7 +425,7 @@ export function treatmentScreen() {
   const tabs = tabBar([['agreements', k('med.agreements')], ['requests', k('rx.requests')]], tab, (value) => {
     ui.medTreatmentTab = value; app.say(null); render();
   });
-  const last = lastRequestFor(group.treatmentId, app.state.medication);
+  const last = shown ? lastRequestOf(shown.id, app.state.medication) : null;
   if (tab === 'requests') {
     return page({
       head: patientHeader(t('med.treatment'), backLink(t('nav.medication'), toOverview)),
@@ -420,10 +447,10 @@ export function treatmentScreen() {
           d.stopped ? null : kv(t('med.field.dose'), doseText(d.dose)),
           d.instructions ? kv(t('med.field.instructions'), d.instructions) : null,
           kv(t('med.field.start'), formatDate(d.start_date)),
-          d.stopped ? null : kv(t('med.field.end'), d.end_date ? formatDate(d.end_date) : t('med.endOpen')),
+          d.stopped ? null : kv(t('med.field.end'), endValue(group, shown)),
           kv(t('med.field.episode'), episodeText(d.episode_id)),
           kv(t('med.field.agreementDate'), formatDate(d.agreement_date)),
-          last ? kv(t('rx.last'), lastRequestText(last)) : null)),
+          d.stopped ? null : kv(t('rx.last'), last ? lastRequestText(last) : t('rx.noRequest')))),
       ] : null,
       canAct ? [
         el('div', { class: 'pair' },

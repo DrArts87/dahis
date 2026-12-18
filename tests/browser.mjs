@@ -1109,6 +1109,9 @@ test('keten op het scherm: een stap kiezen, verplaatsen met meeschuiven, en annu
     s = screenIn();
     has(s, 'Stap 3 van 4 · gekozen in het Verloop', 'de gekozen stap');
     has(s, 'Geplande stap', 'kop');
+    has(s, 'Einddatum21-03-2027 wijziging', 'einde door de volgende stap');
+    has(s, 'einde: tijdelijk', 'de laatste stap heeft een eigen einddatum');
+    has(s, 'Laatste receptnog geen recept', 'het recept van de gekozen stap');
     assert(s.node.querySelector('ul.history [aria-pressed="true"]'), 'gemarkeerd in het Verloop');
     assert(Array.from(s.node.querySelectorAll('button')).some((x) => x.textContent.trim() === 'Annuleren'), 'gepland: Annuleren');
     clickButton(s, 'Wijzigen');
@@ -1130,6 +1133,9 @@ test('keten op het scherm: een stap kiezen, verplaatsen met meeschuiven, en annu
     assert(await app.savePrescription({ lines: [{ quantity: '21', duration_days: '7' }] }), 'recept voor 7 dagen');
     app.finishPrescription();
     app.showTreatment(b);
+    has(screenIn(), 'recept 01-03-2027, dekt t/m 14-03-2027', 'in het Verloop: wat het recept dekt');
+    app.chooseStep(app.treatmentGroup(b).chain[1].id);
+    has(screenIn(), 'Laatste recept01-03-2027 · 21 tabletten', 'het recept van deze stap');
     app.chooseStep(app.treatmentGroup(b).chain[2].id);
     clickButton(screenIn(), 'Annuleren');
     s = screenIn();

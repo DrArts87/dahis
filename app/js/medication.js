@@ -494,6 +494,12 @@ export function firstRequestFor(agreementId, items) {
   return requests.slice().sort((a, b) => (date(a) && date(b) ? date(a).localeCompare(date(b)) : date(a) ? -1 : date(b) ? 1 : 0))[0];
 }
 
+// Het laatste verstrekkingsverzoek bij een afspraak (compareRequests), of null.
+export function lastRequestOf(agreementId, items) {
+  const requests = (items || []).filter((it) => it && it.kind === REQUEST_KIND && isObject(it.data) && it.data.agreement_id === agreementId);
+  return requests.length ? requests.sort(compareRequests)[requests.length - 1] : null;
+}
+
 // Volgorde van verstrekkingsverzoeken, oudste eerst: op receptdatum, dan op
 // volgnummer. De volgorde in het geheugen telt niet: na ontgrendelen worden
 // records op id ingelezen. Verzoeken zonder volgnummer (vóór app 0.9.7)
@@ -654,6 +660,21 @@ export function lastUseDay(group, agreement) {
   const entry = group && !group.problem ? group.chain.find((e) => e.id === agreement.id) : null;
   if (entry) return entry.to;
   return isObject(agreement.data) && agreement.data.end_date ? agreement.data.end_date : null;
+}
+
+export const END_REASONS = Object.freeze(['temporary', 'stop', 'change']);
+
+// Waarom een stap in haar keten eindigt: 'temporary' (de eigen einddatum),
+// 'stop' (een geplande stop erna) of 'change' (een volgende stap); null
+// zonder einde. Vallen de eigen einddatum en de dag vóór de volgende stap
+// samen, dan telt de einddatum: die heeft de voorschrijver zelf gekozen.
+export function endReason(group, entry) {
+  if (!group || group.problem || !entry || entry.stopped || entry.to === null) return null;
+  if (isObject(entry.data) && entry.data.end_date === entry.to) return 'temporary';
+  const at = group.chain.findIndex((e) => e.id === entry.id);
+  const next = at >= 0 ? group.chain[at + 1] : null;
+  if (!next) return null;
+  return next.stopped ? 'stop' : 'change';
 }
 
 // Hoeveel dagen een recept bij een afspraak hooguit mag dekken, op `today`:
@@ -1144,9 +1165,7 @@ export function shortages(group, after, items) {
   for (const entry of after.chain) {
     const before = group.chain.find((e) => e.id === entry.id);
     if (!before || entry.stopped || !before.to || (entry.to && entry.to <= before.to)) continue;
-    const requests = (items || []).filter((it) => it && it.kind === REQUEST_KIND && isObject(it.data) && it.data.agreement_id === entry.id);
-    if (!requests.length) continue;
-    const until = coveredUntil(requests.slice().sort(compareRequests).pop(), entry.data);
+    const until = coveredUntil(lastRequestOf(entry.id, items), entry.data);
     if (until && (!entry.to || entry.to > until)) out.push({ entry, until });
   }
   return out;

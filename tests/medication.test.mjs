@@ -14,7 +14,7 @@ import {
   lastRequestFor, repeatAgreement, prescriptionStart, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
   CANCEL_TYPES, hasRequest, endActions, cancelledWithRequest,
   planShift, shiftedData, selectableStep, NEW_STEP, STOP_STEP, LATER_CHOICES, CANCEL_CHOICES, CHANGE_PLACES,
-  chainAfterPlan, coveredUntil, shortages,
+  chainAfterPlan, coveredUntil, shortages, endReason, END_REASONS, lastRequestOf,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -1125,4 +1125,26 @@ test('keten na een plan: de nieuwe stap en een stop krijgen een vaste id', () =>
   const after = chainAfterPlan(schemeGroup(), n1, { treatment_id: scheme()[0].data.treatment_id, previous_id: id(3), start_date: '2027-01-22', end_date: '2027-01-28' });
   assert.deepEqual(after.chain.map((e) => [e.id, e.from]), [[id(1), '2027-01-01'], [id(2), '2027-01-08'], [id(3), '2027-01-15'], [NEW_STEP, '2027-01-22'], [id(4), '2027-01-29']]);
   assert.equal(STOP_STEP, 'stop-step');
+});
+
+test('einde van een stap: tijdelijk, stopdatum of wijziging; zonder einde niets', () => {
+  const g = schemeGroup();
+  assert.deepEqual(g.chain.map((e) => endReason(g, e)), ['change', 'change', 'change', 'temporary'], 'D heeft een eigen einddatum');
+  const s1 = planShift(g, cancel('annul'), JAN5, { withRequest });
+  const stopped = chainAfterPlan(g, s1);
+  assert.deepEqual(stopped.chain.map((e) => endReason(stopped, e)), ['change', 'stop', null], 'B eindigt op de stopdatum; de stop zelf heeft geen einde');
+  const open = effectivePeriods(scheme().slice(0, 1))[0];
+  assert.equal(endReason(open, open.chain[0]), null, 'onbepaald');
+  const same = effectivePeriods([
+    a(1, { start_date: '2027-01-01', end_date: '2027-01-07', agreement_date: '2027-01-01', dose: times(4) }),
+    a(2, { previous_id: id(1), start_date: '2027-01-08', agreement_date: '2027-01-01', reason_code: '4', dose: times(3) }),
+  ])[0];
+  assert.equal(endReason(same, same.chain[0]), 'temporary', 'eigen einddatum op de dag vóór de volgende stap: de eigen keuze telt');
+  assert.deepEqual([...END_REASONS], ['temporary', 'stop', 'change']);
+});
+
+test('het laatste recept van een stap', () => {
+  const items = [schemeRequest(1, id(2), 7), schemeRequest(2, id(2), 14, '2027-01-06'), schemeRequest(3, id(1), 7, '2027-01-07')];
+  assert.equal(lastRequestOf(id(2), items).id, 'r2');
+  assert.equal(lastRequestOf(id(3), items), null);
 });

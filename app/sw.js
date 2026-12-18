@@ -15,7 +15,7 @@
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
 const VERSION = '0.9.7';
-const CODE_HASH = 'e041ba15df89712e7717e22655d711bd3a6ec225db63956d50346d07dcc21b6b';
+const CODE_HASH = 'ad6be19b368f39f95be70503c496ed2a6ad2111aa99cab63a706effcca717dca';
 const FILES = {
   'css/app.css': '29b234316feeda152a25bc01586e1a5ff6320cbe1927e4d8a19d7309c903c7bf',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
@@ -43,10 +43,10 @@ const FILES = {
   'js/fields.js': 'dc48ede25c72023bf66db97d38b69c9c4c6f3b9b9895c7ca781b255e931e713b',
   'js/frame.js': 'b9c0073550e85bbf81c4c9ddec3b0bdd252fd7d6e8470dafae70f8af7a6aa14b',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
-  'js/i18n/nl.js': 'e6d05d211e2bc47dca6c2a6f345e6b62bffef928be9b2be5e832b16baf7e6736',
+  'js/i18n/nl.js': 'f0d716b93cd9bd62ef40a1fd68dc3b7ace16b673afaf3828594a058b5b3ca118',
   'js/icpc.js': '1c5408f2d43c43c6ce3caa8eed48e9223743b22313d4c60a0a76b7c8cc2b3906',
   'js/io.js': '0bc040bc69382a8d4ee39e8302b5288f452108e34c1f53ad7b9f0f77aafcd522',
-  'js/medication.js': 'b0b8b3033f385e315a31c17a043ee9545b34a9196c5560dde0563584f8907123',
+  'js/medication.js': '325b873a6a823cdf4c9f521094e45e0a7fd9344d3cb1447921d1f696b61ce264',
   'js/medicines.js': '5d03022454dc50fb33e06019cf449ab3dca61381ee536d5881e03057f7a1dbbd',
   'js/naslag.js': '3f91cbf8cbb387f82d9224cff8e665d092b053cfac1a36131afe64cbde180cbd',
   'js/patient.js': '3d2626856b3fb7c31e7fd47629a3fc9127a39f538bee94ce6971a9fa81f9abae',
@@ -61,7 +61,7 @@ const FILES = {
   'js/views/common.js': 'fbc19749c2140b5f226ace4de06af5e67f5e9bcb14694cf6adaf031f8743e5ed',
   'js/views/context.js': '55ad485d0eebd2b4e33dc988640fc9b0087dfe916e76a63a4f74c7c985d5f47c',
   'js/views/dossier.js': 'd738902655bcf0279767eebf13615a1ae38f033dad0ab9c89f048c0af9287fa0',
-  'js/views/medication.js': 'f180cae6fec8e07ccc659cc0628e005228653d38305d268431907b26f64c6009',
+  'js/views/medication.js': 'b4da5424e3cc70891c46c41e1740e48d919bac5a89f71925e7f9b7bcbae9403b',
   'js/views/more.js': 'e10ab412348bd27314eb9f1d02a8341db26db3b6ba94a35827d5c6669f8c7e15',
   'js/views/naslag.js': '51fa3c61f5fa36ea45df41ba7a45c5bc1597d904e5672824ffa0a96debe78759',
   'js/views/patients.js': '3f67afb5cf861187c3438c7c2fb991520823a1c7d897021bf014fd2121506c21',
