@@ -477,16 +477,16 @@ export function readMedication(kind, data) {
 
 // --- Corrigeren ---------------------------------------------------------------------
 
-// Het eerste verstrekkingsverzoek bij een afspraak, of null. Zolang er geen
-// is, mag de afspraak gecorrigeerd worden; daarna niet meer: wat de apotheek
-// kreeg, verandert niet stilletjes. Een verzoek dat niet te lezen is (zonder
-// datum), telt ook mee.
 // Is er een recept (verstrekkingsverzoek) gemaakt bij deze afspraak? Eén
 // regel voor alles wat dan niet meer mag: corrigeren, schrappen, verschuiven.
 export function hasRequest(agreementId, items) {
   return firstRequestFor(agreementId, items) !== null;
 }
 
+// Het eerste verstrekkingsverzoek bij een afspraak, of null. Zolang er geen
+// is, mag de afspraak gecorrigeerd worden; daarna niet meer: wat de apotheek
+// kreeg, verandert niet stilletjes. Een verzoek dat niet te lezen is (zonder
+// datum), telt ook mee.
 export function firstRequestFor(agreementId, items) {
   const requests = (items || []).filter((it) => it && it.kind === REQUEST_KIND && isObject(it.data) && it.data.agreement_id === agreementId);
   if (!requests.length) return null;
@@ -1005,6 +1005,7 @@ const AS_ROOT = Object.freeze({ previous_id: null, reason_code: null, reason_ver
 //   die geldt) en `needs` ('place' of 'later' als er nog gekozen moet
 //   worden); `error` bij een datum of keten die niet kan.
 export const NEW_STEP = 'new-step';
+export const STOP_STEP = 'stop-step';
 
 export function planShift(group, action, today, { withRequest = () => false } = {}) {
   const none = (error) => ({ previous: null, cancel: [], updates: [], stopAt: null, places: [], choices: [], blocked: null, place: null, later: null, needs: null, error });
@@ -1103,6 +1104,50 @@ export function shiftedData(data, changes, newId) {
   for (const [key, value] of Object.entries(changes)) {
     if (value === null) delete out[key];
     else out[key] = key === 'previous_id' && value === NEW_STEP ? newId : value;
+  }
+  return out;
+}
+
+// De keten zoals hij na `plan` wordt: geannuleerde stappen eruit, latere
+// stappen met hun nieuwe datums of voorganger, de nieuwe stap (`newData`,
+// met id NEW_STEP) en bij `stopAt` een stop. null als de keten niet klopt.
+export function chainAfterPlan(group, plan, newData = null) {
+  const cancelIds = new Set(plan.cancel.map((e) => e.id));
+  const updates = new Map(plan.updates.map((u) => [u.entry.id, u.changes]));
+  const list = group.chain.filter((e) => !cancelIds.has(e.id))
+    .map((e) => ({ id: e.id, valid: true, data: updates.has(e.id) ? shiftedData(e.data, updates.get(e.id), NEW_STEP) : e.data }));
+  if (newData) list.push({ id: NEW_STEP, valid: true, data: newData });
+  if (plan.stopAt) {
+    const prev = plan.stopAfter;
+    list.push({ id: STOP_STEP, valid: true, data: { treatment_id: prev.data.treatment_id, previous_id: prev.id, start_date: plan.stopAt, stopped: true } });
+  }
+  const [after] = effectivePeriods(list);
+  return after && !after.problem ? after : null;
+}
+
+// De laatste dag die een verstrekkingsverzoek dekt: vanaf de receptdatum, of
+// de ingangsdatum van de afspraak als die later is, `duration_days` dagen.
+export function coveredUntil(request, agreementData) {
+  const d = request && isObject(request.data) ? request.data : null;
+  if (!d || !d.request_date || !Number.isSafeInteger(d.duration_days)) return null;
+  const start = isObject(agreementData) && agreementData.start_date > d.request_date ? agreementData.start_date : d.request_date;
+  return addDays(start, d.duration_days - 1);
+}
+
+// Stappen die na een wijziging langer lopen dan voorheen én langer dan hun
+// laatste recept dekt: [{entry, until}], met `entry` uit `after`. Alleen een
+// melding voor de voorschrijver; de hoeveelheid of dosering wordt niet
+// beoordeeld. Een stap die al open liep (zonder einde), wordt niet langer.
+export function shortages(group, after, items) {
+  if (!group || !after) return [];
+  const out = [];
+  for (const entry of after.chain) {
+    const before = group.chain.find((e) => e.id === entry.id);
+    if (!before || entry.stopped || !before.to || (entry.to && entry.to <= before.to)) continue;
+    const requests = (items || []).filter((it) => it && it.kind === REQUEST_KIND && isObject(it.data) && it.data.agreement_id === entry.id);
+    if (!requests.length) continue;
+    const until = coveredUntil(requests.slice().sort(compareRequests).pop(), entry.data);
+    if (until && (!entry.to || entry.to > until)) out.push({ entry, until });
   }
   return out;
 }

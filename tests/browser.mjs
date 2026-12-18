@@ -1125,6 +1125,10 @@ test('keten op het scherm: een stap kiezen, verplaatsen met meeschuiven, en annu
     assert(later.length === 3 && later.find((x) => x.value === 'shift').checked, 'meeschuiven is de standaard: ' + later.map((x) => x.value + (x.checked ? '*' : '') + (x.disabled ? '-' : '')).join() + ' ' + JSON.stringify(app.state.work.form));
     has(s, 'Zo wordt het', 'voorvertoning');
     has(s, '29-03-2027 – 04-04-2027', 'de laatste stap schuift mee met haar einddatum');
+    assert(await app.updatePatient(app.state.openPatientId, Object.assign({}, MED_PATIENT, { address: 'Proefstraat 3', postcode: '9999 ZZ', city: 'Teststad' })), 'adres');
+    assert(app.openPrescription([app.treatmentGroup(b).chain[1].id]), 'receptscherm voor de tweede stap');
+    assert(await app.savePrescription({ lines: [{ quantity: '21', duration_days: '7' }] }), 'recept voor 7 dagen');
+    app.finishPrescription();
     app.showTreatment(b);
     app.chooseStep(app.treatmentGroup(b).chain[2].id);
     clickButton(screenIn(), 'Annuleren');
@@ -1132,13 +1136,16 @@ test('keten op het scherm: een stap kiezen, verplaatsen met meeschuiven, en annu
     const choices = radios(s, 'cancel_later');
     assert(choices.length === 3 && !choices.some((x) => x.checked), 'drie keuzes zonder voorkeuze');
     has(s, 'Naar voren schuiven', 'keuze');
-    choices.find((x) => x.value === 'annul').click();
+    choices.find((x) => x.value === 'keep').click();
+    has(screenIn(), 'Het recept van 3 maal daags 1 tablet dekt tot 14-03-2027; deze stap loopt nu tot 21-03-2027. Mogelijk tekort.', 'laten staan: mogelijk tekort');
+    radios(screenIn(), 'cancel_later').find((x) => x.value === 'annul').click();
     s = screenIn();
     assert(s.node.querySelector('#med-reason_code'), 'alles annuleren: een reden van stoppen');
     has(s, 'de behandeling stopt per 15-03-2027', 'wat er gebeurt');
     radios(s, 'cancel_later').find((x) => x.value === 'forward').click();
     s = screenIn();
     assert(!s.node.querySelector('#med-reason_code'), 'naar voren: geen reden');
+    hasNot(s, 'Mogelijk tekort', 'naar voren: geen tekort');
     assert(await app.confirmCancel({ later: 'forward' }), 'geannuleerd');
     assert(app.treatmentGroup(b).chain.map((e) => e.from).join() === '2027-03-01,2027-03-08,2027-03-15', 'de laatste stap naar voren');
     await medicationCleanup(dev, app);

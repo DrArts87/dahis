@@ -129,7 +129,7 @@ details naar MP9.
 | Recept bij een stap | `firstRequestFor`, `lastRequestFor`, `correctionBlocker`, `canCorrect` | Dezelfde regel "recept gemaakt" voor corrigeren, schrappen en verschuiven; één functie `hasRequest` |
 | Welke knop | Bestaat niet | Eén functie `endActions(entry, today, withRequest)` die *annuleren*, *stoppen* of *stoppen en schrappen* teruggeeft volgens de tabel in *Termen* (gebouwd in T3) |
 | Wat mee geannuleerd wordt | B5 in `planSuccessor` | `cancelPlan(group, agreementId, today)`: de afspraak en de geplande afspraken erna; `cancelledWithRequest(group, items)`: welke geannuleerde zichtbaar blijven (gebouwd in T3; T4 voegt de keuzes *Naar voren schuiven* en *Laten staan* toe) |
-| Wat een recept dekt | `prescriptionStart`, `lastUseDay`, `durationLimit` | Voor de melding *mogelijk tekort* (P5); geen nieuwe berekening |
+| Wat een recept dekt | `prescriptionStart`, `lastUseDay`, `durationLimit` | Voor de melding *mogelijk tekort* (P5). Gebouwd in T5: die functies rekenen een voorstel uit, niet wat een gemaakt recept dekt; daarvoor kwam `coveredUntil` (receptdatum of ingangsdatum, plus de duur), met `shortages` en `chainAfterPlan` (de keten na een plan, ook voor de voorvertoning) |
 | Einddatum | `lastUseDay(group, agreement)` | Geeft de effectieve einddatum; uitbreiden met de reden (P6) |
 | Bevestigen | `confirmCheck` (`views/medication.js`) | Voor annuleren, schrappen en de vragen in de keten |
 
@@ -359,6 +359,17 @@ dan het laatste recept van die stap dekt, dan toont de app vóór het opslaan:
 "Het recept van stap 3 maal daags 1 dekt tot 14-01; deze stap loopt nu tot
 21-01. Mogelijk tekort." Alleen een melding (K2); geen knop.
 
+*Gebouwd in T5 (2026-12-18):*
+- `coveredUntil(request, agreement)`: het recept dekt vanaf de receptdatum,
+  of de ingangsdatum als die later is, `duration_days` dagen. Het laatste
+  recept van de stap telt (`compareRequests`).
+- `shortages(group, after, items)`: een stap met recept die na het plan
+  later eindigt dan voorheen én later dan haar recept dekt. Ook een stap die
+  door het annuleren van de laatste geplande stap open gaat lopen. Een stap
+  die al open liep, krijgt geen melding: die wordt niet langer.
+- De melding staat boven *Zo wordt het* bij wijzigen en annuleren, en bij
+  annuleren zonder stappen hierna los.
+
 **P6. Einddatum met reden.** Bij de actuele en geplande afspraken staat de
 effectieve einddatum met een label:
 - **tijdelijk**: een zelf ingevulde einddatum;
@@ -413,7 +424,7 @@ sterkte als eigen regel met het label *product* (K5).
   - de scenario's W1–W4, N1 en S1–S3 als gedeelde testgevallen;
   - de vragen op het scherm;
   - controller (`saveAgreement`, `canCorrectProduct`).
-- **T5 Tekort.** P5 met `prescriptionStart`/`lastUseDay`.
+- **T5 Tekort.** P5 met `coveredUntil`, `shortages` en `chainAfterPlan`.
 - **T6 Einddatum.** P6 met `endReason`, in de behandeling, het overzicht en het
   Verloop.
 - **T7 Documentatie.**

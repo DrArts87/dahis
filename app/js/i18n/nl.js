@@ -818,6 +818,7 @@ export default Object.freeze({
   'med.backToCurrent': 'Terug naar de afspraak van vandaag',
   'med.stepWas': 'Was {date}.',
   'med.newStep': 'Nieuwe stap',
+  'med.shortage': 'Het recept van {step} dekt tot {until}; deze stap loopt nu tot {to}. Mogelijk tekort.',
   'med.previewTitle': 'Zo wordt het',
   'med.placeTitle': 'Deze stap',
   'med.place.replace': 'Verplaatsen',

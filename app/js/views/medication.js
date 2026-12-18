@@ -8,7 +8,7 @@ import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import {
   DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, checkDose, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
   startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement, lastRequestFor, cancelledWithRequest,
-  selectableStep, effectivePeriods, shiftedData,
+  selectableStep, chainAfterPlan, shortages, NEW_STEP, STOP_STEP,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
@@ -492,7 +492,7 @@ function cancelConfirm(group, today) {
     el('p', {}, t(erase ? k('med.eraseHint') : k('med.annulHint'), { from: formatDate(target.from) })),
     choices,
     plan.stopAt ? reasonField({}) : null,
-    plan.needs || !plan.choices.length ? null : previewChain(group, plan, null),
+    plan.needs ? null : plan.choices.length ? previewChain(group, plan, null) : shortageNotes(group, chainAfterPlan(group, plan)),
     el('p', { class: 'hint' }, t('med.cancelKept')),
     el('div', { class: 'pair' },
       button(t(erase ? k('med.erase') : k('med.annul')), confirm, 'danger', { disabled: app.state.busy }),
@@ -812,25 +812,23 @@ function choiceGroup(name, legend, options, current) {
 // De keten zoals ze na het plan wordt, voor "Zo wordt het": de nieuwe stap
 // (`newData`) en een stopafspraak doen mee; null als de keten niet te volgen
 // is.
+// Melding "mogelijk tekort" per stap die langer gaat lopen dan haar recept dekt.
+function shortageNotes(group, after) {
+  return shortages(group, after, app.state.medication).map(({ entry, until }) => el('p', { class: 'note warn', role: 'status' },
+    t('med.shortage', { step: entryText(entry), until: formatDate(until), to: entry.to ? formatDate(entry.to) : t('med.endOpen') })));
+}
+
 function previewChain(group, plan, newData) {
-  const cancelIds = new Set(plan.cancel.map((e) => e.id));
-  const updates = new Map(plan.updates.map((u) => [u.entry.id, u.changes]));
-  const list = group.chain.filter((e) => !cancelIds.has(e.id))
-    .map((e) => ({ id: e.id, valid: true, data: updates.has(e.id) ? shiftedData(e.data, updates.get(e.id), 'nieuw') : e.data }));
-  if (newData) list.push({ id: 'nieuw', valid: true, data: newData });
-  if (plan.stopAt) {
-    const prev = plan.stopAfter;
-    list.push({ id: 'stop', valid: true, data: { treatment_id: prev.data.treatment_id, previous_id: prev.id, start_date: plan.stopAt, stopped: true } });
-  }
-  const [g] = effectivePeriods(list);
-  if (!g || g.problem) return null;
-  const rows = g.chain.slice().reverse().map((e) => el('li', { class: e.id === 'nieuw' || updates.has(e.id) || e.id === 'stop' ? 'row-static new' : 'row-static' },
+  const after = chainAfterPlan(group, plan, newData);
+  if (!after) return null;
+  const changed = new Set(plan.updates.map((u) => u.entry.id).concat(NEW_STEP, STOP_STEP));
+  const rows = after.chain.slice().reverse().map((e) => el('li', { class: changed.has(e.id) ? 'row-static new' : 'row-static' },
     el('span', { class: 'stack' },
-      el('span', { class: 'title' }, e.id === 'nieuw' ? t('med.newStep') : entryText(e)),
+      el('span', { class: 'title' }, e.id === NEW_STEP ? t('med.newStep') : entryText(e)),
       el('span', { class: 'detail' }, periodText(e)))));
   const gone = plan.cancel.map((e) => el('li', { class: 'row-static cancelled' },
     el('span', { class: 'stack' }, el('span', { class: 'title' }, entryText(e)), el('span', { class: 'detail' }, t('med.status.cancelled')))));
-  return [el('h3', {}, t('med.previewTitle')), el('section', { class: 'card' }, el('ul', { class: 'list dossier history preview' }, rows, gone))];
+  return [el('h3', {}, t('med.previewTitle')), shortageNotes(group, after), el('section', { class: 'card' }, el('ul', { class: 'list dossier history preview' }, rows, gone))];
 }
 
 // Wijzigen in de keten: verplaatsen of invoegen, wat er met de stappen

@@ -52,7 +52,7 @@ const SINGLE_HOME = [
   [/function (strengthLabel|genericName|substancesInNameOrder|namePieces|pieceOf|genericOf)\(/, 'medicines.js'],
   [/function segmented\(/, 'views/common.js'],
   [/function firstRequestFor\(/, 'medication.js'],
-  [/function (hasRequest|endActions|cancelledWithRequest|planShift|shiftedData|selectableStep)\(/, 'medication.js'],
+  [/function (hasRequest|endActions|cancelledWithRequest|planShift|shiftedData|selectableStep|chainAfterPlan|coveredUntil|shortages)\(/, 'medication.js'],
   [/function focusAgreement\(/, 'medication.js'],
   [/function sameProduct\(/, 'medication.js'],
   [/function maxPerDose\(/, 'medication.js'],
