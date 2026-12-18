@@ -354,15 +354,15 @@ test('beginwaarden: zonder vorig recept als het eerste recept, met vorig recept 
 
 test('hoeveelheid in letters, zoals op het Opiumwetrecept', () => {
   const cases = {
-    1: 'een', 7: 'zeven', 12: 'twaalf', 20: 'twintig', 21: 'eenentwintig', 22: 'tweeëntwintig', 23: 'drieëntwintig',
+    1: 'één', 7: 'zeven', 12: 'twaalf', 20: 'twintig', 21: 'eenentwintig', 22: 'tweeëntwintig', 23: 'drieëntwintig',
     30: 'dertig', 48: 'achtenveertig', 99: 'negenennegentig', 100: 'honderd', 101: 'honderdeen', 120: 'honderdtwintig',
     122: 'honderdtweeëntwintig', 200: 'tweehonderd', 999: 'negenhonderdnegenennegentig', 1000: 'duizend',
-    1001: 'duizend een', 1250: 'duizend tweehonderdvijftig', 2500: 'tweeduizend vijfhonderd', 12000: 'twaalfduizend',
+    1001: 'duizend één', 2001: 'tweeduizend één', 1250: 'duizend tweehonderdvijftig', 2500: 'tweeduizend vijfhonderd', 12000: 'twaalfduizend',
     100000: 'honderdduizend',
   };
   for (const [n, words] of Object.entries(cases)) assert.equal(amountInWords(Number(n)), words, n);
   for (const bad of [0, -1, 1.5, 100001, '20', null]) assert.equal(amountInWords(bad), null, String(bad));
-  for (let n = 1; n <= MAX_QUANTITY; n += 7) assert.match(amountInWords(n), /^[a-zë ]+$/, String(n));
+  for (let n = 1; n <= MAX_QUANTITY; n += 7) assert.match(amountInWords(n), /^[a-zëé ]+$/, String(n));
 });
 
 test('recept geblokkeerd: de verplichte gegevens van patiënt en voorschrijver die ontbreken', () => {

@@ -695,12 +695,14 @@ function belowThousand(n) {
 
 // Een geheel getal van 1 tot en met MAX_QUANTITY in letters, zoals de
 // Opiumwet op het recept vraagt ("twintig", "honderdvijfentwintig",
-// "tweeduizend vijfhonderd"); na "duizend" een spatie (Taalunie). null
+// "tweeduizend vijfhonderd"); na "duizend" een spatie (Taalunie). Een los
+// woord "een" krijgt accenten ("één", "duizend één"), zodat het niet als
+// lidwoord te lezen is; in een samenstelling ("eenentwintig") niet. null
 // voor iets anders.
 export function amountInWords(n) {
   if (!Number.isSafeInteger(n) || n < 1 || n > MAX_QUANTITY) return null;
   const thousands = Math.floor(n / 1000);
-  const rest = belowThousand(n % 1000);
+  const rest = n % 1000 === 1 ? 'één' : belowThousand(n % 1000);
   if (!thousands) return rest;
   const head = (thousands === 1 ? '' : belowThousand(thousands)) + 'duizend';
   return rest ? head + ' ' + rest : head;
