@@ -33,6 +33,7 @@ export const ui = {
   printAsk: false,          // melding "niet versleuteld" vóór het afdrukken staat open
   medicineQuery: '',        // zoektekst naslag geneesmiddelen in het formulier; geen patiëntgegeven
   medicineOpen: null,       // uitgeklapt product in de zoekresultaten (sleutel)
+  medicineMode: 'generic',  // zoekresultaten: generic | product; blijft tot vergrendelen, niet bewaard
   medHypOpen: false,        // overgevoeligheden op het medicatieoverzicht uitgeklapt
   medClosedOpen: false,     // gestopte en afgelopen behandelingen uitgeklapt
   medProduct: null,         // gekozen product (momentopname) in het formulier

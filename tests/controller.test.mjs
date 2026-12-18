@@ -3365,6 +3365,16 @@ test('leesfout van de naslag geeft status error, de app werkt verder', async () 
   assert.equal(app.state.medicinesStatus, 'ready');
 });
 
+test('zoeken in de naslag: Fabrikant per product, Generiek per groep', async () => {
+  const { app } = await medicinesApp();
+  assert.equal(await app.importMedicines(testCsv()), true);
+  const product = app.searchMedicines('proefpen', 30);
+  assert.equal(product.total, 2);
+  const generic = app.searchMedicines('proefpen', 30, 'generic');
+  assert.deepEqual(generic.items.map((g) => g.name), ['Follitropine 75 IE/0,125 ml oplossing voor injectie', 'Follitropine 150 IE/0,25 ml oplossing voor injectie']);
+  assert.ok(generic.items.every((g) => g.generic));
+});
+
 test('oudere wetlijsten worden bij het opstarten opnieuw afgeleid en bewaard', async () => {
   const store = new MemoryNaslagStore();
   const fresh = buildDocument(testCsv(), { loadedAt: 1, sha256: null });

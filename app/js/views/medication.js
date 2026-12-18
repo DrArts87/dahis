@@ -13,7 +13,7 @@ import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
 import {
   backLink, button, count, editForm, focusFirstError, formInput, hintFor, knownError, kv, openPatient, page, rowButton,
-  sinceOrFrom, tabBar, workValue,
+  segmented, sinceOrFrom, tabBar, workValue,
 } from './common.js';
 import { closePatientBack, itemRow, patientHeader, versionsButton } from './dossier.js';
 import { standText } from './naslag.js';
@@ -50,13 +50,16 @@ function medicineFlags(p) {
 }
 
 // Een product uit de zoekresultaten: tik = de details uit de naslag, met
-// de knop om het middel te kiezen.
+// de knop om het middel te kiezen. In de lijst Generiek heeft een product
+// zonder generieke naam het label "product".
 function medicineRow(p, onpick) {
+  if (p.generic) return genericRow(p, onpick);
   const open = ui.medicineOpen === p.key;
+  const own = ui.medicineMode === 'generic';
   return el('li', { class: open ? 'open' : null },
     rowButton(() => { ui.medicineOpen = open ? null : p.key; render(); },
       el('span', { class: 'label stack' },
-        el('span', { class: 'name' }, p.name),
+        el('span', { class: 'name' }, p.name, own ? [' ', el('span', { class: 'pill muted-pill' }, t('medicines.productLabel'))] : null),
         el('span', { class: 'value' }, p.substances.join(' + ').toLowerCase()),
         el('span', { class: 'value' }, [p.form, p.strength ? t('medicines.strength', { strength: p.strength }) : null].filter(Boolean).join(' · ')),
         el('span', { class: 'flags' }, medicineFlags(p))), open),
@@ -72,10 +75,30 @@ function medicineRow(p, onpick) {
     ] : null);
 }
 
+// Een generiek middel (genericOf): stof, sterkte en vorm; open = de
+// producten in de groep.
+function genericRow(g, onpick) {
+  const open = ui.medicineOpen === g.key;
+  const n = g.products.length;
+  return el('li', { class: open ? 'open' : null },
+    rowButton(() => { ui.medicineOpen = open ? null : g.key; render(); },
+      el('span', { class: 'label stack' },
+        el('span', { class: 'name' }, g.name),
+        el('span', { class: 'value' }, g.substances.join(' + ').toLowerCase()),
+        el('span', { class: 'value' }, [g.form, g.route, t(n === 1 ? k('medicines.productsOne') : k('medicines.products'), { n: count(n) })].filter(Boolean).join(' · ')),
+        el('span', { class: 'flags' }, medicineFlags(g))), open),
+    open ? [
+      el('dl', { class: 'kv-list medicine-detail' },
+        kv(t('medicines.field.atc'), g.atc ? g.atc + (g.atcName ? ' – ' + g.atcName : '') : '–'),
+        kv(t('medicines.field.products'), g.products.map((p) => p.name).join('; '))),
+      button(t('med.pickProduct'), () => onpick(g), 'primary small'),
+    ] : null);
+}
+
 function medicineResults(onpick) {
   const q = ui.medicineQuery;
   if (!q.trim()) return el('p', { class: 'hint' }, t('medicines.searchHint'));
-  const r = app.searchMedicines(q, MEDICINE_LIMIT);
+  const r = app.searchMedicines(q, MEDICINE_LIMIT, ui.medicineMode);
   return [
     el('p', { class: 'muted count', role: 'status' }, r.total > r.items.length
       ? t('medicines.foundMore', { n: count(r.total), shown: r.items.length })
@@ -84,6 +107,8 @@ function medicineResults(onpick) {
       r.items.map((p) => medicineRow(p, onpick)))) : null,
   ];
 }
+
+const MEDICINE_MODES = Object.freeze([['generic', k('medicines.mode.generic')], ['product', k('medicines.mode.product')]]);
 
 // --- Teksten van afspraken ---------------------------------------------------------------
 
@@ -551,6 +576,12 @@ function doseGroup(start) {
     el('p', { class: 'hint', id: 'med-preview', 'aria-live': 'polite' }));
 }
 
+function chosenText(product) {
+  if (product.source === 'cbg') return t('med.chosenCbg', { stand: standText(product.source_version) });
+  if (product.source === 'generic') return t('med.chosenGeneric', { stand: standText(product.source_version) });
+  return t('med.chosenFree');
+}
+
 function productGroup(saved) {
   const chosen = ui.medProduct || (saved ? saved.product : null);
   const err = errorOf('product') || errorOf('product.name');
@@ -573,7 +604,9 @@ function productGroup(saved) {
           'aria-label': t('medicines.searchLabel'), autocomplete: 'off', spellcheck: 'false', 'aria-invalid': err ? 'true' : null,
           oninput: (event) => { ui.medicineQuery = event.target.value; ui.medicineOpen = null; render(); },
         })),
+      segmented(MEDICINE_MODES, ui.medicineMode, (mode) => { ui.medicineMode = mode; ui.medicineOpen = null; render(); }, t('medicines.mode.label')),
       medicineResults(pick),
+      ui.medicineMode === 'generic' && ui.medicineQuery.trim() ? el('p', { class: 'hint' }, t('medicines.genericHint')) : null,
       el('p', { class: 'hint' }, t('medicines.derived', { stand: standText(app.state.medicines.stand) })),
     ];
   } else {
@@ -582,7 +615,7 @@ function productGroup(saved) {
   return el('section', { class: 'card form-group' },
     el('h3', {}, t('med.field.product')),
     chosen ? el('div', { class: 'chosen' },
-      el('span', { class: 'small' }, chosen.source === 'cbg' ? t('med.chosenCbg', { stand: standText(chosen.source_version) }) : t('med.chosenFree')),
+      el('span', { class: 'small' }, chosenText(chosen)),
       el('span', { class: 'big' }, chosen.name)) : null,
     search,
     err ? el('p', { class: 'hint error' }, err) : null,

@@ -121,6 +121,24 @@ test('afspraak uit de naslag: bronversie, registratienummer en ATC worden gecont
   assert.equal(validateAgreement(agreement({ product: Object.assign({}, CBG_PRODUCT, { name: 'x'.repeat(201) }) })).errors['product.name'], 'dossier.error.text');
 });
 
+const GENERIC_PRODUCT = Object.freeze({
+  source: 'generic', source_version: '2026-12-01', name: 'Proefstof 500 mg tablet', substances: ['PROEFSTOF'],
+  form: 'Tablet', route: 'Oraal gebruik', strength: '500 mg', generic_key: 'proefstof|tablet|oraal gebruik|500mg',
+});
+
+test('afspraak met een generiek middel: stof, sterkte en groep verplicht, geen registratienummer', () => {
+  const r = validateAgreement(agreement({ product: Object.assign({ registration: 'RVG 00000' }, GENERIC_PRODUCT, { opium: true }) }), { today: TODAY });
+  assert.deepEqual(r.data.product, Object.assign({}, GENERIC_PRODUCT, { opium: true }), 'registratienummer valt weg');
+  const bare = { source: 'generic', name: 'Proefstof 500 mg tablet' };
+  assert.deepEqual(validateAgreement(agreement({ product: bare })).errors, {
+    'product.source_version': 'dossier.error.required', 'product.substances': 'dossier.error.required',
+    'product.generic_key': 'dossier.error.required', 'product.strength': 'dossier.error.required',
+  });
+  const withKey = validateAgreement(agreement({ product: Object.assign({}, CBG_PRODUCT, { generic_key: GENERIC_PRODUCT.generic_key }) }));
+  assert.equal(withKey.data.product.generic_key, GENERIC_PRODUCT.generic_key, 'een product uit de naslag mag de groep dragen');
+  assert.equal(validateAgreement(agreement({ product: Object.assign({}, FREE_PRODUCT, { generic_key: 'x' }) })).data.product.generic_key, undefined);
+});
+
 test('afspraak: id\'s, datums en teksten', () => {
   const r = validateAgreement(agreement({
     patient_id: 'geen-uuid', treatment_id: '', episode_id: undefined, agreement_date: '2026-12-14',
@@ -669,6 +687,15 @@ test('sameProduct: dezelfde velden en waarden, in welke volgorde ook', () => {
   assert.equal(sameProduct({ source: 'free', name: 'Proefmiddel B' }, { name: 'Proefmiddel B', source: 'free' }), true);
   assert.equal(sameProduct({ source: 'free', name: 'Proefmiddel B' }, { source: 'free', name: 'Proefmiddel C' }), false);
   assert.equal(sameProduct({ source: 'free', name: 'B', opium: true }, { source: 'free', name: 'B' }), false);
+});
+
+test('sameProduct: een generiek middel en een product uit dezelfde groep zijn hetzelfde middel', () => {
+  const cbg = Object.assign({}, CBG_PRODUCT, { generic_key: GENERIC_PRODUCT.generic_key });
+  assert.equal(sameProduct(GENERIC_PRODUCT, cbg), true);
+  assert.equal(sameProduct(cbg, Object.assign({}, cbg, { registration: 'RVG 11111', name: 'Proefmiddel Beta 500 mg' })), true);
+  assert.equal(sameProduct(GENERIC_PRODUCT, Object.assign({}, GENERIC_PRODUCT, { generic_key: 'proefstof|tablet|oraal gebruik|1000mg' })), false);
+  assert.equal(sameProduct(GENERIC_PRODUCT, CBG_PRODUCT), false, 'product zonder groep (van vóór F4b): niet hetzelfde');
+  assert.equal(sameProduct({ source: 'free', name: 'A', generic_key: 'k' }, { source: 'free', name: 'B', generic_key: 'k' }), false, 'vrije tekst alleen exact');
 });
 
 test('vervangen op de eigen ingangsdatum: de oude afspraak geldt geen dag', () => {

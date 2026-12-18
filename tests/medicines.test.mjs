@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   parseCbgCsv, buildDocument, refreshDocument, validDocument, MedicineTable, MedicineError, parseStrength,
   doseMgOf, opiumAssessment, cbgDate, statusCodes, sha256Hex, CBG_COLUMNS, derive,
-  strengthLabel, genericName, substancesInNameOrder, DERIVE_VERSION,
+  strengthLabel, genericName, substancesInNameOrder, DERIVE_VERSION, genericOf, productSnapshot,
 } from '../app/js/medicines.js';
 import { LISTS_VERSION } from '../app/js/wetlijsten.js';
 import { TEST_PRODUCTS, testCsv, testCsvRow } from './helpers/geneesmiddelen.mjs';
@@ -259,4 +259,67 @@ test('groep: zelfde stof, vorm en sterkte', () => {
 test('SHA-256 van het bestand', async () => {
   assert.equal(await sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   assert.equal(await sha256Hex('abc', null), null);
+});
+
+// Verzonnen groep: drie producten van één stof en sterkte, een andere
+// sterkte, een product zonder sterkte en een van een andere weg.
+const GROUP_ROWS = [
+  ['910001', 'RVG ', 'Proefstof Alfa 500 mg, tabletten', 'Tablet', 'Oraal gebruik', 'N99ZZ01 - Proefstof', 'PROEFSTOF', '', 'Uitsluitend recept', 'N', '2020/04/20'],
+  ['910002', 'RVG ', 'Proefstof Beta 500mg tabletten', 'Tablet', 'Oraal gebruik', 'N99ZZ01 - Proefstof', 'PROEFSTOF', '', 'Uitsluitend apotheek', 'N', '2020/04/20'],
+  ['910003', 'RVG ', 'Proefstof Gamma 500 mg, tabletten', 'Tablet', 'Oraal gebruik', 'N99ZZ02 - Proefstof anders', 'PROEFSTOF', '', 'Uitsluitend recept', 'Y', '2020/04/20'],
+  ['910004', 'RVG ', 'Proefstof Alfa 1000 mg, tabletten', 'Tablet', 'Oraal gebruik', 'N99ZZ01 - Proefstof', 'PROEFSTOF', '', 'Uitsluitend recept', 'N', '2020/04/20'],
+  ['910005', 'RVG ', 'Proefstof Junior, suspensie voor injectie', 'Suspensie voor injectie', 'Intramusculair gebruik', 'J99ZZ01 - Proefvaccin', 'PROEFSTOF', '', 'Uitsluitend recept', 'N', '2020/04/20'],
+  ['910006', 'RVG ', 'Proefstof Delta 500 mg, tabletten', 'Tablet', 'Vaginaal gebruik', 'N99ZZ01 - Proefstof', 'PROEFSTOF', '', 'Uitsluitend recept', 'N', '2020/04/20'],
+  ['910007', 'RVG ', 'Valproefstof 500 mg, tabletten', 'Tablet', 'Oraal gebruik', 'N99ZZ03 - Valproefstof', 'VALPROEFSTOF', '', 'Uitsluitend recept', 'N', '2020/04/20'],
+];
+function groupTable() {
+  return new MedicineTable(buildDocument(testCsv({ rows: GROUP_ROWS }), { loadedAt: 1, sha256: null }));
+}
+
+test('generiek zoeken: één regel per stof, sterkte, vorm en weg; begint met vóór bevat', () => {
+  const t = groupTable();
+  const r = t.searchGeneric('proefstof');
+  assert.deepEqual(r.items.map((x) => x.name), [
+    'Proefstof 500 mg tablet', 'Proefstof 500 mg tablet', 'Proefstof 1000 mg tablet', 'Proefstof Junior, suspensie voor injectie',
+    'Valproefstof 500 mg tablet',
+  ]);
+  assert.equal(r.total, 5);
+  const [oraal, vaginaal] = r.items;
+  assert.equal(oraal.products.length, 3);
+  assert.equal(oraal.route, 'Oraal gebruik');
+  assert.equal(vaginaal.route, 'Vaginaal gebruik', 'andere weg: andere regel');
+  assert.equal(r.items[3].generic, undefined, 'zonder sterkte: het product zelf');
+  assert.equal(r.items[4].name, 'Valproefstof 500 mg tablet', 'bevat de zoektekst: na de regels die ermee beginnen');
+  assert.equal(t.search('proefstof').total, 7, 'Fabrikant: elk product');
+  assert.equal(t.searchGeneric('').total, 0);
+});
+
+test('generiek middel: kenmerk als één product het heeft, ATC alleen als die gelijk is', () => {
+  const t = groupTable();
+  const g = t.searchGeneric('proefstof 500').items.find((x) => x.generic && x.route === 'Oraal gebruik');
+  assert.equal(g.monitoring, true);
+  assert.deepEqual(g.statusCodes, ['UR', 'UA']);
+  assert.equal(g.atc, '', 'verschillende ATC-codes in de groep');
+  assert.deepEqual(g.products.map((p) => p.name), ['Proefstof Alfa 500 mg, tabletten', 'Proefstof Beta 500mg tabletten', 'Proefstof Gamma 500 mg, tabletten']);
+  const p = (name, opium, reason) => Object.assign(derive({ key: name, name, form: 'Tablet', route: 'Oraal gebruik', substances: ['PROEFSTOF'], excipients: [] }), { opium, reason });
+  const mixed = genericOf([p('Proefstof A 5 mg', false, false), p('Proefstof B 5 mg', true, true)]);
+  assert.equal(mixed.opium, true);
+  assert.equal(mixed.reason, true);
+  assert.equal(mixed.opiumExempt, false);
+});
+
+test('momentopname: generiek zonder fabrikant, product met groepssleutel', () => {
+  const t = groupTable();
+  const g = t.searchGeneric('proefstof 500').items[0];
+  const gs = productSnapshot(g, '2026-12-08');
+  assert.deepEqual(gs, {
+    source: 'generic', source_version: '2026-12-08', name: 'Proefstof 500 mg tablet', substances: ['PROEFSTOF'],
+    form: 'Tablet', route: 'Oraal gebruik', strength: '500 mg', generic_key: g.key,
+  });
+  const alfa = t.search('proefstof alfa 500').items[0];
+  const ps = productSnapshot(alfa, '2026-12-08');
+  assert.equal(ps.source, 'cbg');
+  assert.equal(ps.generic_key, g.key, 'zelfde groep: zelfde sleutel');
+  const junior = productSnapshot(t.search('junior').items[0], '2026-12-08');
+  assert.equal(junior.generic_key, undefined, 'zonder generieke naam geen groepssleutel');
 });

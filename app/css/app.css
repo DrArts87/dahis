@@ -502,6 +502,9 @@ ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
   color: var(--muted); font: inherit; cursor: pointer;
 }
 .tabs .tab.on { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 8px 0 6px; border: 1px solid var(--accent); border-radius: 10px; overflow: hidden; }
+.segmented button { min-height: 44px; padding: 8px 4px; border: 0; background: var(--card); color: var(--accent); font: inherit; cursor: pointer; }
+.segmented button.on { background: var(--accent); color: var(--accent-text); font-weight: 700; }
 .rx-list li { display: flex; align-items: center; gap: 10px; }
 .rx-list li > input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; margin: 0 0 0 4px; flex: none; }
 .rx-list li > .row-btn { flex: 1; min-width: 0; }

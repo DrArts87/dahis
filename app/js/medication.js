@@ -105,7 +105,7 @@ export const DOSE_PERIOD_TABLE = Object.freeze({
 });
 export const DOSE_PERIODS = Object.freeze(Object.keys(DOSE_PERIOD_TABLE));
 export const DAYPARTS = Object.freeze(['morning', 'noon', 'evening', 'night']);
-export const PRODUCT_SOURCES = Object.freeze(['cbg', 'free']);
+export const PRODUCT_SOURCES = Object.freeze(['cbg', 'generic', 'free']);
 
 const ERR = Object.freeze({
   required: k('dossier.error.required'),
@@ -201,18 +201,19 @@ class Collector {
 
 // --- Product (momentopname) ------------------------------------------------
 
+// Een middel uit de naslag: een product (cbg) of een generiek middel
+// (generic, stof, sterkte en vorm zonder fabrikant); anders vrije tekst.
 function readProduct(c, src) {
   if (!isObject(src)) { c.fail('product', ERR.required); return null; }
   const out = {};
   const source = own(src, 'source');
   if (!PRODUCT_SOURCES.includes(source)) { c.fail('product.source', ERR.choice); return null; }
   out.source = source;
-  if (source === 'cbg') {
-    c.date(out, src, 'source_version', { required: true, path: 'product.source_version' });
-    c.text(out, src, 'registration', 40, { required: true, path: 'product.registration' });
-  }
+  const naslag = source !== 'free';
+  if (naslag) c.date(out, src, 'source_version', { required: true, path: 'product.source_version' });
+  if (source === 'cbg') c.text(out, src, 'registration', 40, { required: true, path: 'product.registration' });
   c.text(out, src, 'name', 200, { required: true, path: 'product.name' });
-  if (source === 'cbg') {
+  if (naslag) {
     const subs = own(src, 'substances');
     if (subs !== undefined && subs !== null) {
       if (!Array.isArray(subs) || subs.length > MAX_SUBSTANCES) c.fail('product.substances', ERR.text);
@@ -226,16 +227,18 @@ function readProduct(c, src) {
         if (list.length) out.substances = list;
       }
     }
+    if (source === 'generic' && !out.substances && !c.errors['product.substances']) c.fail('product.substances', ERR.required);
   }
   c.text(out, src, 'form', 100, { path: 'product.form' });
   c.text(out, src, 'route', 100, { path: 'product.route' });
-  if (source === 'cbg') {
+  if (naslag) {
     const atc = readText(own(src, 'atc'), 7);
     if (atc.error || (atc.value !== '' && !ATC_RE.test(atc.value.toUpperCase()))) c.fail('product.atc', ERR.text);
     else if (atc.value !== '') out.atc = atc.value.toUpperCase();
     c.text(out, src, 'atc_name', 200, { path: 'product.atc_name' });
+    c.text(out, src, 'generic_key', 600, { required: source === 'generic', path: 'product.generic_key' });
   }
-  c.text(out, src, 'strength', 100, { path: 'product.strength' });
+  c.text(out, src, 'strength', 100, { required: source === 'generic', path: 'product.strength' });
   if (own(src, 'opium') === true) out.opium = true;
   if (own(src, 'reason_required') === true) out.reason_required = true;
   return out;
@@ -869,10 +872,14 @@ export function hasSuccessor(group, agreementId) {
 }
 
 // Hetzelfde middel: dezelfde velden met dezelfde waarden, in welke volgorde
-// ook.
+// ook; of een generiek middel en een product uit dezelfde groep van de
+// naslag (generic_key), want de behandeling hoort bij stof, sterkte, vorm
+// en weg, niet bij de fabrikant. Een middel in vrije tekst alleen exact.
 export function sameProduct(a, b) {
   const canon = (p) => JSON.stringify(Object.keys(p || {}).sort().map((key) => [key, p[key]]));
-  return canon(a) === canon(b);
+  if (canon(a) === canon(b)) return true;
+  const key = (p) => (p && p.source !== 'free' && typeof p.generic_key === 'string' && p.generic_key) || null;
+  return key(a) !== null && key(a) === key(b);
 }
 
 // De staking die na `today` ingaat, of null.

@@ -61,6 +61,7 @@ het label bij de einddatum.
 | [#138](https://github.com/DrArts87/dahis/issues/138) tabbladen als vast onderdeel | Niet geraakt |
 | [#142](https://github.com/DrArts87/dahis/issues/142) Visiteprint, medicatie op het scherm Dossier | Niet geraakt; het blok Medicatie toont de generieke naam vanzelf |
 | [#92](https://github.com/DrArts87/dahis/issues/92), [#93](https://github.com/DrArts87/dahis/issues/93), [#115](https://github.com/DrArts87/dahis/issues/115) | Niet in F4b |
+| [#145](https://github.com/DrArts87/dahis/issues/145) wisselen binnen een behandeling | Geraakt (`Zie #145`): de gegevenskant (P3) zit in F4b, het scherm niet; geaccepteerd verschil met MP9 |
 | [#54](https://github.com/DrArts87/dahis/issues/54) fase 3 | Geraakt (`Zie #54`); sluit bij F6 |
 | #18, #30, #33, #73, #77, #109, #122, #126, #132, #137 | Niet geraakt |
 
@@ -173,7 +174,7 @@ Keuzes van de gebruiker op de scenario's (2026-12-18):
   log en bij Eerdere versies.
 - K7: de woorden van MP9: een geplande afspraak of stap stopzetten heet
   *annuleren*, en zo heet ook de knop (zie *Termen*).
-- K8: wisselen tussen generiek en product binnen dezelfde groep mag binnen één
+- K8 (scherm uitgesteld, #145): wisselen tussen generiek en product binnen dezelfde groep mag binnen één
   behandeling (P3); bij het annuleren en schrappen wordt vastgelegd welke van
   de twee het was (P1).
 - K5: een product zonder herkende sterkte krijgt een eigen regel in de lijst
@@ -300,6 +301,12 @@ middel: wisselen kan met *Wijzigen* binnen de behandeling. Een andere stof,
 sterkte of vorm blijft stoppen en een nieuwe behandeling. `sameProduct` krijgt
 daarvoor één regel naast de exacte vergelijking; een middel in vrije tekst
 blijft exact.
+
+*Bijgesteld bij T2 (2026-12-18):* alleen de gegevenskant is gebouwd
+(`generic_key` en de regel in `sameProduct`). Het wisselen op het scherm wordt
+niet in F4b gebouwd; of het komt, is open (#145). Dat is een bewust
+geaccepteerd verschil met MP9, mee te nemen in de toets van #144. Tot dan
+staat het middel bij *Wijzigen* vast, zoals in 0.9.7.
 
 **P4. Kiezen in de keten.** Eén functie `planShift(group, action, today)` die
 voor W1–W4, N1 en S1–S3 de nieuwe versies teruggeeft:

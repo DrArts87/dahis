@@ -886,6 +886,43 @@ test('medicatie op het scherm: de voorvertoning van de dosering blijft leeg tot 
   }
 });
 
+test('medicatie op het scherm: zoeken in Generiek of Fabrikant, een generiek middel voorschrijven', async () => {
+  const { dev, app, episodeId } = await medicationSession('med-generiek');
+  try {
+    assert(await app.importMedicines(testCsv()), 'naslag geneesmiddelen');
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    ui.medicineQuery = 'proefpen';
+    ui.medicineMode = 'generic';
+    let s = screenOf();
+    const pressed = (label) => Array.from(s.node.querySelectorAll('.segmented button')).find((b) => b.textContent === label).getAttribute('aria-pressed');
+    assert(pressed('Generiek') === 'true' && pressed('Fabrikant') === 'false', 'standaard Generiek');
+    has(s, 'Follitropine 75 IE/0,125 ml oplossing voor injectie', 'generieke naam');
+    has(s, 'Oplossing voor injectie · Subcutaan gebruik · 1 product', 'vorm, weg en aantal producten');
+    hasNot(s, 'Proefpen 75 IE', 'geen productnaam in Generiek');
+    clickButton(s, 'Fabrikant');
+    assert(ui.medicineMode === 'product', 'keuze Fabrikant');
+    s = screenOf();
+    has(s, 'Proefpen 75 IE/0,125 ml oplossing voor injectie', 'Fabrikant: de producten');
+    clickButton(s, 'Generiek');
+    s = screenOf();
+    s.node.querySelector('.list.medicines li button').click();
+    s = screenOf();
+    clickButton(s, 'Kies dit middel');
+    s = screenOf();
+    has(s, 'Gekozen (generiek, CBG-stand', 'gekozen generiek middel');
+    const product = ui.medProduct;
+    assert(product.source === 'generic' && !product.registration && product.generic_key, 'momentopname zonder fabrikant: ' + JSON.stringify(product));
+    assert(await app.saveAgreement({ product, dose: doseTimes(1), episode_id: episodeId, start_date: MED_TODAY }), 'opslaan');
+    const saved = app.treatmentGroup(treatmentIdOf(app, product.name)).chain[0].data.product;
+    assert(saved.source === 'generic' && saved.name === 'Follitropine 75 IE/0,125 ml oplossing voor injectie', 'bewaard als generiek middel');
+  } finally {
+    ui.medicineQuery = '';
+    ui.medicineMode = 'generic';
+    ui.medProduct = null;
+    await medicationCleanup(dev, app);
+  }
+});
+
 test('sinds of vanaf: sinds tot en met vandaag, vanaf voor een latere datum', () => {
   assert(sinceOrFrom('2027-02-28', '2027-03-01') === 'sinds 28-02-2027', 'gisteren');
   assert(sinceOrFrom('2027-03-01', '2027-03-01') === 'sinds 01-03-2027', 'vandaag');

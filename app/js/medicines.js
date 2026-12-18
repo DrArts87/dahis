@@ -260,6 +260,10 @@ export function genericName(product) {
   return [capitalized(subs.join('/')), strengthLabel(parts), form].filter(Boolean).join(' ');
 }
 
+// Groepssleutel van een product zonder generieke naam: het blijft een eigen
+// regel, ook in de lijst Generiek.
+const PRODUCT_GROUP = 'product|';
+
 // Afgeleide velden; opnieuw te berekenen uit de bewaarde velden (bij een
 // nieuwe versie van de wetlijsten of van deze afleiding, DERIVE_VERSION).
 export function derive(product) {
@@ -271,12 +275,34 @@ export function derive(product) {
   p.reason = reasonAssessment(p).reason;
   const subs = p.substances.map(fold);
   p.genericName = genericName(p);
+  // De toedieningsweg hoort bij de groep: dezelfde vorm kan via een andere
+  // weg een ander middel zijn.
   p.group = p.genericName
-    ? subs.slice().sort().join('+') + '|' + fold(p.form) + '|' + fold(strengthLabel(p.strengths)).replace(/\s/g, '')
-    : 'product|' + p.key;
+    ? [subs.slice().sort().join('+'), fold(p.form), fold(p.route), fold(strengthLabel(p.strengths)).replace(/\s/g, '')].join('|')
+    : PRODUCT_GROUP + p.key;
   // Ook de ATC-code en -naam, zodat zoeken op de code werkt.
   p.find = fold(p.name) + '\n' + subs.join(' ') + '\n' + fold(p.atc) + ' ' + fold(p.atcName);
   return p;
+}
+
+// Eén generiek middel uit de producten van één groep (zelfde stof, vorm,
+// weg en sterkte). Een kenmerk geldt als één product het heeft: de veilige
+// kant. De ATC-code alleen als alle producten dezelfde hebben.
+export function genericOf(products) {
+  const sorted = products.slice().sort((a, b) => (a.find < b.find ? -1 : a.find > b.find ? 1 : 0));
+  const first = sorted[0];
+  const same = (field) => (sorted.every((p) => p[field] === first[field]) ? first[field] : '');
+  const opium = sorted.some((p) => p.opium);
+  const codes = [];
+  for (const p of sorted) for (const c of p.statusCodes || []) if (!codes.includes(c)) codes.push(c);
+  return {
+    generic: true, key: first.group, name: first.genericName, substances: first.substances.slice(),
+    strength: strengthLabel(first.strengths), form: first.form, route: first.route,
+    atc: same('atc'), atcName: same('atcName'),
+    opium, opiumExempt: !opium && sorted.some((p) => p.opiumExempt),
+    reason: sorted.some((p) => p.reason), monitoring: sorted.some((p) => p.monitoring),
+    statusCodes: codes, products: sorted,
+  };
 }
 
 // --- Het CSV-bestand ----------------------------------------------------------------
@@ -390,6 +416,12 @@ export class MedicineTable {
     this.count = doc.products.length;
     this.products = doc.products;
     this.byKey = new Map(doc.products.map((p) => [p.key, p]));
+    this.byGroup = new Map();
+    for (const p of doc.products) {
+      if (!this.byGroup.has(p.group)) this.byGroup.set(p.group, []);
+      this.byGroup.get(p.group).push(p);
+    }
+    this.genericCache = new Map();
   }
 
   get(key) {
@@ -399,11 +431,11 @@ export class MedicineTable {
   // Alle woorden van de zoektekst moeten in de naam of de stoffen staan.
   // Volgorde: naam begint ermee, een woord van de naam begint ermee, een
   // stof begint ermee, elders; daarbinnen op naam.
-  search(query, limit = 30) {
+  ranked(query) {
     const words = fold(query).split(' ').filter(Boolean);
-    if (!words.length) return { total: 0, items: [] };
+    if (!words.length) return [];
     const q = words[0];
-    const ranked = [];
+    const out = [];
     for (const p of this.products) {
       const f = p.find;
       if (!words.every((w) => f.includes(w))) continue;
@@ -414,11 +446,42 @@ export class MedicineTable {
       else if (at > 0 && at < nl && /[\s/(-]/.test(f[at - 1])) rank = 1;
       else if (at > nl && /[\s\n]/.test(f[at - 1])) rank = 2;
       else if (at > 0 && at < nl) rank = 3;
-      ranked.push([rank, p]);
+      out.push([rank, p]);
     }
-    ranked.sort((a, b) => a[0] - b[0] || (a[1].find < b[1].find ? -1 : a[1].find > b[1].find ? 1 : 0));
-    return { total: ranked.length, items: ranked.slice(0, limit).map((r) => r[1]) };
+    return out;
   }
+
+  search(query, limit = 30) {
+    const ranked = this.ranked(query).map(([rank, p]) => [rank, p.find, p]);
+    return topOf(ranked, limit);
+  }
+
+  // Zoeken in de lijst Generiek: één regel per groep, op de beste plaats
+  // van een product uit die groep; een product zonder generieke naam is
+  // een eigen regel.
+  searchGeneric(query, limit = 30) {
+    const best = new Map();
+    for (const [rank, p] of this.ranked(query)) {
+      const was = best.get(p.group);
+      if (!was || rank < was[0]) best.set(p.group, [rank, p]);
+    }
+    const ranked = [...best.values()].map(([rank, p]) => [rank, p.genericName ? fold(p.genericName) : p.find, p]);
+    const top = topOf(ranked, limit);
+    return { total: top.total, items: top.items.map((p) => (p.genericName ? this.generic(p.group) : p)) };
+  }
+
+  generic(group) {
+    if (!this.genericCache.has(group)) this.genericCache.set(group, genericOf(this.byGroup.get(group)));
+    return this.genericCache.get(group);
+  }
+}
+
+// Getallen in een naam op hun waarde: 500 mg vóór 1000 mg.
+const BY_NAME = new Intl.Collator('nl', { numeric: true });
+
+function topOf(ranked, limit) {
+  ranked.sort((a, b) => a[0] - b[0] || BY_NAME.compare(a[1], b[1]));
+  return { total: ranked.length, items: ranked.slice(0, limit).map((r) => r[2]) };
 }
 
 // SHA-256 van de tekst (bronversie van het bestand), als hex.
@@ -428,20 +491,26 @@ export async function sha256Hex(text, subtle = globalThis.crypto && globalThis.c
   return hex(new Uint8Array(digest));
 }
 
-// Momentopname van een product uit de naslag voor een medicatieafspraak:
-// de afspraak blijft leesbaar als de naslag later verandert of weg is.
-// `stand` is de datum van het CBG-bestand.
+// Momentopname van een product of generiek middel (genericOf) uit de
+// naslag voor een medicatieafspraak: de afspraak blijft leesbaar als de
+// naslag later verandert of weg is. `stand` is de datum van het
+// CBG-bestand. `generic_key` (de groep) maakt een generiek middel en een
+// product uit dezelfde groep hetzelfde middel (sameProduct).
 export function productSnapshot(p, stand) {
-  const out = {
-    source: 'cbg', source_version: stand, registration: [String(p.kind || '').trim(), p.reg].filter(Boolean).join(' '),
-    name: p.name,
-  };
+  const out = p.generic
+    ? { source: 'generic', source_version: stand, name: p.name }
+    : {
+      source: 'cbg', source_version: stand, registration: [String(p.kind || '').trim(), p.reg].filter(Boolean).join(' '),
+      name: p.name,
+    };
   if (p.substances && p.substances.length) out.substances = p.substances.slice();
   if (p.form) out.form = p.form;
   if (p.route) out.route = p.route;
   if (p.atc) out.atc = p.atc;
   if (p.atcName) out.atc_name = p.atcName;
   if (p.strength) out.strength = p.strength;
+  if (p.generic) out.generic_key = p.key;
+  else if (p.genericName) out.generic_key = p.group;
   if (p.opium) out.opium = true;
   if (p.reason) out.reason_required = true;
   return out;
