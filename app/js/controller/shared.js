@@ -77,6 +77,6 @@ export function noItem() {
 export function noMedForm() {
   return {
     medTreatmentId: null, medForm: null, medErrors: {}, medWarning: null, medCancel: [], medHighlight: null, medStopped: null,
-    medRx: null, medBlocked: null, medReprint: null,
+    medRx: null, medBlocked: null, medReprint: null, medEnd: null,
   };
 }

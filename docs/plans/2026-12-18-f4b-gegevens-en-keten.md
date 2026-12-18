@@ -127,7 +127,8 @@ details naar MP9.
 | De keten | `effectivePeriods`, `planSuccessor`, `hasSuccessor`, `plannedStop`, `CHAIN_PROBLEMS` | Uitbreiden met invoegen en meeschuiven; één nieuwe functie `planShift` voor alle scenario's (P4) |
 | Vervallen | `cancelled: true`, `after_cancelled`, `treatmentState` (`cancelled`) | Verbreden tot annuleren en schrappen (P1) |
 | Recept bij een stap | `firstRequestFor`, `lastRequestFor`, `correctionBlocker`, `canCorrect` | Dezelfde regel "recept gemaakt" voor corrigeren, schrappen en verschuiven; één functie `hasRequest` |
-| Welke knop | Bestaat niet | Eén functie `endAction(group, agreement, today)` die *annuleren*, *schrappen* of *stoppen* teruggeeft volgens de tabel in *Termen* |
+| Welke knop | Bestaat niet | Eén functie `endActions(entry, today, withRequest)` die *annuleren*, *stoppen* of *stoppen en schrappen* teruggeeft volgens de tabel in *Termen* (gebouwd in T3) |
+| Wat mee geannuleerd wordt | B5 in `planSuccessor` | `cancelPlan(group, agreementId, today)`: de afspraak en de geplande afspraken erna; `cancelledWithRequest(group, items)`: welke geannuleerde zichtbaar blijven (gebouwd in T3; T4 voegt de keuzes *Naar voren schuiven* en *Laten staan* toe) |
 | Wat een recept dekt | `prescriptionStart`, `lastUseDay`, `durationLimit` | Voor de melding *mogelijk tekort* (P5); geen nieuwe berekening |
 | Einddatum | `lastUseDay(group, agreement)` | Geeft de effectieve einddatum; uitbreiden met de reden (P6) |
 | Bevestigen | `confirmCheck` (`views/medication.js`) | Voor annuleren, schrappen en de vragen in de keten |
@@ -372,7 +373,7 @@ sterkte als eigen regel met het label *product* (K5).
   - het recept toont de generieke naam.
 - **T3 Annuleren en schrappen.** P1:
   - `hasRequest` als één regel voor corrigeren, schrappen en verschuiven;
-  - `endAction` voor de juiste knop: *Annuleren*, *Schrappen* of *Stoppen*;
+  - `endActions` voor de juiste knop: *Annuleren*, *Schrappen* of *Stoppen*;
   - `cancel_type`, verbergen in alle lijsten, *vervallen* wordt *geannuleerd*;
   - de logregel;
   - `formaat.md`.

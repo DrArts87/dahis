@@ -7,7 +7,7 @@ import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import {
   DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, checkDose, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
-  startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement, lastRequestFor,
+  startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement, lastRequestFor, cancelledWithRequest,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
@@ -181,6 +181,12 @@ function currentRow(group, today) {
   ]);
 }
 
+// Een behandeling die helemaal geannuleerd of geschrapt is zonder recept,
+// staat in geen enkele lijst meer.
+function hiddenCancelled(group, today) {
+  return treatmentState(group, today) === 'cancelled' && !cancelledWithRequest(group, app.state.medication).length;
+}
+
 function closedRow(group, today) {
   const state = treatmentState(group, today);
   if (state === 'cancelled') return treatmentRow(group, today, [t('med.cancelledWord')]);
@@ -263,7 +269,7 @@ export function medicationScreen() {
   const groups = app.medicationGroups();
   const problems = groups.filter((g) => g.problem);
   const current = groups.filter((g) => !g.problem && ['active', 'planned'].includes(treatmentState(g, today)));
-  const closed = groups.filter((g) => !g.problem && !['active', 'planned'].includes(treatmentState(g, today)));
+  const closed = groups.filter((g) => !g.problem && !['active', 'planned'].includes(treatmentState(g, today)) && !hiddenCancelled(g, today));
   const closedOpen = ui.medClosedOpen === true;
   const tab = ui.medOverviewTab === 'requests' ? 'requests' : 'medication';
   const tabs = tabBar([['medication', k('nav.medication')], ['requests', k('rx.requests')]], tab, (value) => {
@@ -341,10 +347,11 @@ function periodText(entry) {
   return formatDate(entry.from) + ' – ' + formatDate(entry.to);
 }
 
-// Verloop: de keten en de vervallen afspraken, de nieuwste bovenaan.
+// Verloop: de keten en de geannuleerde afspraken met een recept, de nieuwste
+// bovenaan.
 function historyList(group, today) {
   const rows = group.chain.map((e, i) => ({ entry: e, first: i === 0, cancelled: false }))
-    .concat(group.cancelled.map((c) => ({
+    .concat(cancelledWithRequest(group, app.state.medication).map((c) => ({
       entry: { id: c.id, data: c.data, from: c.data.start_date, to: null, stopped: c.data.stopped === true }, first: false, cancelled: true,
     })));
   rows.sort((a, b) => b.entry.from.localeCompare(a.entry.from) || (a.cancelled ? -1 : 1));
@@ -416,7 +423,7 @@ export function treatmentScreen() {
           button(t('med.change'), () => startForm('change'), 'primary'),
           button(t('med.correct'), () => startForm('correct'), 'secondary', { disabled: app.state.busy || !correctable })),
         el('p', { class: 'hint' }, correctable ? t('med.changeOrCorrect') : correctBlockedText(shown.id)),
-        button(t(plannedStop(group, today) ? k('med.changeStopDate') : k('med.stop')), () => startForm('stop'), 'warn-outline'),
+        app.state.medEnd ? cancelConfirm(group, today) : endButtons(group, shown, today),
         d.stopped ? null : button(t('rx.title'), () => { app.say(null); app.openPrescription([shown.id]); }, 'secondary'),
       ] : null,
       el('h3', {}, t('med.history')),
@@ -427,6 +434,42 @@ export function treatmentScreen() {
     ],
     navbar: true,
   });
+}
+
+// Stoppen, annuleren of schrappen, zoals endActions het zegt. Een geplande
+// staking kan ook bij een behandeling die nog niet begonnen is: dan alleen
+// de stopdatum wijzigen.
+function endButtons(group, shown, today) {
+  const actions = app.endActionsFor(shown.id);
+  const stopLabel = t(plannedStop(group, today) ? k('med.changeStopDate') : k('med.stop'));
+  const stop = () => button(stopLabel, () => startForm('stop'), 'warn-outline');
+  const cancel = (type, label) => button(t(label), () => { app.askCancel(type); }, 'warn-outline', { disabled: app.state.busy });
+  if (actions.includes('annul')) return [cancel('annulled', k('med.annul')), plannedStop(group, today) ? stop() : null];
+  if (actions.includes('erase')) {
+    return [el('div', { class: 'pair' }, stop(), cancel('erased', k('med.erase'))), el('p', { class: 'hint' }, t('med.stopOrErase'))];
+  }
+  return stop();
+}
+
+// De bevestiging van annuleren of schrappen: welke afspraak, en welke
+// geplande afspraken erna mee worden geannuleerd.
+function cancelConfirm(group, today) {
+  const { type, ids } = app.state.medEnd;
+  const entries = ids.map((id) => group.chain.find((e) => e.id === id)).filter(Boolean);
+  if (!entries.length) return null;
+  const [target, ...later] = entries;
+  const erase = type === 'erased';
+  return el('section', { class: 'card form-group warn', role: 'alertdialog', 'aria-labelledby': 'med-cancel-title' },
+    el('h3', { id: 'med-cancel-title' }, t(erase ? k('med.eraseTitle') : k('med.annulTitle'), { dose: entryText(target) })),
+    el('p', {}, t(erase ? k('med.eraseHint') : k('med.annulHint'), { from: formatDate(target.from) })),
+    later.length ? [
+      el('p', {}, t(later.length === 1 ? k('med.cancelLaterOne') : k('med.cancelLater'))),
+      el('ul', { class: 'plain' }, later.map((e) => el('li', {}, plannedText(e)))),
+    ] : null,
+    el('p', { class: 'hint' }, t('med.cancelKept')),
+    el('div', { class: 'pair' },
+      button(t(erase ? k('med.erase') : k('med.annul')), () => { app.confirmCancel(); }, 'danger', { disabled: app.state.busy }),
+      button(t('common.back'), () => { app.closeCancel(); }, 'secondary')));
 }
 
 // --- Formulieren ---------------------------------------------------------------------
@@ -490,7 +533,7 @@ function medCheck(name, label, start, errorKey = name) {
 }
 
 // Een bevestiging hoort bij wat de arts zag (`key`: de datum of de id's van
-// de vervallende afspraken). Een andere datum geeft een andere sleutel; het
+// de afspraken die geannuleerd worden). Een andere datum geeft een andere sleutel; het
 // vakje staat dan weer uit.
 function confirmCheck(name, label, key) {
   const id = 'med-' + name;
@@ -654,7 +697,7 @@ function episodeGroup(start, allowNew) {
     ] : null);
 }
 
-// Geplande afspraken die bij opslaan vervallen, bij de gekozen datum.
+// Geplande afspraken die bij opslaan geannuleerd worden, bij de gekozen datum.
 function cancelPart(group, start, stopping = false) {
   const date = medField('start_date', start);
   if (!group || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -779,7 +822,7 @@ export function stopFormScreen() {
   const start = stop ? { start_date: stop.from, reason_code: stop.data.reason_code, reason_text: stop.data.reason_text } : { start_date: today };
   const next = group ? nextPlanned(group, today) : null;
   // Zolang datum en reden die van de geplande staking zijn, verandert
-  // opslaan niets: dan geen waarschuwing en niets dat vervalt.
+  // opslaan niets: dan geen waarschuwing en niets dat geannuleerd wordt.
   const isUnchanged = () => sameStop(stop, medField('start_date', start), { reason_code: medField('reason_code', start), reason_text: medField('reason_text', start) });
   let unchanged = isUnchanged();
   const ahead = () => (unchanged ? null : aheadPart(start, STOP_WORDS));

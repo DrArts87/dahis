@@ -3,13 +3,13 @@
 // voegt ze toe aan de klasse.
 //
 // Wat bij één handeling hoort (een nieuwe episode, de afspraak en geplande
-// afspraken die vervallen), gaat in één transactie: mislukt het schrijven,
+// afspraken die geannuleerd worden), gaat in één transactie: mislukt het schrijven,
 // dan blijft er niets half achter.
 import * as V from '../vault.js';
 import { EPISODE_KIND, DOSSIER_SCHEMA, validateItem, isOpen } from '../dossier.js';
 import {
   AGREEMENT_KIND, REQUEST_KIND, MEDICATION_SCHEMA, validateAgreement, validateRequest, effectivePeriods, focusAgreement, hasSuccessor,
-  sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, prescriptionBlockers, MED_ERR,
+  sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, hasRequest, endActions, cancelPlan, prescriptionBlockers, MED_ERR,
   lastRequestFor, repeatAgreement, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
 } from '../medication.js';
 import { readDate } from '../fields.js';
@@ -27,7 +27,7 @@ export const HYPERSENSITIVITY_REASON = '1';
 // blijven.
 const CORRECTABLE = Object.freeze(['product', 'dose', 'instructions', 'start_date', 'end_date', 'episode_id', 'reason_code', 'reason_text', 'note']);
 
-// De bevestigde id's zijn precies de afspraken die nu vervallen.
+// De bevestigde id's zijn precies de afspraken die nu geannuleerd worden.
 function sameIds(confirmed, entries) {
   if (!Array.isArray(confirmed) || confirmed.length !== entries.length) return false;
   const ids = new Set(confirmed);
@@ -76,6 +76,16 @@ export class MedicationPart {
   // Het verstrekkingsverzoek dat corrigeren tegenhoudt, of null.
   correctionBlocker(agreementId) {
     return firstRequestFor(agreementId, this.state.medication);
+  }
+
+  // Welke knoppen de afspraak heeft om haar te beëindigen: annuleren,
+  // stoppen of schrappen (endActions).
+  endActionsFor(agreementId) {
+    const agreement = this.agreementById(agreementId);
+    if (!agreement) return [];
+    const group = this.treatmentGroup(agreement.data.treatment_id);
+    const entry = group && !group.problem ? group.chain.find((e) => e.id === agreementId) : null;
+    return endActions(entry, this.today(), hasRequest(agreementId, this.state.medication));
   }
 
   // De afspraak op het scherm Med. afspraak: waar de knoppen over gaan, en
@@ -133,6 +143,60 @@ export class MedicationPart {
     return true;
   }
 
+  // Annuleren of schrappen van de afspraak waar de knoppen over gaan: eerst
+  // een bevestiging op het scherm Med. afspraak, met wat er mee weggaat.
+  askCancel(type) {
+    const group = this.openTreatment();
+    const target = focusAgreement(group, this.today());
+    const action = type === 'erased' ? 'erase' : 'annul';
+    if (!target || !this.endActionsFor(target.id).includes(action)) return false;
+    const plan = cancelPlan(group, target.id, this.today());
+    if (plan.error) {
+      this.say(plan.error);
+      return false;
+    }
+    this.set({ medEnd: { type, agreementId: target.id, ids: [target.id, ...plan.later.map((e) => e.id)] } });
+    this.say(null);
+    return true;
+  }
+
+  closeCancel() {
+    if (this.state.medEnd) this.set({ medEnd: null });
+  }
+
+  // Schrijft de bevestigde annulering in één transactie: de afspraak met
+  // `cancel_type`, de geplande afspraken erna als geannuleerd. Klopt wat de
+  // arts bevestigde niet meer met de keten (een andere dag, een recept
+  // intussen), dan gebeurt er niets en verdwijnt de bevestiging.
+  async confirmCancel() {
+    if (this.state.view !== 'ready' || !this.state.medEnd || !this.state.openPatientId) return false;
+    const { type, agreementId, ids } = this.state.medEnd;
+    const action = type === 'erased' ? 'erase' : 'annul';
+    const agreement = this.agreementById(agreementId);
+    const group = agreement ? this.treatmentGroup(agreement.data.treatment_id) : null;
+    const plan = group ? cancelPlan(group, agreementId, this.today()) : { error: MED_ERR.previous };
+    if (plan.error || !this.endActionsFor(agreementId).includes(action) || !sameIds(ids, [plan.target, ...plan.later])) {
+      this.set({ medEnd: null });
+      this.say('med.cancelStale');
+      return false;
+    }
+    const items = [plan.target, ...plan.later].map((e) => ({
+      id: e.id, kind: AGREEMENT_KIND, schema: MEDICATION_SCHEMA, detail: 'cancelled',
+      data: Object.assign({}, e.data, { cancelled: true, cancel_type: e === plan.target ? type : 'annulled' }),
+    }));
+    return this.guard(async (gen) => {
+      const tx = await this.queue.run(this.session, (store, s, now) => V.putRecordsTx(store, s, { items, now }));
+      this.alive(gen);
+      this.storeMedication(tx.putRecords.map((r, i) => ({ id: r.id, version: r.version, kind: items[i].kind, data: items[i].data })));
+      const treatmentId = group.treatmentId;
+      const left = this.treatmentGroup(treatmentId);
+      if (left && left.chain.length) this.showScreen('medication', 'med-treatment', Object.assign(noMedForm(), { medTreatmentId: treatmentId }));
+      else this.showMedication();
+      if (type === 'erased') this.say('med.erased');
+      else this.say('med.annulled');
+    });
+  }
+
   clearMedErrors() {
     if (Object.keys(this.state.medErrors).length || this.state.medWarning) this.set({ medErrors: {}, medWarning: null });
   }
@@ -162,7 +226,7 @@ export class MedicationPart {
   // episode_id of icpc_code (alleen bij starten), reason_code en reason_text
   // (wijzigen en stoppen), en de bevestigingen confirm_start (ingangsdatum in
   // de toekomst: de bevestigde datum) en confirm_cancel (geplande afspraken
-  // vervallen: de id's die het formulier toonde). Een bevestiging geldt alleen
+  // geannuleerd: de id's die het formulier toonde). Een bevestiging geldt alleen
   // voor wat de arts zag; na een andere datum moet ze opnieuw.
   // `prescription`: na opslaan meteen het receptscherm (starten en wijzigen).
   async saveAgreement(inputs, { prescription = false } = {}) {
@@ -210,7 +274,7 @@ export class MedicationPart {
     if (episode) items.push({ id: episode.id, kind: EPISODE_KIND, data: episode.data, schema: DOSSIER_SCHEMA });
     items.push({ id: id || undefined, kind: AGREEMENT_KIND, data: result.data, schema: MEDICATION_SCHEMA, detail });
     for (const e of cancel) {
-      items.push({ id: e.id, kind: AGREEMENT_KIND, data: Object.assign({}, e.data, { cancelled: true }), schema: MEDICATION_SCHEMA, detail: 'cancelled' });
+      items.push({ id: e.id, kind: AGREEMENT_KIND, data: Object.assign({}, e.data, { cancelled: true, cancel_type: 'annulled' }), schema: MEDICATION_SCHEMA, detail: 'cancelled' });
     }
     return this.guard(async (gen) => {
       const tx = await this.queue.run(this.session, (store, s, now) => V.putRecordsTx(store, s, { items, now }));
@@ -238,7 +302,7 @@ export class MedicationPart {
   }
 
   // De afspraak zoals ze opgeslagen zou worden, nog niet gecontroleerd, met
-  // voorganger, geplande afspraken die vervallen en een nieuwe episode.
+  // voorganger, geplande afspraken die geannuleerd worden en een nieuwe episode.
   draftAgreement(form, src, patientId, today) {
     const base = { patient_id: patientId, agreement_date: today };
     if (form.mode === 'new') {
@@ -292,7 +356,7 @@ export class MedicationPart {
   }
 
   // Blijft de keten van de behandeling te volgen met deze afspraak en de
-  // afspraken die vervallen?
+  // afspraken die geannuleerd worden?
   chainHolds(id, data, cancel) {
     const cancelIds = new Set(cancel.map((e) => e.id));
     const list = this.patientAgreements()
@@ -329,7 +393,7 @@ export class MedicationPart {
   }
 
   // Afspraken waar een recept bij kan: geldig, van de geopende patiënt, met
-  // een dosering (niet gestopt of vervallen).
+  // een dosering (niet gestopt of geannuleerd).
   prescribable(agreementIds) {
     const patientId = this.state.openPatientId;
     const list = (Array.isArray(agreementIds) ? agreementIds : []).map((id) => this.agreementById(id));

@@ -106,6 +106,10 @@ export const DOSE_PERIOD_TABLE = Object.freeze({
 export const DOSE_PERIODS = Object.freeze(Object.keys(DOSE_PERIOD_TABLE));
 export const DAYPARTS = Object.freeze(['morning', 'noon', 'evening', 'night']);
 export const PRODUCT_SOURCES = Object.freeze(['cbg', 'generic', 'free']);
+// Hoe een afspraak uit de keten ging (MP9): annulled = geannuleerd voordat
+// ze inging, erased = geschrapt na het ingaan, zonder recept (een
+// vergissing). Een record van vóór dit veld is annulled.
+export const CANCEL_TYPES = Object.freeze(['annulled', 'erased']);
 
 const ERR = Object.freeze({
   required: k('dossier.error.required'),
@@ -140,7 +144,7 @@ const ERR = Object.freeze({
   cancelStarted: k('med.error.cancelStarted'),
   agreementUnreadable: k('med.error.agreementUnreadable'),
   // Bij het opslaan in de controller: episode, keten na de wijziging,
-  // bevestigen van vervallende afspraken, corrigeren na een recept.
+  // bevestigen van te annuleren afspraken, corrigeren na een recept.
   episode: k('med.error.episode'),
   chain: k('med.error.chain'),
   confirmCancel: k('med.error.confirmCancel'),
@@ -290,12 +294,12 @@ export function checkDose(input) {
 // - today (jjjj-mm-dd): afspraakdatum niet later; de ingangsdatum mag elke
 //   datum vooruit (zie startAhead voor de waarschuwing);
 // - previous: {id, data} van de voorganger als `previous_id` is ingevuld:
-//   zelfde patiënt en behandeling, niet gestaakt of vervallen, en de
+//   zelfde patiënt en behandeling, niet gestaakt of geannuleerd, en de
 //   opvolger begint niet eerder;
 // - successorOf(id): geeft true als de voorganger al een opvolger heeft die
-//   niet vervallen is (anders dan het record zelf, bij een correctie).
-// `cancelled: true`: een geplande afspraak die is vervallen voordat ze
-// inging; ze blijft bewaard, maar telt in de keten niet mee.
+//   niet geannuleerd is (anders dan het record zelf, bij een correctie).
+// `cancelled: true`: een afspraak die geannuleerd of geschrapt is
+// (`cancel_type`); ze blijft bewaard, maar telt in de keten niet mee.
 export function validateAgreement(input, ctx = {}) {
   const src = isObject(input) ? input : {};
   const c = new Collector();
@@ -318,7 +322,14 @@ export function validateAgreement(input, ctx = {}) {
   c.date(out, src, 'agreement_date', { required: true });
   c.date(out, src, 'start_date', { required: true });
   c.date(out, src, 'end_date');
-  if (own(src, 'cancelled') === true) out.cancelled = true;
+  if (own(src, 'cancelled') === true) {
+    out.cancelled = true;
+    const type = own(src, 'cancel_type');
+    if (type !== undefined && type !== null) {
+      if (CANCEL_TYPES.includes(type)) out.cancel_type = type;
+      else c.fail('cancel_type', ERR.choice);
+    }
+  }
   if (stopped) {
     out.stopped = true;
     if (out.end_date !== undefined) { c.fail('end_date', ERR.notWhenStopped); delete out.end_date; }
@@ -466,6 +477,12 @@ export function readMedication(kind, data) {
 // is, mag de afspraak gecorrigeerd worden; daarna niet meer: wat de apotheek
 // kreeg, verandert niet stilletjes. Een verzoek dat niet te lezen is (zonder
 // datum), telt ook mee.
+// Is er een recept (verstrekkingsverzoek) gemaakt bij deze afspraak? Eén
+// regel voor alles wat dan niet meer mag: corrigeren, schrappen, verschuiven.
+export function hasRequest(agreementId, items) {
+  return firstRequestFor(agreementId, items) !== null;
+}
+
 export function firstRequestFor(agreementId, items) {
   const requests = (items || []).filter((it) => it && it.kind === REQUEST_KIND && isObject(it.data) && it.data.agreement_id === agreementId);
   if (!requests.length) return null;
@@ -757,8 +774,8 @@ export const CHAIN_PROBLEMS = Object.freeze(['invalid', 'no_start', 'two_starts'
 // Uitkomst: [{treatmentId, problem, chain: [{id, data, from, to, stopped}],
 // cancelled: [{id, data}]}], gesorteerd op de ingangsdatum van de eerste
 // afspraak. Vervallen afspraken staan alleen in `cancelled` (op
-// ingangsdatum); een afspraak die op een vervallen afspraak volgt, is een
-// probleem, want vervallen gaat altijd met alles wat erna gepland stond.
+// ingangsdatum); een afspraak die op een geannuleerde afspraak volgt, is een
+// probleem, want annuleren gaat altijd met alles wat erna gepland stond.
 // Een afspraak geldt van haar start_date tot de dag vóór de start_date van
 // haar opvolger, of tot haar end_date als die eerder is (to = null:
 // onbepaald). Een staking (stopped) geldt vanaf haar start_date. Een
@@ -822,8 +839,8 @@ function chainOf(treatmentId, list) {
 
 // Toestand van een behandeling op `today`: 'active' (een afspraak geldt),
 // 'planned' (de eerstvolgende afspraak begint later), 'stopped' (gestaakt),
-// 'ended' (einddatum voorbij), 'cancelled' (alle afspraken vervallen
-// voordat ze ingingen) of 'problem' (keten niet te volgen).
+// 'ended' (einddatum voorbij), 'cancelled' (alle afspraken geannuleerd
+// of geschrapt) of 'problem' (keten niet te volgen).
 export const TREATMENT_STATES = Object.freeze(['active', 'planned', 'stopped', 'ended', 'cancelled', 'problem']);
 
 // Een afspraak die op haar eigen ingangsdatum is vervangen, geldt geen dag.
@@ -865,7 +882,7 @@ export function focusAgreement(group, today) {
   return live.length ? live[live.length - 1] : null;
 }
 
-// Heeft de afspraak een opvolger in de keten (vervallen afspraken tellen
+// Heeft de afspraak een opvolger in de keten (geannuleerde afspraken tellen
 // niet)?
 export function hasSuccessor(group, agreementId) {
   return Boolean(group) && group.chain.some((e) => e.data.previous_id === agreementId);
@@ -900,10 +917,10 @@ export function sameStop(stop, startDate, reason) {
 
 // Waar een nieuwe afspraak (wijzigen of stoppen) per `startDate` aan hangt.
 // De voorganger is de laatste afspraak die vóór `startDate` begint, of de
-// eerste als er geen eerdere is; alles wat daarna gepland staat, vervalt.
+// eerste als er geen eerdere is; alles wat daarna gepland staat, wordt geannuleerd.
 // Een afspraak die op `startDate` begint en op `today` al geldt, is de
-// voorganger: ze is ingegaan en kan niet meer vervallen. Een afspraak die op
-// `today` al is ingegaan, laat de app niet vervallen: dan `error`. Bij
+// voorganger: ze is ingegaan en kan niet meer worden geannuleerd. Een afspraak die op
+// `today` al is ingegaan, annuleert de app niet: dan `error`. Bij
 // `stopping` is een geplande staking nooit de voorganger: een nieuwe
 // stopdatum vervangt haar, ook als die later ligt. Uitkomst
 // {previous, cancel: [entries], error}.
@@ -918,6 +935,36 @@ export function planSuccessor(group, startDate, today, { stopping = false } = {}
   if (previous.stopped) return { previous: null, cancel: [], error: ERR.previousStopped };
   if (cancel.some((e) => e.from <= today)) return { previous: null, cancel: [], error: ERR.cancelStarted };
   return { previous, cancel, error: null };
+}
+
+// De geannuleerde of geschrapte afspraken die zichtbaar blijven: die met een
+// recept, zodat te zien is waar dat recept bij hoort. De rest staat alleen
+// nog in het dossier log en bij Eerdere versies.
+export function cancelledWithRequest(group, items) {
+  return group && group.cancelled ? group.cancelled.filter((c) => hasRequest(c.id, items)) : [];
+}
+
+// De knoppen om een afspraak te beëindigen (MP9): nog niet ingegaan →
+// annuleren; ingegaan met recept → stoppen; ingegaan zonder recept → stoppen
+// (de patiënt gebruikte het middel) of schrappen (een vergissing).
+export const END_ACTIONS = Object.freeze(['annul', 'stop', 'erase']);
+
+export function endActions(entry, today, withRequest) {
+  if (!entry) return [];
+  if (entry.from > today) return ['annul'];
+  return withRequest ? ['stop'] : ['stop', 'erase'];
+}
+
+// Wat er geannuleerd wordt als afspraak `agreementId` geannuleerd of
+// geschrapt wordt: zij en alle afspraken die erna gepland staan. Die mogen
+// nog niet zijn ingegaan. Uitkomst {target, later: [entries], error}.
+export function cancelPlan(group, agreementId, today) {
+  if (!group || group.problem) return { target: null, later: [], error: ERR.previous };
+  const at = group.chain.findIndex((e) => e.id === agreementId);
+  if (at < 0 || group.chain[at].stopped) return { target: null, later: [], error: ERR.previous };
+  const later = group.chain.slice(at + 1);
+  if (later.some((e) => e.from <= today)) return { target: null, later: [], error: ERR.cancelStarted };
+  return { target: group.chain[at], later, error: null };
 }
 
 // Waarschuwing bij een ingangsdatum na `today`: {date, days}, anders null.

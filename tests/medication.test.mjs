@@ -12,6 +12,7 @@ import {
   focusAgreement, hasSuccessor, sameProduct, maxPerDose,
   proposedDuration, amountInWords, prescriptionBlockers, DEFAULT_DURATION_DAYS, amountWithWords, planSheets, LINES_PER_SHEET,
   lastRequestFor, repeatAgreement, prescriptionStart, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
+  CANCEL_TYPES, hasRequest, endActions, cancelPlan, cancelledWithRequest,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -553,12 +554,12 @@ test('ingangsdatum in de toekomst, einddatum vóór de opvolger, en een correcti
   assert.equal(treatmentState(ended, TODAY), 'ended');
 });
 
-// Vervallen: vandaag 1 maart 2027; afspraak 1 loopt sinds januari.
+// Annuleren: vandaag 1 maart 2027; afspraak 1 loopt sinds januari.
 const MAR1 = '2027-03-01';
 const running = () => a(1, { start_date: '2027-01-03', agreement_date: '2027-01-03' });
 const plannedChange = (changes = {}) => a(2, Object.assign({ previous_id: id(1), start_date: '2027-03-15', agreement_date: MAR1, reason_code: '4', dose: { type: 'frequency', amount: 1, unit: 'T', times: 2, per: 'day' } }, changes));
 
-test('vervallen: veld cancelled blijft bewaard; niet als voorganger en niet bij een recept', () => {
+test('geannuleerd: veld cancelled blijft bewaard; niet als voorganger en niet bij een recept', () => {
   assert.equal(validateAgreement(agreement({ cancelled: true })).data.cancelled, true);
   assert.equal(validateAgreement(agreement({ cancelled: 'ja' })).data.cancelled, undefined, 'alleen true telt');
   const prev = { id: id(1), data: validateAgreement(agreement({ cancelled: true })).data };
@@ -567,7 +568,56 @@ test('vervallen: veld cancelled blijft bewaard; niet als voorganger en niet bij 
   assert.equal(r.errors.agreement_id, 'med.error.agreementCancelled');
 });
 
-test('stoppen vóór een geplande wijziging: de wijziging vervalt, op 5 en 15 maart gestopt', () => {
+test('cancel_type: annulled of erased, alleen bij een geannuleerde afspraak; zonder het veld blijft een oud record geldig', () => {
+  assert.deepEqual([...CANCEL_TYPES], ['annulled', 'erased']);
+  for (const type of CANCEL_TYPES) assert.equal(validateAgreement(agreement({ cancelled: true, cancel_type: type })).data.cancel_type, type);
+  assert.equal(validateAgreement(agreement({ cancelled: true, cancel_type: 'weg' })).errors.cancel_type, 'dossier.error.choice');
+  assert.equal(validateAgreement(agreement({ cancelled: true })).data.cancel_type, undefined, 'oud record: geannuleerd');
+  assert.equal(validateAgreement(agreement({ cancel_type: 'erased' })).data.cancel_type, undefined, 'zonder cancelled telt het niet');
+});
+
+test('endActions: gepland → annuleren; ingegaan met recept → stoppen; zonder recept → stoppen of schrappen', () => {
+  const [g] = effectivePeriods([running(), plannedChange()]);
+  const [now, later] = g.chain;
+  assert.deepEqual(endActions(later, MAR1, false), ['annul']);
+  assert.deepEqual(endActions(later, MAR1, true), ['annul'], 'ook met recept: wat niet is ingegaan, wordt geannuleerd');
+  assert.deepEqual(endActions(now, MAR1, true), ['stop']);
+  assert.deepEqual(endActions(now, MAR1, false), ['stop', 'erase']);
+  assert.deepEqual(endActions(later, '2027-03-15', false), ['stop', 'erase'], 'op de ingangsdatum is ze ingegaan');
+  assert.deepEqual(endActions(null, MAR1, false), []);
+});
+
+test('hasRequest: één regel voor corrigeren en schrappen', () => {
+  const req = { id: 'r1', kind: REQUEST_KIND, data: { agreement_id: id(1), request_date: MAR1 } };
+  assert.equal(hasRequest(id(1), [req]), true);
+  assert.equal(hasRequest(id(2), [req]), false);
+  assert.equal(hasRequest(id(1), [req]), firstRequestFor(id(1), [req]) !== null);
+});
+
+test('cancelPlan: de afspraak en de geplande afspraken erna; niet als er erna al een is ingegaan', () => {
+  const [g] = effectivePeriods([running(), plannedChange()]);
+  const all = cancelPlan(g, id(1), MAR1);
+  assert.equal(all.error, null);
+  assert.equal(all.target.id, id(1));
+  assert.deepEqual(all.later.map((e) => e.id), [id(2)]);
+  const one = cancelPlan(g, id(2), MAR1);
+  assert.deepEqual([one.target.id, one.later.length], [id(2), 0]);
+  assert.equal(cancelPlan(g, id(1), '2027-03-15').error, 'med.error.cancelStarted', 'de wijziging is dan al ingegaan');
+  assert.equal(cancelPlan(g, id(9), MAR1).error, 'med.error.previous');
+  const stop = a(3, { previous_id: id(1), stopped: true, dose: undefined, start_date: '2027-03-05', agreement_date: MAR1, reason_code: '8' });
+  const [s] = effectivePeriods([running(), stop]);
+  assert.equal(cancelPlan(s, id(3), MAR1).error, 'med.error.previous', 'een staking annuleer je niet; je wijzigt de stopdatum');
+});
+
+test('cancelledWithRequest: alleen een geannuleerde afspraak met recept blijft zichtbaar', () => {
+  const [g] = effectivePeriods([running(), plannedChange({ cancelled: true, cancel_type: 'annulled' })]);
+  assert.deepEqual(cancelledWithRequest(g, []), []);
+  const req = { id: 'r1', kind: REQUEST_KIND, data: { agreement_id: id(2), request_date: MAR1 } };
+  assert.deepEqual(cancelledWithRequest(g, [req]).map((c) => c.id), [id(2)]);
+  assert.deepEqual(cancelledWithRequest(null, [req]), []);
+});
+
+test('stoppen vóór een geplande wijziging: de wijziging wordt geannuleerd, op 5 en 15 maart gestopt', () => {
   const [g0] = effectivePeriods([running(), plannedChange()]);
   const plan = planSuccessor(g0, '2027-03-05', MAR1);
   assert.equal(plan.error, null);
@@ -584,7 +634,7 @@ test('stoppen vóór een geplande wijziging: de wijziging vervalt, op 5 en 15 ma
   assert.equal(currentAgreement(g, '2027-03-15'), null);
 });
 
-test('wijzigen vóór een geplande wijziging: op 5 maart de nieuwe dosering, de geplande vervalt', () => {
+test('wijzigen vóór een geplande wijziging: op 5 maart de nieuwe dosering, de geplande wordt geannuleerd', () => {
   const [g0] = effectivePeriods([running(), plannedChange()]);
   assert.deepEqual(planSuccessor(g0, '2027-03-05', MAR1).cancel.map((e) => e.id), [id(2)]);
   const change = a(3, { previous_id: id(1), start_date: '2027-03-05', agreement_date: MAR1, reason_code: '4' });
@@ -593,7 +643,7 @@ test('wijzigen vóór een geplande wijziging: op 5 maart de nieuwe dosering, de 
   assert.equal(currentAgreement(g, '2027-03-20').id, id(3));
 });
 
-test('een vervallen afspraak telt nergens mee, ook niet als gepland', () => {
+test('een geannuleerde afspraak telt nergens mee, ook niet als gepland', () => {
   const [g] = effectivePeriods([running(), plannedChange({ cancelled: true })]);
   assert.deepEqual(g.chain.map((e) => [e.id, e.to]), [[id(1), null]], 'geen einde door de vervallen opvolger');
   assert.equal(currentAgreement(g, '2027-03-20').id, id(1));
