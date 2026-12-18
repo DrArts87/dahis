@@ -168,6 +168,34 @@ export function knownError(list, fallback) {
   return (key) => limitText(list.includes(key) ? key : fallback);
 }
 
+// De afdrukweergave staat alleen open tussen de regel `print` in het
+// logboek en het sluiten van het afdrukvenster (of het verlaten van het
+// scherm); anders geeft afdrukken een leeg blad. app.js trekt de vrijgave in
+// bij elk ander scherm (printAllowed).
+// Tabbladen boven een scherm: tekst met een streep onder het actieve.
+// `tabs`: [[waarde, tekstsleutel]].
+export function tabBar(tabs, current, select) {
+  return el('div', { class: 'tabs', role: 'tablist' }, tabs.map(([value, label]) => el('button', {
+    type: 'button', role: 'tab', class: value === current ? 'tab on' : 'tab', 'aria-selected': String(value === current),
+    onclick: () => { if (value !== current) select(value); },
+  }, t(label))));
+}
+
+export function allowPrint(on) {
+  document.body.classList.toggle('print-ok', on);
+}
+
+// Het afdrukvenster voor scherm `sub`, als dat nog open is; de regel `print`
+// staat dan al in het logboek. `after` volgt op het sluiten van het venster.
+export function openPrintDialog(sub, after = null) {
+  if (app.state.work.sub !== sub) return false;
+  allowPrint(true);
+  globalThis.addEventListener('afterprint', () => { allowPrint(false); if (after) after(); }, { once: true });
+  app.armPicker();   // het afdrukvenster kan de app naar de achtergrond sturen
+  globalThis.print();   // de uitzondering vervalt vanzelf na PICKER_ARM_MS
+  return true;
+}
+
 // Waarde van een veld (`prefix` + naam) uit de werkstand, anders de
 // beginwaarde; een vlag als 'true' of 'false'.
 export function workValue(prefix, name, start, flags = []) {
@@ -306,12 +334,16 @@ export function form(onsubmit, ...children) {
 // Formulier om een gegeven te bewaren (patiënt, dossiergegeven): Enter of
 // Opslaan bewaart (niet tijdens een handeling), Annuleren gaat terug. De
 // invoer blijft staan: bij een fout moet de gebruiker hem kunnen verbeteren.
-export function editForm(save, groups, cancel) {
+// `lead`: [tekst, handeling] van een knop vóór Opslaan, die dan de
+// hoofdknop is (zoals Opslaan met recept); Opslaan wordt dan secundair.
+export function editForm(save, groups, cancel, lead = null) {
+  const busy = app.state.busy;
   return el('form', {
     novalidate: true,
-    onsubmit: (event) => { event.preventDefault(); if (!app.state.busy) save(); },
+    onsubmit: (event) => { event.preventDefault(); if (!busy) save(); },
   }, groups,
-  el('button', { type: 'submit', class: 'btn primary', disabled: app.state.busy }, app.state.busy ? t('common.busy') : t('common.save')),
+  lead ? button(lead[0], () => { if (!app.state.busy) lead[1](); }, 'primary', { disabled: busy }) : null,
+  el('button', { type: 'submit', class: lead ? 'btn secondary' : 'btn primary', disabled: busy }, busy ? t('common.busy') : t('common.save')),
   button(t('common.cancel'), cancel, 'secondary'));
 }
 
@@ -408,10 +440,13 @@ export function onTab() {
 // Knop over de hele regel van een lijst. Een regel die opent of dichtklapt
 // (`expanded` true of false) blijft ook tijdens een handeling bruikbaar;
 // een regel die naar een ander scherm of gegeven gaat niet.
-export function rowButton(onclick, content, expanded = null) {
+// `pressed`: een regel die je kiest (true/false), zoals een recept om
+// opnieuw af te drukken.
+export function rowButton(onclick, content, expanded = null, { pressed = null } = {}) {
   return el('button', {
     type: 'button', class: 'row-btn',
     'aria-expanded': expanded === null ? null : String(expanded),
+    'aria-pressed': pressed === null ? null : String(pressed),
     disabled: expanded === null ? app.state.busy : null,
     onclick,
   }, content);

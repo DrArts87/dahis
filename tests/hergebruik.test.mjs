@@ -53,6 +53,15 @@ const SINGLE_HOME = [
   [/function focusAgreement\(/, 'medication.js'],
   [/function hasSuccessor\(/, 'medication.js'],
   [/function sameProduct\(/, 'medication.js'],
+  [/function maxPerDose\(/, 'medication.js'],
+  [/function (proposedDuration|amountInWords|prescriptionBlockers)\(/, 'medication.js'],
+  [/function (amountWithWords|planSheets|lastRequestFor|repeatAgreement|prescriptionStart)\(/, 'medication.js'],
+  [/function (lastUseDay|durationLimit|compareRequests|nextRequestSeq)\(/, 'medication.js'],
+  [/function (signatureDrawable|signaturesDrawn)\(/, 'views/rxsheet.js'],
+  [/function prescriptionSheets\(/, 'views/rxsheet.js'],
+  [/function tabBar\(/, 'views/common.js'],
+  [/patientRequests\(treatmentId = null\) \{/, 'controller/medication.js'],
+  [/function initialsOf\(/, 'patient.js'],
 ];
 
 test('een gedeelde regel staat in één bestand', () => {
@@ -286,6 +295,14 @@ test('schermhulpen staan alleen in views/common.js', () => {
     for (const name of helpers) {
       assert.ok(!new RegExp('^(export )?function ' + name + '\\(', 'm').test(s.text), s.name + ': eigen ' + name + '()');
     }
+  }
+});
+
+test('afdrukken alleen via openPrintDialog in views/common.js: eerst de regel print, dan het venster', () => {
+  for (const s of SOURCES) {
+    if (s.name === 'views/common.js') continue;
+    assert.ok(!/\bprint\(\)/.test(s.text), s.name + ': eigen print()');
+    assert.ok(!/print-ok/.test(s.text), s.name + ': eigen vrijgave voor het afdrukken');
   }
 });
 

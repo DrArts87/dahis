@@ -9,7 +9,9 @@ import {
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
   effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, checkDose, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
-  focusAgreement, hasSuccessor, sameProduct,
+  focusAgreement, hasSuccessor, sameProduct, maxPerDose,
+  proposedDuration, amountInWords, prescriptionBlockers, DEFAULT_DURATION_DAYS, amountWithWords, planSheets, LINES_PER_SHEET,
+  lastRequestFor, repeatAgreement, prescriptionStart, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -160,21 +162,14 @@ test('dosering: frequentie, dagdelen, zo nodig met maximum, halve tabletten', ()
   assert.deepEqual(dose({ type: 'dayparts', morning: 1, evening: '1', noon: '', unit: 'C', amount: 9, times: 9 }).data.dose,
     { type: 'dayparts', morning: 1, evening: 1, unit: 'C', unit_version: 12 }, 'velden van de andere soort vallen weg');
   assert.deepEqual(dose({ type: 'dayparts', unit: 'C' }).errors, { 'dose.dayparts': 'med.error.dayparts' });
-  assert.deepEqual(dose({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true }).errors,
-    { 'dose.max_per_day': 'med.error.maxPerDay' }, 'zo nodig zonder maximum');
-  assert.deepEqual(dose({ type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 1 }).errors,
-    { 'dose.max_per_day': 'med.error.maxPerDay' }, 'maximum kleiner dan één dosis');
-  // Ook bij dagdelen past elke gift binnen het maximum.
-  assert.deepEqual(dose({ type: 'dayparts', morning: 2, unit: 'T', as_needed: true, max_per_day: 1 }).errors,
-    { 'dose.max_per_day': 'med.error.maxPerDay' }, 'dagdeel boven het maximum');
-  assert.deepEqual(dose({ type: 'dayparts', morning: 1, evening: 2, unit: 'T', as_needed: true, max_per_day: 1.5 }).errors,
-    { 'dose.max_per_day': 'med.error.maxPerDay' }, 'één dagdeel van meerdere boven het maximum');
-  assert.ok(dose({ type: 'dayparts', morning: 1, evening: 2, unit: 'T', as_needed: true, max_per_day: 2 }).data, 'gelijk aan het maximum mag');
-  assert.ok(dose({ type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 2 }).data);
-  assert.deepEqual(dose({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', max_per_day: 6 }).errors,
-    { 'dose.max_per_day': 'med.error.maxNotAsNeeded' });
-  assert.deepEqual(dose({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 6 }).data.dose,
-    { type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', unit_version: 12, as_needed: true, max_per_day: 6 });
+  assert.deepEqual(dose({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true }).data.dose,
+    { type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', unit_version: 12, as_needed: true }, 'zo nodig zonder apart maximum');
+  assert.deepEqual(dose({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true, show_max: true }).data.dose,
+    { type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', unit_version: 12, as_needed: true, show_max: true });
+  assert.deepEqual(dose({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', show_max: true }).data.dose,
+    { type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', unit_version: 12 }, 'ten hoogste alleen bij zo nodig');
+  assert.deepEqual(dose({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true, show_max: 'true' }).data.dose,
+    { type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', unit_version: 12, as_needed: true }, 'alleen true telt');
   assert.deepEqual(dose({ type: 'frequency', amount: 0.0005, times: 0, per: 'maand', unit: 'XX' }).errors, {
     'dose.amount': 'med.error.number', 'dose.times': 'med.error.whole', 'dose.per': 'dossier.error.choice', 'dose.unit': 'med.error.unit',
   });
@@ -259,6 +254,138 @@ test('verzoek: velden, eenheid uit Tabel 25 en de afspraak', () => {
   assert.ok(validateRequest(Object.assign({}, input, { unit: 'T' })).data, 'zonder afspraak geen vergelijking (inlezen)');
 });
 
+test('verzoek voor een recept: apotheek, reden op het recept en hele stuks', () => {
+  const base = { patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY, quantity: '21', unit: 'T' };
+  const r = validateRequest(Object.assign({}, base, { pharmacy: ' Testapotheek, Teststad ', reason_on_prescription: true }), { today: TODAY });
+  assert.equal(r.data.pharmacy, 'Testapotheek, Teststad');
+  assert.equal(r.data.reason_on_prescription, true);
+  assert.equal(validateRequest(Object.assign({}, base, { reason_on_prescription: 'true' })).data.reason_on_prescription, undefined, 'alleen true telt');
+  assert.equal(validateRequest(Object.assign({}, base, { pharmacy: 'x'.repeat(101) })).errors.pharmacy, 'dossier.error.text', 'zo lang als bij de patiënt');
+  assert.equal(validateRequest(Object.assign({}, base, { quantity: '22,5' }), { today: TODAY }).errors.quantity, 'med.error.whole', 'nieuw: hele stuks');
+  assert.equal(validateRequest(Object.assign({}, base, { quantity: 22.5 })).data.quantity, 22.5, 'opgeslagen met decimalen: leesbaar');
+  // De 23 stoffen: de reden staat verplicht op het recept.
+  const product = Object.assign({}, CBG_PRODUCT, { reason_required: true });
+  const listed = { id: id(1), data: validateAgreement(agreement({ product })).data };
+  assert.equal(listed.data.product.reason_required, true);
+  assert.equal(validateRequest(base, { agreement: listed }).errors.reason_on_prescription, 'med.error.reasonOnPrescription');
+  assert.ok(validateRequest(Object.assign({}, base, { reason_on_prescription: true }), { agreement: listed }).data);
+  const plain = { id: id(1), data: validateAgreement(agreement()).data };
+  assert.ok(validateRequest(base, { agreement: plain }).data, 'een gewoon middel: reden niet verplicht');
+});
+
+test('voorgestelde verstrekkingsduur: vaste duur, standaard of het vorige recept, nooit voorbij de einddatum', () => {
+  const ag = (start, end) => ({ start_date: start, end_date: end });
+  assert.equal(proposedDuration(ag('2027-03-01', '2027-03-07'), '2027-03-01'), 7, 'een week, tot en met de einddatum');
+  assert.equal(proposedDuration(ag('2027-03-01'), '2027-03-01'), DEFAULT_DURATION_DAYS);
+  assert.equal(DEFAULT_DURATION_DAYS, 30);
+  assert.equal(proposedDuration(ag('2027-03-10', '2027-03-16'), '2027-03-01'), 7, 'begint later: telt vanaf de ingangsdatum');
+  assert.equal(proposedDuration(ag('2027-03-01', '2027-03-07'), '2027-03-05'), 3, 'loopt al: tot de einddatum');
+  assert.equal(proposedDuration(ag('2027-01-01'), '2027-03-01', 90), 90, 'het vorige recept');
+  assert.equal(proposedDuration(ag('2027-01-01', '2027-03-31'), '2027-03-01', 90), 31, 'het vorige recept, begrensd');
+  assert.equal(proposedDuration(ag('2027-01-01', '2027-02-01'), '2027-03-01'), null, 'voorbij');
+  assert.equal(proposedDuration(ag('2027-01-01', '2028-12-31'), '2027-01-01'), 366, 'hooguit het maximum');
+  assert.equal(proposedDuration({}, '2027-03-01'), null);
+});
+
+test('verstrekkingsduur: nooit voorbij de laatste gebruiksdag, ook niet bij een geplande staking', () => {
+  const a = (n, start, extra = {}) => ({ id: id(n), valid: true, data: validateAgreement(agreement(Object.assign({ start_date: start, agreement_date: start }, extra))).data });
+  const short = a(1, '2027-03-15', { end_date: '2027-03-18' });
+  const [shortGroup] = effectivePeriods([short]);
+  assert.equal(lastUseDay(shortGroup, short), '2027-03-18');
+  assert.equal(durationLimit(short.data, '2027-03-15', '2027-03-18'), 4);
+  assert.equal(proposedDuration(short.data, '2027-03-15'), 4);
+  const first = a(2, '2027-01-01');
+  const stop = { id: id(3), valid: true, data: { patient_id: first.data.patient_id, treatment_id: first.data.treatment_id, previous_id: id(2), start_date: '2027-03-05', stopped: true } };
+  const [group] = effectivePeriods([first, stop]);
+  assert.equal(lastUseDay(group, first), '2027-03-04', 'de dag vóór de staking');
+  assert.equal(durationLimit(first.data, '2027-03-01', lastUseDay(group, first)), 4);
+  assert.equal(proposedDuration(first.data, '2027-03-01', 30, lastUseDay(group, first)), 4, 'herhalen met 30 dagen: begrensd');
+  assert.deepEqual(prescriptionStart(first.data, '2027-03-01', null, '2027-03-04'), { days: 4, quantity: 8 }, 'de hoeveelheid rekent mee (2 per dag)');
+  assert.equal(lastUseDay(null, first), null, 'zonder keten de einddatum (hier geen)');
+  assert.equal(durationLimit(first.data, '2027-03-01', null), 366, 'onbepaald: het maximum');
+  assert.equal(durationLimit(first.data, '2027-03-06', '2027-03-04'), 0, 'voorbij');
+  const base = { patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: '2027-03-01', quantity: 30, unit: 'T', unit_version: 12, duration_days: 30 };
+  assert.equal(validateRequest(base, { maxDays: 4 }).errors.duration_days, 'med.error.durationPastEnd');
+  assert.ok(validateRequest(Object.assign({}, base, { duration_days: 4 }), { maxDays: 4 }).data);
+  assert.ok(validateRequest(base).data, 'zonder grens: alleen het maximum');
+});
+
+test('volgorde van verzoeken: datum, dan volgnummer; de volgorde in het geheugen telt niet', () => {
+  const req = (n, date, seq) => ({ id: id(n), kind: REQUEST_KIND, data: Object.assign({ patient_id: PATIENT, request_date: date }, seq ? { request_seq: seq } : {}) });
+  const list = [req(9, '2027-03-01', 2), req(1, '2027-03-01', 3), req(5, '2027-02-01', 1), req(7, '2027-03-01')];
+  const order = (items) => items.slice().sort(compareRequests).map((r) => r.id);
+  assert.deepEqual(order(list), [id(5), id(7), id(9), id(1)], 'zonder volgnummer eerst');
+  assert.deepEqual(order(list.slice().reverse()), order(list));
+  assert.equal(nextRequestSeq(PATIENT, list), 4);
+  assert.equal(nextRequestSeq(OTHER_PATIENT, list), 1);
+  const base = { patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: '2027-03-01', quantity: 30, unit: 'T', unit_version: 12, duration_days: 30 };
+  assert.equal(validateRequest(Object.assign({}, base, { request_seq: 3 })).data.request_seq, 3);
+  assert.equal(validateRequest(Object.assign({}, base, { request_seq: 0 })).errors.request_seq, 'med.error.whole');
+  assert.equal(validateRequest(base).data.request_seq, undefined, 'oude verzoeken zonder volgnummer blijven leesbaar');
+});
+
+test('herhalen: het laatste verzoek van de behandeling, en de afspraak die het recept krijgt', () => {
+  const req = (n, date, extra = {}) => Object.assign({ id: id(n), kind: REQUEST_KIND, valid: true, data: { treatment_id: TREATMENT, request_date: date } }, extra);
+  const later = (n, seq) => req(n, '2027-02-10', { data: { treatment_id: TREATMENT, request_date: '2027-02-10', request_seq: seq } });
+  const items = [req(1, '2027-01-03'), later(3, 7), later(2, 8), req(4, '2027-03-01', { valid: false }),
+    { id: id(5), kind: REQUEST_KIND, data: { treatment_id: 'ander', request_date: '2027-04-01' } }, { id: id(6), kind: AGREEMENT_KIND, data: { treatment_id: TREATMENT } }];
+  assert.equal(lastRequestFor(TREATMENT, items).id, id(2), 'laatste datum; bij gelijke datum het hoogste volgnummer');
+  assert.equal(lastRequestFor('geen', items), null);
+  const a = (n, start, extra = {}) => ({ id: id(n), valid: true, data: validateAgreement(agreement(Object.assign({ start_date: start, agreement_date: start }, extra))).data });
+  const [active] = effectivePeriods([a(10, '2027-01-01')]);
+  assert.equal(repeatAgreement(active, '2027-03-01').id, id(10), 'actueel');
+  const [planned] = effectivePeriods([a(11, '2027-04-01')]);
+  assert.equal(repeatAgreement(planned, '2027-03-01').id, id(11), 'gepland');
+  const [ended] = effectivePeriods([a(12, '2027-01-01', { end_date: '2027-01-31' })]);
+  assert.equal(repeatAgreement(ended, '2027-03-01'), null, 'beëindigd');
+});
+
+test('beginwaarden: zonder vorig recept als het eerste recept, met vorig recept diens duur', () => {
+  const fixed = { start_date: '2027-01-01', dose: { type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'T', unit_version: 12 } };
+  const asNeeded = Object.assign({}, fixed, { dose: Object.assign({}, fixed.dose, { times: 3, as_needed: true }) });
+  const prev = (quantity, days) => ({ data: { quantity, duration_days: days } });
+  assert.deepEqual(prescriptionStart(fixed, '2027-03-01'), { days: 30, quantity: 30 });
+  assert.deepEqual(prescriptionStart(fixed, '2027-03-01', prev(60, 60)), { days: 60, quantity: 60 });
+  assert.deepEqual(prescriptionStart(asNeeded, '2027-03-01'), { days: 30, quantity: '' }, 'zo nodig: leeg');
+  assert.deepEqual(prescriptionStart(asNeeded, '2027-03-01', prev(30, 45)), { days: 45, quantity: 30 }, 'zo nodig: de vorige hoeveelheid');
+  assert.deepEqual(prescriptionStart(Object.assign({}, fixed, { end_date: '2027-03-10' }), '2027-03-01', prev(90, 90)), { days: 10, quantity: 10 },
+    'begrensd tot de einddatum');
+});
+
+test('hoeveelheid in letters, zoals op het Opiumwetrecept', () => {
+  const cases = {
+    1: 'één', 7: 'zeven', 12: 'twaalf', 20: 'twintig', 21: 'eenentwintig', 22: 'tweeëntwintig', 23: 'drieëntwintig',
+    30: 'dertig', 48: 'achtenveertig', 99: 'negenennegentig', 100: 'honderd', 101: 'honderdeen', 120: 'honderdtwintig',
+    122: 'honderdtweeëntwintig', 200: 'tweehonderd', 999: 'negenhonderdnegenennegentig', 1000: 'duizend',
+    1001: 'duizend één', 2001: 'tweeduizend één', 1250: 'duizend tweehonderdvijftig', 2500: 'tweeduizend vijfhonderd', 12000: 'twaalfduizend',
+    100000: 'honderdduizend',
+  };
+  for (const [n, words] of Object.entries(cases)) assert.equal(amountInWords(Number(n)), words, n);
+  for (const bad of [0, -1, 1.5, 100001, '20', null]) assert.equal(amountInWords(bad), null, String(bad));
+  for (let n = 1; n <= MAX_QUANTITY; n += 7) assert.match(amountInWords(n), /^[a-zëé ]+$/, String(n));
+});
+
+test('recept geblokkeerd: de verplichte gegevens van patiënt en voorschrijver die ontbreken', () => {
+  const patient = {
+    family_name: 'Proef', given_names: 'Anna Bea', birth_date: '1970-01-01', address: 'Teststraat 1', postcode: '1234 AB', city: 'Teststad',
+  };
+  const prescriber = {
+    name: 'A. Voorbeeld', profession: 'huisarts', big: '00000000000', agb: '00000000', practice: 'vrij gevestigd',
+    address: 'Proeflaan 2', postcode: '1234 AB', city: 'Teststad', phone: '0100000000', email: 'proef@example.org',
+  };
+  assert.deepEqual(prescriptionBlockers(patient, prescriber), { patient: [], prescriber: [] });
+  const without = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([key]) => !keys.includes(key)));
+  assert.deepEqual(prescriptionBlockers(without(patient, 'address', 'city'), prescriber).patient, ['address', 'city']);
+  assert.deepEqual(prescriptionBlockers(without(patient, 'given_names'), prescriber).patient, ['initials'], 'voorletters uit de voornamen');
+  assert.deepEqual(prescriptionBlockers(Object.assign(without(patient, 'given_names'), { initials: 'A.' }), prescriber).patient, []);
+  assert.deepEqual(prescriptionBlockers(without(patient, 'family_name'), prescriber).patient, ['family_name']);
+  assert.deepEqual(prescriptionBlockers(patient, without(prescriber, 'big', 'phone')).prescriber, ['big', 'phone']);
+  assert.deepEqual(prescriptionBlockers(null, null), {
+    patient: ['family_name', 'initials', 'birth_date', 'address', 'postcode', 'city'],
+    prescriber: ['name', 'profession', 'big', 'agb', 'practice', 'address', 'postcode', 'city', 'phone', 'email'],
+  });
+});
+
 test('inlezen: geldig, onleesbaar met alleen de id\'s, of niet bij een patiënt', () => {
   const data = validateAgreement(agreement()).data;
   assert.deepEqual(readMedication(AGREEMENT_KIND, data), { data, valid: true });
@@ -284,10 +411,12 @@ test('gebruiksvoorschrift als zin, per soort dosering', () => {
   assert.equal(doseText(d({ type: 'frequency', amount: 1, times: 1, per: 'week', unit: 'C' })), '1 maal per week 1 capsule');
   assert.equal(doseText(d({ type: 'dayparts', morning: 1, evening: 1, unit: 'T' })), '1-0-1-0 tablet');
   assert.equal(doseText(d({ type: 'dayparts', morning: 1.5, night: 0.25, unit: 'ML' })), '1,5-0-0-0,25 milliliter');
-  assert.equal(doseText(d({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 6 })),
-    'zo nodig 3 maal daags 1 tablet, maximaal 6 tabletten per dag');
-  assert.equal(doseText(d({ type: 'frequency', amount: 2, times: 4, per: 'day', unit: 'PF', as_needed: true, max_per_day: 8 })),
-    'zo nodig 4 maal daags 2 pufjes, maximaal 8 pufjes per dag');
+  assert.equal(doseText(d({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true })),
+    'zo nodig 3 maal daags 1 tablet');
+  assert.equal(doseText(d({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true }), { short: true }),
+    'z.n. 3 maal daags 1 tablet');
+  assert.equal(doseText(d({ type: 'frequency', amount: 2, times: 4, per: 'day', unit: 'PF', as_needed: true, show_max: true })),
+    'zo nodig 4 maal daags 2 pufjes, ten hoogste 8 pufjes per dag');
   assert.equal(doseText(undefined), '');
   assert.equal(doseText({ type: 'frequency', amount: 1, times: 1, per: 'day', unit: 'XX', unit_version: 12 }), '');});
 
@@ -302,14 +431,16 @@ test('gebruiksvoorschrift: een onvolledige dosering geeft geen zin', () => {
   assert.equal(doseText({ type: 'dayparts', morning: null, evening: 1, unit: 'T', unit_version: 12 }), '0-0-1-0 tablet');
 });
 
-test('hoeveelheid = dosering × duur, niet afgerond; zo nodig met het maximum', () => {
+test('hoeveelheid = dosering × duur, naar boven afgerond op hele stuks; zo nodig zonder voorzet', () => {
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T' }), 7), 21, '3 maal daags 1 voor een week');
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 2, per: 'day', unit: 'T' }), 14), 28);
-  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.5, times: 3, per: 'day', unit: 'T' }), 15), 22.5, 'halve tabletten, niet afgerond');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.5, times: 3, per: 'day', unit: 'T' }), 15), 23, 'halve tabletten: naar boven');
   assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per: 'week', unit: 'C' }), 28), 4);
-  assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per: 'week', unit: 'C' }), 10), 1.429, 'een breuk, op drie decimalen');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 1, per: 'week', unit: 'C' }), 10), 2, 'een breuk: naar boven');
   assert.equal(quantityFor(d({ type: 'dayparts', morning: 1, noon: 0.5, evening: 1, unit: 'T' }), 30), 75);
-  assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 6 }), 10), 60);
-  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.1, times: 3, per: 'day', unit: 'ML' }), 7), 2.1, 'geen afrondingsruis');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true }), 10), null, 'zo nodig: de arts vult in');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.1, times: 3, per: 'day', unit: 'ML' }), 7), 3, 'milliliter: ook hele eenheden');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.1, times: 10, per: 'day', unit: 'ML' }), 7), 7, 'geen afrondingsruis naar boven');
   assert.equal(dailyAmount(d({ type: 'frequency', amount: 1, times: 2, per: 'week', unit: 'T' })), 2 / 7);
   assert.equal(dailyAmount(d({ type: 'dayparts', morning: 1, evening: 2, unit: 'T' })), 3);
 });
@@ -342,13 +473,12 @@ test('geen hoeveelheid bij staken, een eenheid zonder factor of een ongeldige du
 });
 
 test('geen voorzet die het verstrekkingsverzoek weigert', () => {
-  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.001, times: 1, per: 'week', unit: 'T' }), 1), null, '0 na weergave');
-  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.001, times: 1, per: 'week', unit: 'T' }), 4), 0.001, 'kleinste uitkomst');
+  assert.equal(quantityFor(d({ type: 'frequency', amount: 0.001, times: 1, per: 'week', unit: 'T' }), 1), 1, 'kleinste uitkomst: één stuk');
   assert.equal(quantityFor(d({ type: 'frequency', amount: 10000, times: 24, per: 'day', unit: 'T' }), 366), null, 'boven het maximum');
   assert.equal(quantityFor(d({ type: 'frequency', amount: 10000, times: 10, per: 'day', unit: 'T' }), 1), MAX_QUANTITY, 'precies het maximum');
   assert.equal(quantityFor(d({ type: 'frequency', amount: 10000, times: 10, per: 'day', unit: 'T' }), 2), null);
   // Elke voorzet past in een verstrekkingsverzoek.
-  const request = (quantity) => validateRequest({ patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY, quantity, unit: 'T' });
+  const request = (quantity) => validateRequest({ patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: TODAY, quantity, unit: 'T' }, { today: TODAY });
   for (const amount of [0.001, 0.5, 1, 2.5, 10000]) {
     for (const times of [1, 3, 24]) {
       for (const per of ['day', 'week']) {
@@ -596,14 +726,73 @@ test('elk getal dat de app toont, leest ze terug als hetzelfde getal', () => {
   assert.equal(formatAmount(0.5), '0,5');
 });
 
+test('het maximum volgt uit de dosering: aantal keer × per keer, of de som van de dagdelen', () => {
+  assert.equal(maxPerDose(d({ type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T' })), 6);
+  assert.equal(maxPerDose(d({ type: 'frequency', amount: 0.5, times: 3, per: 'day', unit: 'T' })), 1.5);
+  assert.equal(maxPerDose(d({ type: 'dayparts', morning: 1, noon: 0.5, evening: 2, unit: 'T' })), 3.5);
+  assert.equal(maxPerDose(d({ type: 'frequency', amount: 1, times: 1, per: 'week', unit: 'T' })), 1, 'per periode, niet per dag gedeeld');
+  assert.equal(maxPerDose({ type: 'frequency', amount: 1, per: 'day', unit: 'T' }), null, 'onvolledig');
+  assert.equal(maxPerDose(undefined), null);
+});
+
+test('ten hoogste: per periode bij zo nodig met vinkje, per etmaal op verzoek', () => {
+  const week = d({ type: 'frequency', amount: 1, times: 2, per: 'week', unit: 'T', as_needed: true, show_max: true });
+  assert.equal(doseText(week), 'zo nodig 2 maal per week 1 tablet, ten hoogste 2 tabletten per week');
+  assert.equal(doseText(week, { maxPerDay: true }), 'zo nodig 2 maal per week 1 tablet, ten hoogste 2 tabletten per etmaal',
+    'de hele gift van een periode kan op één dag vallen');
+  assert.equal(doseText(d({ type: 'frequency', amount: 1, times: 1, per: 'other_day', unit: 'T', as_needed: true, show_max: true })),
+    'zo nodig 1 maal om de dag 1 tablet, ten hoogste 1 tablet per 2 dagen');
+  assert.equal(doseText(d({ type: 'dayparts', morning: 1, evening: 1, unit: 'T', as_needed: true, show_max: true })),
+    'zo nodig 1-0-1-0 tablet, ten hoogste 2 tabletten per dag');
+  assert.equal(doseText(d({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T' }), { maxPerDay: true }),
+    '3 maal daags 1 tablet, ten hoogste 3 tabletten per etmaal', 'Opiumwet: ook bij een vaste dosering');
+  assert.equal(doseText(d({ type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true })),
+    'zo nodig 3 maal daags 1 tablet', 'zonder vinkje geen maximum');
+  for (const per of DOSE_PERIODS) {
+    const text = doseText(d({ type: 'frequency', amount: 1, times: 1, per, unit: 'T', as_needed: true, show_max: true }));
+    assert.match(text, /, ten hoogste 1 tablet per /, per);
+  }
+});
+
+test('Opiumwetblad: het maximum per etmaal ook in letters', () => {
+  assert.equal(doseText(d({ type: 'frequency', amount: 1, times: 4, per: 'day', unit: 'T', as_needed: true }), { maxPerDay: true, inWords: true }),
+    'zo nodig 4 maal daags 1 tablet, ten hoogste 4 (vier) tabletten per etmaal');
+  assert.equal(doseText(d({ type: 'frequency', amount: 0.5, times: 3, per: 'day', unit: 'T' }), { maxPerDay: true, inWords: true }),
+    '3 maal daags 0,5 tablet, ten hoogste 1,5 tabletten per etmaal',
+    'een gebroken getal alleen in cijfers');
+  assert.equal(amountWithWords(20), '20 (twintig)');
+  assert.equal(amountWithWords(1.5), '1,5');
+});
+
+test('bladen: gewone middelen samen, per zes; elk Opiumwetmiddel op een eigen blad', () => {
+  const opium = (line) => line.startsWith('O');
+  assert.deepEqual(planSheets(['G1', 'O1', 'G2', 'O2'], opium),
+    [{ opium: false, lines: ['G1', 'G2'] }, { opium: true, lines: ['O1'] }, { opium: true, lines: ['O2'] }]);
+  assert.deepEqual(planSheets(['O1'], opium), [{ opium: true, lines: ['O1'] }]);
+  const many = Array.from({ length: LINES_PER_SHEET + 1 }, (_, i) => 'G' + i);
+  assert.deepEqual(planSheets(many, opium).map((s) => s.lines.length), [LINES_PER_SHEET, 1]);
+  assert.deepEqual(planSheets([], opium), []);
+});
+
+test('een afspraak uit een oude back-up met max_per_day blijft te lezen en rekent met de dosering', () => {
+  const old = { type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', as_needed: true, max_per_day: 4 };
+  const read = validateAgreement(agreement({ dose: old }));
+  assert.ok(read.data, JSON.stringify(read.errors));
+  assert.equal(read.data.dose.max_per_day, undefined, 'het oude veld valt weg');
+  assert.equal(doseText(read.data.dose, { maxPerDay: true }), 'zo nodig 3 maal daags 1 tablet, ten hoogste 3 tabletten per etmaal');
+  const fixed = validateAgreement(agreement({ dose: { type: 'frequency', amount: 1, times: 3, per: 'day', unit: 'T', max_per_day: 6 } }));
+  assert.ok(fixed.data, 'ook zonder zo nodig geen fout meer');
+  assert.equal(fixed.data.dose.max_per_day, undefined);
+});
+
 test('elke geldige dosering geeft een zin, in elke eenheid van de tabel', () => {
   const doses = [];
   for (const unit of unitCodes()) {
     doses.push({ type: 'frequency', amount: 1, times: 1, per: 'day', unit });
     doses.push({ type: 'frequency', amount: 2.5, times: 3, per: 'week', unit });
     doses.push({ type: 'dayparts', morning: 0.5, night: 2, unit });
-    doses.push({ type: 'frequency', amount: 1, times: 4, per: 'day', unit, as_needed: true, max_per_day: 4 });
-    doses.push({ type: 'dayparts', evening: 1, unit, as_needed: true, max_per_day: 1 });
+    doses.push({ type: 'frequency', amount: 1, times: 4, per: 'day', unit, as_needed: true, show_max: true });
+    doses.push({ type: 'dayparts', evening: 1, unit, as_needed: true, show_max: true });
   }
   for (const input of doses) {
     const dose = d(input);
@@ -619,7 +808,6 @@ test('elke voorzet past in een verzoek bij de eigen afspraak, in de eenheid van 
       { type: 'frequency', amount: 0.5, times: 3, per: 'day', unit },
       { type: 'frequency', amount: 1, times: 2, per: 'week', unit },
       { type: 'dayparts', morning: 1, evening: 1.5, unit },
-      { type: 'frequency', amount: 1, times: 4, per: 'day', unit, as_needed: true, max_per_day: 3 },
     ]) {
       const ag = { id: id(1), data: validateAgreement(agreement({ dose })).data };
       for (const days of [1, 3, 7, 30, 90, 366]) {
@@ -679,10 +867,8 @@ test('corrigeren: het eerste verstrekkingsverzoek bij de afspraak houdt het tege
 
 test('checkDose: wat opslaan afwijst, geeft geen dosering; anders dezelfde als bij opslaan', () => {
   const base = { type: 'frequency', amount: '2', times: '3', per: 'day', unit: 'T' };
-  assert.equal(checkDose(Object.assign({}, base, { as_needed: true, max_per_day: '' })), null, 'zo nodig zonder maximum');
-  assert.equal(checkDose(Object.assign({}, base, { as_needed: true, max_per_day: '1' })), null, 'maximum kleiner dan één gift');
   assert.equal(checkDose(Object.assign({}, base, { times: '' })), null, 'onvolledig');
-  const ok = checkDose(Object.assign({}, base, { as_needed: true, max_per_day: '6' }));
-  assert.deepEqual(ok, { type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', unit_version: UNIT_VERSION, as_needed: true, max_per_day: 6 });
-  assert.match(doseText(ok), /^zo nodig 3 maal daags 2 .*maximaal 6 /);
+  const ok = checkDose(Object.assign({}, base, { as_needed: true, show_max: true }));
+  assert.deepEqual(ok, { type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', unit_version: UNIT_VERSION, as_needed: true, show_max: true });
+  assert.equal(doseText(ok), 'zo nodig 3 maal daags 2 tabletten, ten hoogste 6 tabletten per dag');
 });

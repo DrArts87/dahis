@@ -1,6 +1,6 @@
 # Overdracht: stand van zaken
 
-Bijgewerkt: 2026-12-17. Dit document is de enige plek voor de actuele stand
+Bijgewerkt: 2026-12-18. Dit document is de enige plek voor de actuele stand
 en het startpunt voor een nieuwe chat of sessie. Houd het bij aan het eind
 van elke taak. Wat er eerder is gebouwd, staat in de
 [geschiedenis](geschiedenis.md); de afspraken staan in
@@ -13,7 +13,7 @@ van elke taak. Wat er eerder is gebouwd, staat in de
 | 1 Fundament ([plan](plans/2026-11-25-fase-1-fundament.md)) | Klaar: **alpha geaccepteerd** (2026-11-26, 0.3.1) |
 | Vervolgstappen A–D2 ([vervolgplan](plans/2026-11-26-vervolgplan.md)) | Klaar |
 | 2 Patiëntenbestand (E0–E6, [plan](plans/2026-11-26-fase-2-patientenbestand.md)) | Klaar; formaat 1 **vastgesteld** (2026-12-12) |
-| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), drie refactorstappen (0.9.2–0.9.4), F3 medicatieoverzicht en afspraken (0.9.5) en F3b kleine punten uit de proef (0.9.6) klaar, uitgebracht en getest. Volgende: F4 recept (0.9.7), daarna F4b wensen medicatiescherm (0.9.8) |
+| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), drie refactorstappen (0.9.2–0.9.4), F3 medicatieoverzicht en afspraken (0.9.5) en F3b kleine punten uit de proef (0.9.6) klaar, uitgebracht en getest. F4 recept (0.9.7) gebouwd en in review (PR #140; review van Codex R1–R5 verwerkt). Volgende: merge en proef 0.9.7, daarna F4b wensen medicatiescherm (0.9.8) |
 
 **Live**: release `v0.9.6` (codehash
 `8418f234a3a66d4f7cd5e8d9b738d7a3526e18bf4a41ab0d67a9c07afe6b15cd`) op
@@ -148,13 +148,15 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 
 ## Volgende stap
 
-1. **F4** (recept, 0.9.7): plan `docs/plans/2026-12-17-f4-recept.md` met de
-   verwachtingen van de gebruiker (R1–R8, 2026-12-17). Termen: het
+1. **F4** (recept, 0.9.7): gebouwd volgens plan
+   `docs/plans/2026-12-17-f4-recept.md` (T1–T8), in review in PR #140.
+   Na de merge: releasetekst, *Proef 0.9.7* (stappen p1–p17 in het plan) op
+   de proeflijst, daarna het canvas (`docs/release.md`). Termen: het
    *verstrekkingsverzoek* (v-verzoek) met de *verstrekkingsduur* (v-duur);
-   *Afdrukken* en bij een herdruk *Opnieuw afdrukken*, via het
-   afdrukvenster van het systeem (ook *Opslaan als PDF*), geen delen. #131 gaat mee: het maximum per etmaal volgt uit
-   de dosering (ook K3). Tabbladen eerst op het canvas, daarna als vast
-   onderdeel (#138). Adresboek van apotheken: #137 (later).
+   *Afdrukken* en *Opnieuw afdrukken* via het afdrukvenster van het
+   systeem. Nieuw in het formaat: `request_seq` (volgorde van recepten op
+   één dag). Tabbladen als vast onderdeel: #138 (na F4). Adresboek van
+   apotheken: #137 (later).
 2. **F4b** (0.9.8): wensen voor het medicatiescherm (#120, #127–#130, #134,
    #136), een kleinere gerichte PR.
 3. Daarna F5 (proef met een apotheker; U10 door de gebruiker), F5b
@@ -177,12 +179,13 @@ Terugkerend en buiten fase 3:
   eerder; in de agenda), en de aanvulling op het DPIA-besluit voor #25
   (concept buiten de repository) invullen en ondertekenen.
 
-Open issues (2026-12-17):
+Open issues (2026-12-18):
 - #18 (biometrie, later), #30 (delen via het deelmenu), #33 (Recente apps,
   restrisico geaccepteerd);
-- uit de proeven: #131 (F4); #120, #127–#130, #134, #136 (F4b); #122,
+- uit de proeven: #131 (F4, sluit bij de merge van #140); #120, #127–#130, #134, #136 (F4b); #122,
   #126, #132 (later); #137 (adresboek apotheken), #138 (tabbladen als
-  vast onderdeel, na F4); #119, #121, #123–#125 en #133 zijn opgelost in 0.9.6;
+  vast onderdeel, na F4), #141 (receptblad: middelen verdelen op wat past;
+  lage urgentie, B2 in PR #140); #119, #121, #123–#125 en #133 zijn opgelost in 0.9.6;
 - #54 (fase 3), #73 (alle patiënten sorteren), #77 (tekengrootte);
 - #92 (dosering met NHG-Tabel 25, na fase 3), #93 (hele verpakkingen, na
   fase 3), #115 (alle tijdseenheden uit NHG-Tabel 25);

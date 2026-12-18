@@ -4,9 +4,9 @@ import { el, symbol } from '../dom.js';
 import { t } from '../i18n.js';
 import { MULTIPLE_BIRTH, displayName, formatDate, PATIENT_KIND } from '../patient.js';
 import { RETENTION_YEARS, MED_KIND, OTHER_KIND, EPISODE_KIND, HYPERSENSITIVITY_KINDS, SEVERITIES, DOSSIER_FIELDS, itemsOf, isOpen, overviewOf, overviewNameData, OVERVIEW_ITEM_FIELDS, OVERVIEW_PERSONAL } from '../dossier.js';
-import { AGREEMENT_KIND, REQUEST_KIND, doseText, reasonText } from '../medication.js';
+import { AGREEMENT_KIND, REQUEST_KIND, currentAgreement, doseText, reasonText } from '../medication.js';
 import { app, k, render, ui } from './context.js';
-import { NAV, auditLabel, backLink, button, dateTime, editForm, emptyState, field, focusFirstError, form, formInput, go, goSub, header, knownError, listItem, logList, openPatient, page, rowButton, sinceOrFrom, value, workValue } from './common.js';
+import { NAV, auditLabel, backLink, button, dateTime, editForm, emptyState, field, focusFirstError, form, formInput, go, goSub, header, knownError, listItem, logList, openPatient, openPrintDialog, page, rowButton, sinceOrFrom, value, workValue } from './common.js';
 import { RELATION_LABEL, codeLabel, patientLine, searchScreen } from './patients.js';
 
 const KIND_LABEL = { [MED_KIND]: k('dossier.kind.med'), [OTHER_KIND]: k('dossier.kind.other') };
@@ -27,7 +27,8 @@ export function patientHeader(title, back) {
 // sluiten.
 export function closePatientBack() {
   return backLink(t('nav.patients'), () => {
-    ui.closedOpen = {}; ui.closing = false; ui.medicineQuery = ''; ui.medicineOpen = null; ui.medHypOpen = false; ui.medClosedOpen = false; ui.medProduct = null; app.say(null); app.closePatient();
+    ui.closedOpen = {}; ui.closing = false; ui.medicineQuery = ''; ui.medicineOpen = null; ui.medHypOpen = false; ui.medClosedOpen = false; ui.medProduct = null;
+    ui.medOverviewTab = 'medication'; ui.medTreatmentTab = 'agreements'; ui.rxPick = null; ui.rxAll = false; app.say(null); app.closePatient();
   }, t('nav.closePatient'));
 }
 
@@ -645,6 +646,22 @@ function overviewPart(title, part, closedKey, mode) {
   ];
 }
 
+// Alleen de actuele middelen, elk op twee regels: het middel en de dosering
+// kort. Gepland en gestopt horen niet in een samenvatting van wat nu geldt.
+function medicationPart() {
+  const today = app.today();
+  const current = app.medicationGroups().map((g) => currentAgreement(g, today)).filter(Boolean);
+  return [
+    el('h3', {}, t('overview.medication')),
+    current.length
+      ? el('section', { class: 'card' }, el('ul', { class: 'list dossier overview' }, current.map((entry) => el('li', { class: 'row-static' },
+        el('span', { class: 'stack' },
+          el('span', { class: 'title' }, entry.data.product.name),
+          el('span', { class: 'detail' }, doseText(entry.data.dose, { short: true })))))))
+      : el('p', { class: 'muted nothing' }, t('overview.nothing')),
+  ];
+}
+
 // Persoonsgegevens per soort overzicht (OVERVIEW_PERSONAL).
 function personalRows(d, mode) {
   const join = (...parts) => parts.filter(Boolean).join(' ');
@@ -675,23 +692,12 @@ function personalRows(d, mode) {
 
 // Afdrukken: eerst de melding dat de afdruk niet versleuteld is,
 // dan de regel `print` in het logboek, en pas daarna het afdrukvenster.
-// De afdrukweergave staat alleen open tussen de regel `print` en het sluiten
-// van het afdrukvenster (of het verlaten van het overzicht); anders geeft
-// afdrukken een leeg blad.
-export function allowPrint(on) {
-  document.body.classList.toggle('print-ok', on);
-}
-
-async function printNow() {
+async function printOverviewNow() {
   const ok = await app.printOverview(ui.overviewMode);
   if (!ok) return;
   ui.printAsk = false;
   render();
-  if (app.state.work.sub !== 'overview' || !openPatient()) return;
-  allowPrint(true);
-  globalThis.addEventListener('afterprint', () => allowPrint(false), { once: true });
-  app.armPicker();   // het afdrukvenster kan de app naar de achtergrond sturen
-  globalThis.print();   // de uitzondering vervalt vanzelf na PICKER_ARM_MS
+  if (openPatient()) openPrintDialog('overview');
 }
 
 export function overviewScreen() {
@@ -718,8 +724,7 @@ export function overviewScreen() {
       el('section', { class: 'card' }, kvStack(personalRows(d, mode))),
       overviewPart('dossier.hypersensitivities', parts.hyp, k('overview.closed'), mode),
       overviewPart('dossier.episodes', parts.eps, mode === 'full' ? k('overview.closed') : k('overview.closedFlagged'), mode),
-      el('h3', {}, t('overview.medication')),
-      el('p', { class: 'muted nothing' }, t('overview.nothing')),
+      medicationPart(),
       el('p', { class: 'print-only print-foot' }, t('overview.printFoot', { number: d.number })),
       el('div', { class: 'no-print' },
         ui.printAsk
@@ -728,7 +733,7 @@ export function overviewScreen() {
             el('p', {}, t('overview.warnText')),
             el('div', { class: 'pair' },
               button(t('common.cancel'), () => { ui.printAsk = false; render(); }, 'secondary'),
-              button(t('overview.print'), printNow, 'primary')))
+              button(t('overview.print'), printOverviewNow, 'primary')))
           : button(t('overview.printOrPdf'), () => { ui.printAsk = true; app.say(null); render(); }, 'primary')),
     ],
     navbar: true,

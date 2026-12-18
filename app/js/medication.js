@@ -15,14 +15,16 @@
 // eenheid. Alleen de gegevens, in verwerkte vorm.
 // De omschrijvingen staan in i18n/nl.js.
 //
-// De app rekent alleen de hoeveelheid uit (dosering × duur, niet afgerond,
-// besluit V2), nooit de dosis: geen doseeradvies of medicatiebewaking (MDR).
+// De app rekent alleen de hoeveelheid uit (dosering × duur, naar boven
+// afgerond op hele stuks), nooit de dosis: geen doseeradvies of medicatiebewaking (MDR).
 // Alleen verzonnen voorbeelden in code, tests en documentatie (CLAUDE.md §1).
 import { t } from './i18n.js';
 import { CURRENT, codes, entry, text as naslagText } from './naslag.js';
 import {
   own, isDataObject as isObject, readText, readDate, readRef, readAmount, readWhole, readVersion, addDays, daysBetween, formatAmount,
 } from './fields.js';
+import { PATIENT_FIELDS, surname, initialsOf } from './patient.js';
+import { PRESCRIBER_KEYS } from './prescriber.js';
 
 // Gedeeld (fields.js); hier ook te importeren.
 export { formatAmount };
@@ -82,6 +84,10 @@ export const MAX_AMOUNT = 10000;
 export const MAX_QUANTITY = 100000;
 export const MAX_TIMES = 24;
 export const MAX_DURATION_DAYS = 366;
+// Verstrekkingsduur bij een afspraak zonder einddatum en zonder vorig recept.
+export const DEFAULT_DURATION_DAYS = 30;
+// De apotheek op het verzoek is een momentopname van die van de patiënt.
+const MAX_PHARMACY = PATIENT_FIELDS.find((f) => f.field === 'pharmacy').max;
 const MAX_SUBSTANCES = 20;
 export const DOSE_TYPES = Object.freeze(['frequency', 'dayparts']);
 // Tijdseenheden van de frequentie: een selectie uit NHG-Tabel 25 versie 12
@@ -114,11 +120,11 @@ const ERR = Object.freeze({
   decimalComma: k('med.error.decimalComma'),
   unitMismatch: k('med.error.unitMismatch'),
   whole: k('med.error.whole'),
-  maxPerDay: k('med.error.maxPerDay'),
-  maxNotAsNeeded: k('med.error.maxNotAsNeeded'),
+  durationPastEnd: k('med.error.durationPastEnd'),
   dayparts: k('med.error.dayparts'),
   unit: k('med.error.unit'),
   reasonRequired: k('med.error.reasonRequired'),
+  reasonOnPrescription: k('med.error.reasonOnPrescription'),
   reasonNotAllowed: k('med.error.reasonNotAllowed'),
   reasonText: k('med.error.reasonText'),
   notWhenStopped: k('med.error.notWhenStopped'),
@@ -255,22 +261,13 @@ function readDose(c, src) {
     if (!partErrors && !DAYPARTS.some((p) => out[p] !== undefined)) c.fail('dose.dayparts', ERR.dayparts);
   }
   c.unit(out, src, { path: 'dose.unit' });
-  const asNeeded = own(src, 'as_needed') === true;
-  if (asNeeded) {
+  if (own(src, 'as_needed') === true) {
     out.as_needed = true;
-    c.amount(out, src, 'max_per_day', MAX_AMOUNT, { required: true, path: 'dose.max_per_day' });
-    if (c.errors['dose.max_per_day'] === ERR.required) c.errors['dose.max_per_day'] = ERR.maxPerDay;
-    // Samenhang van de invoer, geen medisch maximum: één gift (bij dagdelen
-    // elk ingevuld dagdeel) past binnen het eigen maximum per dag.
-    const gifts = type === 'frequency' ? [out.amount] : DAYPARTS.map((p) => out[p]);
-    if (out.max_per_day !== undefined && gifts.some((g) => g !== undefined && g > out.max_per_day)) {
-      c.fail('dose.max_per_day', ERR.maxPerDay);
-    }
-  } else {
-    const max = own(src, 'max_per_day');
-    if (max !== undefined && max !== null && max !== '') c.fail('dose.max_per_day', ERR.maxNotAsNeeded);
+    if (own(src, 'show_max') === true) out.show_max = true;
   }
-  // Velden van de andere soort dosering vallen weg (alleen de eigen worden gelezen).
+  // Velden van de andere soort dosering vallen weg (alleen de eigen worden
+  // gelezen). Ook `max_per_day` uit afspraken tot app 0.9.6: het maximum
+  // volgt nu uit de dosering, zodat oude back-ups terug te zetten blijven.
   return out;
 }
 
@@ -380,7 +377,8 @@ export function validateAgreement(input, ctx = {}) {
 // ctx.today begrenst de datum; ctx.agreement ({id, data, valid?}) is de
 // afspraak: zelfde patiënt en behandeling, niet gestaakt, zelf geldig volgens
 // validateAgreement (met dosering), en dezelfde eenheid (met tabelversie) als
-// de dosering.
+// de dosering. Bij een stof waarvoor de wet de reden op het recept eist
+// (`product.reason_required`), moet `reason_on_prescription` aan staan.
 export function validateRequest(input, ctx = {}) {
   const src = isObject(input) ? input : {};
   const c = new Collector();
@@ -389,11 +387,18 @@ export function validateRequest(input, ctx = {}) {
   c.uuid(out, src, 'treatment_id', { required: true });
   c.uuid(out, src, 'agreement_id', { required: true });
   c.date(out, src, 'request_date', { required: true });
+  c.whole(out, src, 'request_seq', 1, Number.MAX_SAFE_INTEGER);
   if (ctx.today && out.request_date && out.request_date > ctx.today) c.fail('request_date', ERR.requestFuture);
   c.amount(out, src, 'quantity', MAX_QUANTITY, { required: true });
+  // Een nieuw verzoek (met ctx.today) vraagt hele stuks; opgeslagen
+  // verzoeken met decimalen blijven leesbaar.
+  if (ctx.today && out.quantity !== undefined && !Number.isInteger(out.quantity)) c.fail('quantity', ERR.whole);
   c.unit(out, src);
   c.whole(out, src, 'duration_days', 1, MAX_DURATION_DAYS);
+  if (Number.isSafeInteger(ctx.maxDays) && out.duration_days > ctx.maxDays) c.fail('duration_days', ERR.durationPastEnd);
+  c.text(out, src, 'pharmacy', MAX_PHARMACY);
   c.text(out, src, 'pharmacy_note', 200);
+  if (own(src, 'reason_on_prescription') === true) out.reason_on_prescription = true;
   if (out.agreement_id && ctx.agreement !== undefined) {
     const a = ctx.agreement;
     if (!a || a.id !== out.agreement_id || !isObject(a.data)
@@ -410,10 +415,15 @@ export function validateRequest(input, ctx = {}) {
       const checked = a.valid === false ? null : validateAgreement(a.data).data;
       if (!checked || !checked.dose) {
         c.fail('agreement_id', ERR.agreementUnreadable);
-      } else if (out.unit && (checked.dose.unit !== out.unit || checked.dose.unit_version !== out.unit_version)) {
-        // Zelfde eenheid als de dosering, zodat de hoeveelheid en de
-        // berekening over hetzelfde gaan.
-        c.fail('unit', ERR.unitMismatch);
+      } else {
+        if (out.unit && (checked.dose.unit !== out.unit || checked.dose.unit_version !== out.unit_version)) {
+          // Zelfde eenheid als de dosering, zodat de hoeveelheid en de
+          // berekening over hetzelfde gaan.
+          c.fail('unit', ERR.unitMismatch);
+        }
+        if (checked.product && checked.product.reason_required && !out.reason_on_prescription) {
+          c.fail('reason_on_prescription', ERR.reasonOnPrescription);
+        }
       }
     }
   }
@@ -460,6 +470,47 @@ export function firstRequestFor(agreementId, items) {
   return requests.slice().sort((a, b) => (date(a) && date(b) ? date(a).localeCompare(date(b)) : date(a) ? -1 : date(b) ? 1 : 0))[0];
 }
 
+// Volgorde van verstrekkingsverzoeken, oudste eerst: op receptdatum, dan op
+// volgnummer. De volgorde in het geheugen telt niet: na ontgrendelen worden
+// records op id ingelezen. Verzoeken zonder volgnummer (vóór app 0.9.7)
+// komen bij gelijke datum eerst, onderling op id.
+export function compareRequests(a, b) {
+  return (a.data.request_date || '').localeCompare(b.data.request_date || '')
+    || (a.data.request_seq || 0) - (b.data.request_seq || 0)
+    || a.id.localeCompare(b.id);
+}
+
+// Het volgnummer voor het volgende verzoek van een patiënt: één hoger dan
+// het hoogste tot nu toe.
+export function nextRequestSeq(patientId, items) {
+  let max = 0;
+  for (const it of items || []) {
+    if (it && it.kind === REQUEST_KIND && isObject(it.data) && it.data.patient_id === patientId && Number.isSafeInteger(it.data.request_seq)) {
+      max = Math.max(max, it.data.request_seq);
+    }
+  }
+  return max + 1;
+}
+
+// Het laatste verstrekkingsverzoek van een behandeling (over alle afspraken
+// in de keten), of null: de waarden van het vorige recept bij herhalen.
+export function lastRequestFor(treatmentId, items) {
+  let last = null;
+  for (const it of items || []) {
+    if (!it || it.kind !== REQUEST_KIND || it.valid === false || !isObject(it.data) || it.data.treatment_id !== treatmentId) continue;
+    if (!last || compareRequests(it, last) > 0) last = it;
+  }
+  return last;
+}
+
+// De afspraak die bij herhalen een recept krijgt: van een actuele
+// behandeling die van vandaag, van een geplande de eerstvolgende. null bij
+// een gestopte, beëindigde of kapotte behandeling.
+export function repeatAgreement(group, today) {
+  const state = treatmentState(group, today);
+  return state === 'active' || state === 'planned' ? focusAgreement(group, today) : null;
+}
+
 // --- Gebruiksvoorschrift en hoeveelheid -------------------------------------------------------
 
 // De dosering als zin ("2 maal daags 1 tablet"), of '' zolang de dosering
@@ -472,7 +523,12 @@ function doseComplete(dose) {
   return false;
 }
 
-export function doseText(dose) {
+// `maxPerDay`: altijd "ten hoogste … per etmaal" erachter (Opiumwetrecept);
+// anders alleen bij zo nodig met `show_max` het maximum per periode.
+// `short`: "z.n." in plaats van "zo nodig", voor een korte regel.
+// `inWords`: het maximum ook in letters ("4 (vier)"), zoals op het
+// Opiumwetblad naast de hoeveelheid.
+export function doseText(dose, { maxPerDay = false, short = false, inWords = false } = {}) {
   if (!isObject(dose)) return '';
   const many = (n) => n > 1;
   let text;
@@ -493,20 +549,44 @@ export function doseText(dose) {
   } else {
     return '';
   }
-  if (dose.as_needed && dose.max_per_day) {
-    return t('med.dose.asNeeded', {
-      dose: text, max: formatAmount(dose.max_per_day), unit: unitText(dose.unit, dose.unit_version, many(dose.max_per_day)),
-    });
-  }
-  return text;
+  if (dose.as_needed) text = t(short ? k('med.dose.asNeededShort') : k('med.dose.asNeeded'), { dose: text });
+  const max = maxPerDay ? { amount: maxPerDose(dose), per: k('med.max.per.etmaal') }
+    : dose.as_needed && dose.show_max ? { amount: maxPerDose(dose), per: MAX_PER[dose.type === 'dayparts' ? 'day' : dose.per] }
+      : null;
+  if (!max || !max.amount || !max.per) return text;
+  return t('med.dose.max', {
+    dose: text, max: inWords ? amountWithWords(max.amount) : formatAmount(max.amount),
+    unit: unitText(dose.unit, dose.unit_version, many(max.amount)), per: t(max.per),
+  });
+}
+
+// "20 (twintig)"; zonder letters als het geen geheel getal is.
+export function amountWithWords(n) {
+  const words = amountInWords(n);
+  return words ? t('rx.amountWords', { n: formatAmount(n), words }) : formatAmount(n);
+}
+
+const MAX_PER = Object.freeze({
+  day: k('med.max.per.day'), other_day: k('med.max.per.other_day'), week: k('med.max.per.week'), two_weeks: k('med.max.per.two_weeks'),
+  month: k('med.max.per.month'), three_months: k('med.max.per.three_months'), year: k('med.max.per.year'),
+});
+
+// Het maximum dat de dosering toestaat: aantal keer × per keer, of bij
+// dagdelen hun som. Per periode van de dosering; als bovengrens per etmaal
+// geldt hetzelfde getal, want de hele gift van een periode kan op één dag
+// vallen. null als de dosering niet volledig is.
+export function maxPerDose(dose) {
+  if (!isObject(dose) || !doseComplete(dose)) return null;
+  const milli = (n) => Math.round(n * 1000);
+  if (dose.type === 'frequency') return milli(dose.amount) * dose.times / 1000;
+  return DAYPARTS.reduce((s, p) => s + (Number.isFinite(dose[p]) ? milli(dose[p]) : 0), 0) / 1000;
 }
 
 // Hoeveelheid per dag in duizendsten, als breuk {num, den}; null als het
-// niet te berekenen is. Bij 'zo nodig' het maximum per dag.
+// niet te berekenen is. Zo nodig telt als de volle dosering.
 function dailyMilli(dose) {
   if (!isObject(dose)) return null;
   const milli = (n) => Math.round(n * 1000);
-  if (dose.as_needed) return Number.isFinite(dose.max_per_day) ? { num: milli(dose.max_per_day), den: 1 } : null;
   if (dose.type === 'frequency') {
     const period = DOSE_PERIOD_TABLE[dose.per];
     if (!period || !period.days || !Number.isFinite(dose.amount) || !Number.isSafeInteger(dose.times)) return null;
@@ -525,22 +605,143 @@ export function dailyAmount(dose) {
   return d ? d.num / d.den / 1000 : null;
 }
 
-// Hoeveelheid voor `days` dagen: dosering × duur, niet afgerond,
-// in de eenheid van de dosering. null bij staken, zonder dosering, bij een
-// eenheid zonder G-Standaardeenheid of hoeveelheid (de arts vult zelf in), of
-// een ongeldige duur. Alleen bij 'per week' kan de uitkomst een breuk zijn;
-// die wordt op drie decimalen weergegeven. Ook null als de uitkomst niet in
-// een verstrekkingsverzoek past (0 na weergave, of meer dan MAX_QUANTITY):
-// dan vult de arts de hoeveelheid zelf in.
+// Hoeveelheid voor `days` dagen: dosering × duur, naar boven afgerond op
+// een geheel getal (ook bij een eenheid als milliliter: de apotheek telt in
+// hele eenheden), in de eenheid van de dosering. null bij staken, zonder
+// dosering, bij een eenheid zonder G-Standaardeenheid of hoeveelheid (de
+// arts vult zelf in), bij een ongeldige duur, en bij zo nodig: hoeveel er
+// nodig is, weet alleen de arts. Ook null als de uitkomst meer is dan
+// MAX_QUANTITY: dan vult de arts de hoeveelheid zelf in.
 export function quantityFor(dose, days) {
-  if (!isObject(dose) || !unitCountable(dose.unit, dose.unit_version)) return null;
+  if (!isObject(dose) || dose.as_needed || !unitCountable(dose.unit, dose.unit_version)) return null;
   if (!Number.isSafeInteger(days) || days < 1 || days > MAX_DURATION_DAYS) return null;
   const d = dailyMilli(dose);
   if (!d) return null;
-  const total = d.num * days;
-  const milli = total % d.den === 0 ? total / d.den : Math.round(total / d.den);
-  if (milli <= 0 || milli > MAX_QUANTITY * 1000) return null;
-  return milli / 1000;
+  const quantity = Math.ceil((d.num * days) / (d.den * 1000));
+  if (quantity <= 0 || quantity > MAX_QUANTITY) return null;
+  return quantity;
+}
+
+// De laatste gebruiksdag van een afspraak in haar keten: de einddatum, of
+// de dag vóór de ingangsdatum van een opvolger of geplande staking als die
+// eerder valt (effectivePeriods). Zonder keten de einddatum; null is
+// onbepaald.
+export function lastUseDay(group, agreement) {
+  const entry = group && !group.problem ? group.chain.find((e) => e.id === agreement.id) : null;
+  if (entry) return entry.to;
+  return isObject(agreement.data) && agreement.data.end_date ? agreement.data.end_date : null;
+}
+
+// Hoeveel dagen een recept bij een afspraak hooguit mag dekken, op `today`:
+// vanaf de ingangsdatum (of vandaag als de afspraak al loopt) tot en met
+// `lastDay`, en nooit meer dan MAX_DURATION_DAYS. 0 als er geen dag over is.
+export function durationLimit(agreement, today, lastDay) {
+  if (!isObject(agreement) || !agreement.start_date) return 0;
+  if (!lastDay) return MAX_DURATION_DAYS;
+  const from = agreement.start_date > today ? agreement.start_date : today;
+  return Math.max(0, Math.min(daysBetween(from, lastDay) + 1, MAX_DURATION_DAYS));
+}
+
+// De voorgestelde verstrekkingsduur bij een afspraak, op `today`:
+// - de duur van het vorige recept als die er is (herhaalrecept);
+// - anders bij een laatste gebruiksdag de dagen van de ingangsdatum tot en
+//   met die dag;
+// - anders DEFAULT_DURATION_DAYS.
+// Nooit voorbij `lastDay` (zie durationLimit). null als er geen dag over is
+// of de afspraak geen bruikbare datums heeft.
+export function proposedDuration(agreement, today, previousDays = null, lastDay = agreement && agreement.end_date) {
+  if (!isObject(agreement) || !agreement.start_date) return null;
+  const wanted = Number.isSafeInteger(previousDays) && previousDays >= 1 ? previousDays
+    : lastDay ? daysBetween(agreement.start_date, lastDay) + 1
+      : DEFAULT_DURATION_DAYS;
+  const days = Math.min(wanted, durationLimit(agreement, today, lastDay || null));
+  return days >= 1 ? days : null;
+}
+
+// Beginwaarden op het receptscherm: de voorgestelde verstrekkingsduur en de
+// hoeveelheid daarbij. Met een vorig recept (herhalen) diens duur, en bij
+// zo nodig diens hoeveelheid; zonder vorig recept blijft die bij zo nodig
+// leeg (de arts vult haar in). Leeg is ''.
+export function prescriptionStart(agreement, today, previous = null, lastDay = agreement.end_date) {
+  const prev = previous && isObject(previous.data) ? previous.data : null;
+  const days = proposedDuration(agreement, today, prev ? prev.duration_days : null, lastDay);
+  let quantity = null;
+  if (agreement.dose && agreement.dose.as_needed) quantity = prev && Number.isSafeInteger(prev.quantity) ? prev.quantity : null;
+  else if (days) quantity = quantityFor(agreement.dose, days);
+  return { days: days || '', quantity: quantity === null ? '' : quantity };
+}
+
+// --- Recept ------------------------------------------------------------------------------
+
+const ONES = ['', 'een', 'twee', 'drie', 'vier', 'vijf', 'zes', 'zeven', 'acht', 'negen',
+  'tien', 'elf', 'twaalf', 'dertien', 'veertien', 'vijftien', 'zestien', 'zeventien', 'achttien', 'negentien'];
+const TENS = ['', '', 'twintig', 'dertig', 'veertig', 'vijftig', 'zestig', 'zeventig', 'tachtig', 'negentig'];
+
+function belowHundred(n) {
+  if (n < 20) return ONES[n];
+  const unit = n % 10;
+  if (!unit) return TENS[Math.floor(n / 10)];
+  // Trema als "en" op een e volgt: tweeëntwintig, drieëndertig.
+  const and = ONES[unit].endsWith('e') ? 'ën' : 'en';
+  return ONES[unit] + and + TENS[Math.floor(n / 10)];
+}
+
+function belowThousand(n) {
+  const hundreds = Math.floor(n / 100);
+  const rest = belowHundred(n % 100);
+  if (!hundreds) return rest;
+  return (hundreds === 1 ? '' : ONES[hundreds]) + 'honderd' + rest;
+}
+
+// Een geheel getal van 1 tot en met MAX_QUANTITY in letters, zoals de
+// Opiumwet op het recept vraagt ("twintig", "honderdvijfentwintig",
+// "tweeduizend vijfhonderd"); na "duizend" een spatie (Taalunie). Een los
+// woord "een" krijgt accenten ("één", "duizend één"), zodat het niet als
+// lidwoord te lezen is; in een samenstelling ("eenentwintig") niet. null
+// voor iets anders.
+export function amountInWords(n) {
+  if (!Number.isSafeInteger(n) || n < 1 || n > MAX_QUANTITY) return null;
+  const thousands = Math.floor(n / 1000);
+  const rest = n % 1000 === 1 ? 'één' : belowThousand(n % 1000);
+  if (!thousands) return rest;
+  const head = (thousands === 1 ? '' : belowThousand(thousands)) + 'duizend';
+  return rest ? head + ' ' + rest : head;
+}
+
+// De gegevens die op een recept verplicht zijn en ontbreken, als veldnamen
+// van patiënt en voorschrijver; leeg als alles er is. Een recept zonder deze
+// gegevens wordt geweigerd, daarom gaat het receptscherm dan niet open.
+// `patient` en `prescriber` zijn de gelezen gegevens (readPatient,
+// readPrescriber).
+export function prescriptionBlockers(patient, prescriber) {
+  const p = isObject(patient) ? patient : {};
+  const v = isObject(prescriber) ? prescriber : {};
+  const filled = (value) => typeof value === 'string' && value !== '';
+  const patientMissing = [
+    ['family_name', surname(p)], ['initials', initialsOf(p)], ['birth_date', p.birth_date],
+    ['address', p.address], ['postcode', p.postcode], ['city', p.city],
+  ].filter(([, value]) => !filled(value)).map(([field]) => field);
+  return { patient: patientMissing, prescriber: PRESCRIBER_KEYS.filter((key) => !filled(v[key])) };
+}
+
+// Hoeveel middelen samen op één gewoon blad passen, met kop, patiënt en
+// handtekening op hetzelfde A4. Gemeten in Chromium (afdrukweergave) met het
+// slechtste geval: naam en reden van 200 tekens, zo nodig met maximum, een
+// herdruk. Bij 4 viel de onderkant van het blad weg; het blad snijdt af
+// (overflow: hidden) in plaats van door te lopen naar een volgende pagina.
+export const LINES_PER_SHEET = 3;
+
+// Verdeelt de regels van één recept over bladen: gewone middelen samen,
+// per LINES_PER_SHEET; elk Opiumwetmiddel op een eigen blad (Opiumwetbesluit
+// art. 3 lid 1). `isOpium(line)` zegt of een regel onder de Opiumwet valt.
+// Uitkomst: [{opium, lines}], eerst de gewone bladen, in de volgorde van
+// de regels.
+export function planSheets(lines, isOpium) {
+  const plain = lines.filter((line) => !isOpium(line));
+  const sheets = [];
+  for (let i = 0; i < plain.length; i += LINES_PER_SHEET) sheets.push({ opium: false, lines: plain.slice(i, i + LINES_PER_SHEET) });
+  for (const line of lines) if (isOpium(line)) sheets.push({ opium: true, lines: [line] });
+  return sheets;
 }
 
 // --- Effectieve periode ----------------------------------------------------------------

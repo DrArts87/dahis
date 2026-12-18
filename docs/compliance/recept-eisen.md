@@ -1,7 +1,8 @@
 # Toets: eisen aan een recept (fase 3, F0)
 
-Status: besloten (2026-12-12): K1–K7, review (R1–R4) verwerkt; de
-proef met een apotheker (F5) volgt
+Status: besloten (2026-12-12): K1–K7, review (R1–R4) verwerkt; bijgewerkt
+na F4 (2026-12-17): K7 vervangen door een harde blokkade, het maximum per
+etmaal uit de dosering (#131); de proef met een apotheker (F5) volgt
 Hoort bij: [plan fase 3](../plans/2026-12-12-fase-3-medicatie.md) (M2, V6,
 V11, U6–U8), [plan F0](../plans/2026-12-12-f0-recepteisen.md); issue #54
 Bronnen: zie *Bronnen* onderaan. Gelezen op 2026-12-12 in de geldende versie
@@ -59,10 +60,10 @@ het papier, nooit in een logregel (formaat §8).
 | A1 | Voorschrijver bevoegd, met naam en werkadres | Gmw art. 1 pp; Wet BIG art. 36 lid 14 | `prescriber`: alle tien velden (K6): naam, presentatierol, BIG, AGB, praktijk, adres, postcode, plaats, telefoon, e-mail | Kop van het recept met alle velden; test dat geen veld ontbreekt |
 | A2 | Gericht aan een terhandsteller | Gmw art. 1 pp, art. 61 lid 1 | De bekende apotheek van de patiënt (`patient`), anders niets (V9) | Apotheek op het recept als ingevuld; leeg blijft leeg |
 | A3 | Geneesmiddel met stofnaam of merknaam | Gmw art. 1 pp | Productnaam en werkzame stoffen uit de naslag (M3); vrije tekst gemarkeerd als *niet gecodeerd* (V7) | Naam groot op het recept; vrije tekst gemarkeerd als *niet gecodeerd* (V7) |
-| A4 | Hoeveelheid | Gmw art. 1 pp | Verstrekkingsverzoek: hoeveelheid met eenheid (M4, voorzet dosering × duur, V2) | Hoeveelheid met eenheid; bij een Opiumwetrecept ook B4 |
+| A4 | Hoeveelheid | Gmw art. 1 pp | Verstrekkingsverzoek: hoeveelheid met eenheid (M4, voorzet dosering × duur, V2), op elk recept een geheel getal (plan F4, P5). De voorzet wordt naar boven afgerond; bij zo nodig blijft de hoeveelheid leeg en moet de arts haar invullen | Hoeveelheid met eenheid; bij een Opiumwetrecept ook B4; tests voor afronden, zo nodig en een decimaal getal |
 | A5 | Sterkte | Gmw art. 1 pp | Bij het middel (uit de naam afgeleid, aanpasbaar; M3) | Sterkte bij de naam |
 | A6 | Wijze van gebruik | Gmw art. 1 pp | Gebruiksvoorschrift uit de gestructureerde dosering (M4, V1) | Leesbare tekst per soort dosering; tests |
-| A7 | Patiënt te identificeren | Gmw art. 1 pp | Uit `patient`, per gegeven: naam (geslachtsnaam met voorvoegsels volgens het naamgebruik), geboortedatum, adres (straat en huisnummer, postcode) en woonplaats; geen patiëntnummer (V5). Ontbreekt een van deze gegevens, dan waarschuwt de app vóór het afdrukken welk gegeven ontbreekt; afdrukken blijft mogelijk (K7) | Elk gegeven op het recept; geen patiëntnummer; test met een dossier zonder adres of woonplaats: waarschuwing met het ontbrekende gegeven, daarna afdrukken mogelijk |
+| A7 | Patiënt te identificeren | Gmw art. 1 pp | Uit `patient`, per gegeven: naam (geslachtsnaam met voorvoegsels volgens het naamgebruik), geboortedatum, adres (straat en huisnummer, postcode) en woonplaats; geen patiëntnummer (V5). Ontbreekt een van deze gegevens, dan gaat het receptscherm niet open en noemt de app wat ontbreekt (harde blokkade, plan F4; vervangt K7) | Elk gegeven op het recept; geen patiëntnummer; test met een dossier zonder adres of woonplaats: blokkade met het ontbrekende gegeven, geen receptscherm |
 | A8 | Ondertekend (of met een code beveiligd) | Gmw art. 1 pp | Afgedrukte handtekening uit `signature` (V6); optioneel een lege regel (M2). Oordeel apotheker in F5 (K1) | Handtekening of lege regel; keuze per afdruk |
 | A9 | Datum | (praktijk; de datum van ondertekening is voor het Opiumwetrecept verplicht, B3) | Datum van het verstrekkingsverzoek | Datum op elk recept; herdruk zie A12 |
 | A10 | Herhalen alleen zo vaak als op het recept staat | Besluit Gmw art. 6 lid 1 | Dahis zet geen herhalingen op een recept; een herhaalrecept is een nieuw recept (M12) | Geen herhaalregel op een gewoon recept. Let op: anticonceptiva en insuline worden ook zonder vermelding herhaald, tenzij "slechts eenmaal" op het recept staat (Besluit art. 6 lid 2, Regeling art. 6.8); Dahis doet daar niets mee |
@@ -126,8 +127,8 @@ naslag (lijst I en de tien stoffen van lijst II). Bij die middelen is het
 | B3 | Ondertekend, met de datum van ondertekening | art. 3 lid 2 | Handtekening volgens V6 (K1) met "Datum ondertekening": de datum van deze afdruk (bij een eerste afdruk gelijk aan de receptdatum, bij een herdruk de herdrukdatum, A12). Plan B na afwijzing in F5: lege regel om te tekenen en een lege plek voor de datum, met de hand in te vullen | Datum bij de handtekening; herdruk op een latere dag (A12) |
 | B4 | Naam van het middel en de hoeveelheid **voluit in letters** | art. 3 lid 2 b | Hoeveelheid in cijfers én letters, bijvoorbeeld "30 (dertig) tabletten"; alleen een geheel getal, de arts rondt af (K3) | Getal naar Nederlandse tekst, tests over grenzen; geen decimaal getal toegestaan |
 | B5 | Voorschrijver: naam en voorletters, adres, woonplaats, telefoonnummer | art. 3 lid 2 a | `prescriber` (alle velden, K6) | Als A1 |
-| B6 | Patiënt: naam en voorletters, adres, woonplaats | art. 3 lid 3 a | Per gegeven: geslachtsnaam (als A7), **voorletters** (afgeleid uit de voornamen, of het veld voorletters), adres en **woonplaats**. Ontbreekt een van deze gegevens, dan waarschuwt de app vóór het afdrukken welk gegeven ontbreekt; afdrukken blijft mogelijk (K7) | Voorletters en woonplaats apart getest; afleiden van voorletters uit voornamen; test met een dossier zonder voorletters of voornamen: waarschuwing, daarna afdrukken mogelijk |
-| B7 | Wijze van gebruik met de **per etmaal ten hoogste te gebruiken hoeveelheid** | art. 3 lid 3 b | Maximum per etmaal verplicht, ook bij een vaste dosering (K3) | Veld verplicht bij het kenmerk; op het recept |
+| B6 | Patiënt: naam en voorletters, adres, woonplaats | art. 3 lid 3 a | Per gegeven: geslachtsnaam (als A7), **voorletters** (afgeleid uit de voornamen, of het veld voorletters), adres en **woonplaats**. Ontbreekt een van deze gegevens, dan gaat het receptscherm niet open en noemt de app wat ontbreekt (als A7) | Voorletters en woonplaats apart getest; afleiden van voorletters uit voornamen; test met een dossier zonder voorletters of voornamen: blokkade |
+| B7 | Wijze van gebruik met de **per etmaal ten hoogste te gebruiken hoeveelheid** | art. 3 lid 3 b | Altijd op het Opiumwetrecept, ook bij een vaste dosering (K3). Het maximum volgt uit de dosering: aantal keer × per keer, of de som van de dagdelen; het wordt niet apart ingevuld of opgeslagen (#131, plan F4 P2) | Op het Opiumwetblad, ook in letters ("4 (vier) tabletten per etmaal"); tests |
 | B8 | Toegelaten aantal herhalingen, **voluit in letters** | art. 3 lid 3 c | "Herhalingen: geen" (K3) | Op elk Opiumwetrecept |
 | – | "in manu medici" | art. 3 lid 4 | Niet van toepassing (de voorschrijver levert niet zelf af) | – |
 
@@ -144,7 +145,7 @@ uit het record `patient` en zijn op het recept niet met de hand te wijzigen.
 | K4 | Reden van voorschrijven bij de 23 stoffen | De lijst zit in de app. Het vinkje staat standaard uit en is aan te vinken; bij de 23 stoffen altijd aan en niet uit te zetten, met de uitleg "wettelijk verplicht" (aangescherpt na review R1). Een Opiumwetrecept met een middel buiten de lijst volgt de standaard; de wet eist daar geen reden (review R4). Administratieve wettelijke eis, geen klinische beslisondersteuning (MDR-toets) |
 | K5 | Herdruk | "Herdruk, vervangt het recept van ‹datum›", naast V8; de handtekening volgt K1 |
 | K6 | Gegevens van de voorschrijver | Alle tien velden op het recept; meer dan de wet vraagt, zodat de apotheek alles kan vinden |
-| K7 | Ontbrekend verplicht patiëntgegeven (review R2) | Een waarschuwing vóór het afdrukken die het ontbrekende gegeven noemt; geen harde blokkade, afdrukken blijft mogelijk. De arts blijft verantwoordelijk voor een volledig recept |
+| K7 | Ontbrekend verplicht patiëntgegeven (review R2) | **Vervangen (gebruiker, 2026-12-17, plan F4):** een harde blokkade. Het receptscherm gaat niet open als van de patiënt naam, voorletters, geboortedatum, adres, postcode of woonplaats ontbreekt, of als de gegevens van de voorschrijver onvolledig zijn; de melding noemt wat ontbreekt. Reden: een onvolledig recept wordt geweigerd, beter vooraf aanvullen. Eerder: een waarschuwing, afdrukken bleef mogelijk |
 
 ## Zachte normen
 

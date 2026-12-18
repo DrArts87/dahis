@@ -79,9 +79,15 @@ per functie:
   staat de reden altijd op het recept. Een administratieve wettelijke eis;
   de app koppelt niets aan gegevens van de patiënt en geeft geen melding over
   de keuze van het middel.
-- **Waarschuwing bij een ontbrekend patiëntgegeven** (K7): controleert of
-  naam, adres en woonplaats zijn ingevuld; een volledigheidscontrole, geen
-  medische bewerking.
+- **Blokkade bij een ontbrekend verplicht gegeven** (K7, in F4 een harde
+  blokkade): controleert of naam, voorletters, geboortedatum, adres,
+  postcode en woonplaats van de patiënt en de gegevens van de voorschrijver
+  zijn ingevuld; een volledigheidscontrole, geen medische bewerking.
+- **Maximum per etmaal op het recept** (#131, F4): aantal keer × per keer
+  uit de dosering die de arts koos, als vormeis van het Opiumwetrecept
+  (art. 3) of op verzoek van de arts bij zo nodig. Dezelfde soort rekensom
+  als de hoeveelheid hierboven; geen controle van de dosering tegen een
+  maximum.
 - **Overgevoeligheden** staan bovenaan het overzicht en het receptscherm,
   zonder koppeling met het gekozen middel (M8): vastleggen en tonen.
 

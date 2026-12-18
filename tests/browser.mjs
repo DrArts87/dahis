@@ -23,8 +23,9 @@ import { doseText } from '../app/js/medication.js';
 import { bindViews, ui } from '../app/js/views/context.js';
 import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
+import { prescriptionSheets, signatureDrawable, signaturesDrawn } from '../app/js/views/rxsheet.js';
 import { sinceOrFrom } from '../app/js/views/common.js';
-import { dossierScreen, itemFormScreen, itemScreen, versionsScreen } from '../app/js/views/dossier.js';
+import { dossierScreen, itemFormScreen, itemScreen, overviewScreen, versionsScreen } from '../app/js/views/dossier.js';
 
 const PASSWORD = 'correct paard batterij nietje';
 const PASSWORD2 = 'een heel ander wachtwoord 2';
@@ -601,6 +602,7 @@ const MED_PATIENT = Object.freeze({ family_name: 'Testpersoon', initials: 'C.', 
 const MED_HYP = Object.freeze({ agent: 'Testmiddel A', reaction: 'Proefreactie', severity: '3', source: 'Proefbron', start_date: '2019-02-03', attention: true });
 const MED_B = Object.freeze({ source: 'free', name: 'Proefmiddel B 10 mg, tabletten' });
 const MED_C = Object.freeze({ source: 'free', name: 'Proefmiddel C 5 mg, tabletten' });
+const MED_O = Object.freeze({ source: 'free', name: 'Proefmiddel O 5 mg, tabletten', opium: true });
 const doseTimes = (times) => ({ type: 'frequency', amount: 1, times, per: 'day', unit: 'T' });
 
 function medDevice(label) {
@@ -863,15 +865,21 @@ test('medicatie op het scherm: de voorvertoning van de dosering blijft leeg tot 
     assert(preview() === '', 'aantal keer weer leeg: ' + preview());
     assert(!box.textContent.includes('null'), 'nergens null');
     type('med-times', '3');
-    // Zo nodig: de voorvertoning toont alleen wat opslaan ook aanneemt.
+    assert(!box.querySelector('#med-show_max'), 'ten hoogste alleen bij zo nodig');
+    // Zo nodig: geen apart maximum; het vinkje zet het maximum uit de dosering erachter.
     app.setWorkField('med-as_needed', 'true');
     box.replaceChildren(screenOf().node);
     await Promise.resolve();
-    assert(preview() === '', 'zo nodig zonder maximum: ' + preview());
-    type('med-max', '1');
-    assert(preview() === '', 'maximum kleiner dan één gift: ' + preview());
-    type('med-max', '6');
-    assert(preview().startsWith('Op het overzicht: zo nodig 3 maal daags 2 ') && preview().includes('maximaal 6 '), 'zo nodig met maximum: ' + preview());
+    assert(!box.querySelector('#med-max'), 'geen vak voor een maximum');
+    type('med-amount', '2');
+    assert(preview() === 'Op het overzicht: zo nodig 3 maal daags 2 tabletten.', 'zo nodig: ' + preview());
+    const showMax = box.querySelector('#med-show_max');
+    assert(showMax && !showMax.checked, 'vinkje ten hoogste, standaard uit');
+    app.setWorkField('med-show_max', 'true');
+    box.replaceChildren(screenOf().node);
+    await Promise.resolve();
+    type('med-amount', '2');
+    assert(preview() === 'Op het overzicht: zo nodig 3 maal daags 2 tabletten, ten hoogste 6 tabletten per dag.', 'met ten hoogste: ' + preview());
   } finally {
     box.remove();
     await medicationCleanup(dev, app);
@@ -1231,3 +1239,304 @@ if (new URLSearchParams(location.search).get('alleen') === 'hulp') {
 } else {
   runAll();
 }
+
+test('recept op het scherm: blokkade, voorstel, verbonden duur en hoeveelheid, receptgegevens', async () => {
+  const { dev, app, episodeId } = await medicationSession('recept-scherm');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    // Zonder adres: de afspraak wordt opgeslagen, het receptscherm gaat niet open.
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Opslaan met recept', 'knop bij nieuw');
+    assert(await app.saveAgreement({ product: MED_B, dose: doseTimes(3), episode_id: episodeId, start_date: MED_TODAY }, { prescription: true }), 'opgeslagen');
+    let screen = screenOf();
+    has(screen, 'Recept maken kan nog niet', 'blokkade');
+    has(screen, 'Patiënt: Adres (straat en huisnummer)', 'wat ontbreekt');
+    has(screen, 'Patiënt: Plaats', 'wat ontbreekt');
+    has(screen, 'De afspraak is opgeslagen', 'afspraak bewaard');
+    const patientId = app.state.openPatientId;
+    assert(await app.updatePatient(patientId, Object.assign({}, MED_PATIENT, { address: 'Proefstraat 3', postcode: '9999 ZZ', city: 'Teststad', pharmacy: 'Testapotheek' })), 'adres');
+    // Met adres: vaste duur van een week, 3 maal daags 1 = 21.
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    assert(await app.saveAgreement({
+      product: MED_C, dose: doseTimes(3), episode_id: episodeId, start_date: MED_TODAY, end_date: '2027-03-07',
+    }, { prescription: true }), 'opgeslagen met recept');
+    assert(app.state.work.sub === 'med-prescription', 'receptscherm');
+    box.replaceChildren(screenOf().node);
+    screen = { text: box.textContent.replace(/\s+/g, ' ') };
+    has(screen, 'Proefmiddel C 5 mg, tabletten', 'middel');
+    has(screen, 'Receptgegevens', 'kop');
+    has(screen, 'Geen overgevoeligheden', 'overgevoeligheden bovenaan het receptscherm');
+    has(screen, 'Reden op het recept: R96 · Proefepisode', 'reden');
+    has(screen, 'Afgedrukte handtekening', 'handtekening');
+    has(screen, 'De afdruk is niet versleuteld', 'melding');
+    const q = box.querySelector('#rx-q0');
+    const days = box.querySelector('#rx-days0');
+    assert(q.value === '21' && days.value === '7', 'voorstel: ' + q.value + ' / ' + days.value);
+    assert(box.querySelector('#rx-pharmacy').value === 'Testapotheek', 'apotheek van de patiënt');
+    days.value = '14';
+    days.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(app.state.medErrors['0.duration_days'] === 'med.error.durationPastEnd' && q.value === '21', 'voorbij de einddatum: meteen een fout, de hoeveelheid blijft');
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Langer dan de afspraak loopt.', 'fout op het scherm');
+    const days2 = box.querySelector('#rx-days0');
+    days2.value = '5';
+    days2.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(!app.state.medErrors['0.duration_days'] && box.querySelector('#rx-q0').value === '15', 'duur rekent de hoeveelheid opnieuw uit: ' + box.querySelector('#rx-q0').value);
+    assert(!box.querySelector('.rx-sheet'), 'nog geen blad');
+    // Zo nodig: geen voorstel voor de hoeveelheid, en de duur verandert haar niet.
+    app.showMedication();
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    assert(await app.saveAgreement({ product: MED_B, dose: Object.assign(doseTimes(3), { as_needed: true }), episode_id: episodeId, start_date: MED_TODAY }, { prescription: true }), 'zo nodig');
+    box.replaceChildren(screenOf().node);
+    const qn = box.querySelector('#rx-q0');
+    const dn = box.querySelector('#rx-days0');
+    assert(qn.value === '' && dn.value === '30', 'zo nodig: ' + qn.value + ' / ' + dn.value);
+    dn.value = '60';
+    dn.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(qn.value === '', 'zo nodig blijft leeg');
+    assert(!(await app.savePrescription({ lines: [{ quantity: '', duration_days: '60' }] })), 'leeg weigert');
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Vul de hoeveelheid in: bij zo nodig rekent de app die niet uit.', 'fout bij zo nodig');
+    assert(await app.savePrescription({ lines: [{ quantity: '20', duration_days: '60' }], pharmacy: 'Testapotheek' }), 'afdrukken');
+    box.replaceChildren(screenOf().node);
+    const sheet = box.querySelector('.rx-sheet');
+    assert(sheet && sheet.textContent.includes('Hoeveelheid: 20 tabletten'), 'blad na opslaan: ' + (sheet ? sheet.textContent : 'geen'));
+  } finally {
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});
+
+test('herhaalrecept op het scherm: kiezen, waarden van het vorige recept, één duur voor alle middelen', async () => {
+  const { dev, app, episodeId } = await medicationSession('herhaal');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    const patientId = app.state.openPatientId;
+    assert(await app.updatePatient(patientId, Object.assign({}, MED_PATIENT, { address: 'Proefstraat 3', postcode: '9999 ZZ', city: 'Teststad' })), 'adres');
+    const ids = [];
+    for (const [product, dose] of [[MED_B, doseTimes(1)], [MED_C, Object.assign(doseTimes(3), { as_needed: true })]]) {
+      app.showMedication();
+      assert(app.showMedForm('new'), 'formulier nieuw');
+      assert(await app.saveAgreement({ product, dose, episode_id: episodeId, start_date: MED_TODAY }), 'opgeslagen');
+      ids.push(app.state.medication.find((it) => it.data.product && it.data.product.name === product.name).id);
+    }
+    assert(app.openPrescription([ids[0]]), 'eerste recept');
+    assert(await app.savePrescription({ lines: [{ quantity: '60', duration_days: '60' }] }), 'vorig recept');
+    app.finishPrescription();
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Herhaalrecept', 'knop op het overzicht');
+    assert(app.showRepeat(), 'kiezen');
+    box.replaceChildren(screenOf().node);
+    let screen = { text: box.textContent.replace(/\s+/g, ' ') };
+    has(screen, 'laatste recept 01-03-2027, 60 tabletten', 'vorig recept');
+    has(screen, 'nog geen recept', 'zonder recept');
+    has(screen, 'Verder met 2 middelen', 'beide actueel, aangevinkt');
+    const second = box.querySelector('#rep-' + ids[1]);
+    second.checked = false;
+    second.dispatchEvent(new Event('change', { bubbles: true }));
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Verder met 1 middel', 'telt mee');
+    assert(app.repeatPrescription(ids), 'verder');
+    box.replaceChildren(screenOf().node);
+    screen = { text: box.textContent.replace(/\s+/g, ' ') };
+    has(screen, 'Was 60 tabletten, 60 dagen (01-03-2027).', 'vorige waarden');
+    assert(box.querySelector('#rx-q0').value === '60' && box.querySelector('#rx-days0').value === '60', 'waarden van het vorige recept');
+    assert(box.querySelector('#rx-q1').value === '' && box.querySelector('#rx-days1').value === '30', 'zo nodig zonder vorig recept');
+    const all = box.querySelector('#rx-all');
+    all.value = '90';
+    all.dispatchEvent(new Event('input', { bubbles: true }));
+    Array.from(box.querySelectorAll('button')).find((b) => b.textContent === 'Toepassen').click();
+    assert(box.querySelector('#rx-days0').value === '90' && box.querySelector('#rx-q0').value === '90', 'alles naar 90 dagen');
+    assert(box.querySelector('#rx-days1').value === '30' && box.querySelector('#rx-q1').value === '', 'zo nodig slaat het over');
+  } finally {
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});
+
+test('tabbladen Recepten: laatste tien, aanvinken en herhalen, opnieuw afdrukken in de behandeling', async () => {
+  const { dev, app, episodeId } = await medicationSession('recepten-tab');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    const patientId = app.state.openPatientId;
+    assert(await app.updatePatient(patientId, Object.assign({}, MED_PATIENT, { address: 'Proefstraat 3', postcode: '9999 ZZ', city: 'Teststad' })), 'adres');
+    const ids = [];
+    for (const product of [MED_B, MED_C]) {
+      app.showMedication();
+      assert(app.showMedForm('new'), 'formulier nieuw');
+      assert(await app.saveAgreement({ product, dose: doseTimes(1), episode_id: episodeId, start_date: MED_TODAY }), 'opgeslagen');
+      ids.push(app.state.medication.find((it) => it.data.product && it.data.product.name === product.name).id);
+    }
+    for (let n = 1; n <= 11; n++) {
+      assert(app.openPrescription([ids[n === 11 ? 1 : 0]]), 'recept ' + n);
+      assert(await app.savePrescription({ lines: [{ quantity: String(n), duration_days: String(n) }], pharmacy: 'Testapotheek' }), 'opslaan ' + n);
+      app.finishPrescription();
+    }
+    ui.medOverviewTab = 'requests';
+    box.replaceChildren(screenOf().node);
+    let screen = { text: box.textContent.replace(/\s+/g, ' ') };
+    has(screen, 'Geselecteerde herhalen (0)', 'knop');
+    has(screen, '01-03-2027 · 11 tabletten voor 11 dagen', 'nieuwste eerst');
+    has(screen, 'Alle tonen (11)', 'meer dan tien');
+    assert(box.querySelectorAll('.rx-list li').length === 10, 'de laatste tien');
+    const newest = app.patientRequests()[0];
+    const check = box.querySelector('#rxsel-' + newest.id);
+    check.checked = true;
+    check.dispatchEvent(new Event('change', { bubbles: true }));
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Geselecteerde herhalen (1)', 'telt mee');
+    // Eén recept per middel: een tweede recept van hetzelfde middel neemt de plaats in.
+    const [, tenth, ninth] = app.patientRequests();
+    const tick = (r) => {
+      const node = box.querySelector('#rxsel-' + r.id);
+      node.checked = true;
+      node.dispatchEvent(new Event('change', { bubbles: true }));
+      box.replaceChildren(screenOf().node);
+    };
+    tick(tenth);
+    has({ text: box.textContent }, 'Geselecteerde herhalen (2)', 'twee middelen samen');
+    tick(ninth);
+    has({ text: box.textContent }, 'Geselecteerde herhalen (2)', 'hetzelfde middel: het andere recept gaat uit');
+    assert(!box.querySelector('#rxsel-' + tenth.id).checked && box.querySelector('#rxsel-' + ninth.id).checked, 'alleen het laatst gekozen recept');
+    Array.from(box.querySelectorAll('button')).find((b) => b.textContent.startsWith('Alle tonen')).click();
+    box.replaceChildren(screenOf().node);
+    assert(box.querySelectorAll('.rx-list li').length === 11, 'alle recepten');
+    Array.from(box.querySelectorAll('button')).find((b) => b.textContent.startsWith('Geselecteerde herhalen')).click();
+    assert(app.state.work.sub === 'med-prescription' && app.state.medRx.repeat, 'herhaalrecept');
+    assert(app.state.medRx.agreementIds[0] === ids[1], 'de afspraak van het gekozen recept');
+    assert(app.state.medRx.agreementIds.length === 2 && app.state.medRx.previous[ids[0]] === ninth.id, 'het gekozen recept van het andere middel');
+    // Een tik op een recept: de behandeling, tab Recepten, met dat recept gekozen.
+    app.showMedication();
+    box.replaceChildren(screenOf().node);
+    box.querySelector('.rx-list li:nth-child(2) .row-btn').click();
+    assert(app.state.work.sub === 'med-treatment', 'behandeling');
+    box.replaceChildren(screenOf().node);
+    screen = { text: box.textContent.replace(/\s+/g, ' ') };
+    has(screen, 'Opnieuw afdrukken', 'knop');
+    has(screen, 'bij 1 maal daags 1 tablet', 'dosering');
+    const picked = box.querySelector('.row-btn[aria-pressed="true"]');
+    assert(picked && picked.textContent.includes('10 tabletten voor 10 dagen'), 'gekozen recept: ' + (picked ? picked.textContent : 'geen'));
+    assert(await app.reprintPrescription([ui.rxPick]), 'herdruk vastgelegd');
+    box.replaceChildren(screenOf().node);
+    const sheet = box.querySelector('.rx-sheet');
+    assert(sheet && sheet.textContent.includes('Herdruk, vervangt het recept van 01-03-2027'), 'herdrukblad');
+    assert(await signaturesDrawn(box), 'afdrukken wacht tot de handtekening getekend is');
+    assert(await signatureDrawable(), 'de handtekening is te tekenen');
+    const signature = app.state.signature;
+    try {
+      app.state.signature = Object.assign({}, signature, { png: 'AAAA' });
+      assert(!(await signatureDrawable()), 'een kapotte handtekening blokkeert het afdrukken');
+      box.replaceChildren(screenOf().node);
+      assert(!(await signaturesDrawn(box)), 'en ook op een getekend blad');
+    } finally {
+      app.state.signature = signature;
+    }
+    app.finishReprint();
+    ui.medTreatmentTab = 'agreements';
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent.replace(/\s+/g, ' ') }, 'Laatste recept01-03-2027 · 10 tabletten', 'bij de afspraak');
+  } finally {
+    ui.medOverviewTab = 'medication';
+    ui.medTreatmentTab = 'agreements';
+    ui.rxPick = null;
+    ui.rxAll = false;
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});
+
+test('dossieroverzicht: blok Medicatie met alleen de actuele middelen, de dosering kort', async () => {
+  const { dev, app, episodeId } = await medicationSession('overzicht-medicatie');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    app.showOverview();
+    box.replaceChildren(screenOf(overviewScreen).node);
+    const medPart = () => {
+      const heads = Array.from(box.querySelectorAll('h3'));
+      const h = heads.find((n) => n.textContent === 'Medicatie');
+      return h.nextElementSibling.textContent.replace(/\s+/g, ' ');
+    };
+    assert(medPart().includes('Niets vastgelegd.'), 'nog geen medicatie');
+    const start = async (product, dose, inputs = {}) => {
+      app.showMedication();
+      assert(app.showMedForm('new'), 'formulier nieuw');
+      assert(await app.saveAgreement(Object.assign({ product, dose, episode_id: episodeId, start_date: MED_TODAY }, inputs)), product.name);
+    };
+    await start(MED_B, doseTimes(1));
+    await start(MED_C, Object.assign(doseTimes(3), { as_needed: true }));
+    await start(MED_O, doseTimes(2), { start_date: '2027-04-01', confirm_start: '2027-04-01' });
+    app.showOverview();
+    box.replaceChildren(screenOf(overviewScreen).node);
+    const part = medPart();
+    assert(part.includes('Proefmiddel B 10 mg, tabletten') && part.includes('1 maal daags 1 tablet'), 'actueel: ' + part);
+    assert(part.includes('Proefmiddel C 5 mg, tabletten') && part.includes('z.n. 3 maal daags 1 tablet'), 'zo nodig kort: ' + part);
+    assert(!part.includes('Proefmiddel O'), 'gepland niet: ' + part);
+  } finally {
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});
+
+test('receptbladen: gewone middelen samen, Opiumwet op een eigen blad; herdruk met drie datums', async () => {
+  const { dev, app, episodeId } = await medicationSession('recept-blad');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  try {
+    const patientId = app.state.openPatientId;
+    assert(await app.updatePatient(patientId, Object.assign({}, MED_PATIENT, { address: 'Proefstraat 3', postcode: '9999 ZZ', city: 'Teststad' })), 'adres');
+    const ids = [];
+    for (const product of [MED_B, MED_O, MED_C]) {
+      app.showMedication();
+      assert(app.showMedForm('new'), 'formulier nieuw');
+      const dose = product === MED_O ? Object.assign(doseTimes(4), { as_needed: true }) : doseTimes(1);
+      assert(await app.saveAgreement({ product, dose, episode_id: episodeId, start_date: MED_TODAY }), 'opgeslagen');
+      ids.push(app.state.medication.filter((it) => it.data.product && it.data.product.name === product.name)[0].id);
+    }
+    app.openPrescription(ids);
+    const lines = [{ quantity: '30', duration_days: '30' }, { quantity: '20', duration_days: '5' }, { quantity: '30', duration_days: '30' }];
+    assert(await app.savePrescription({ lines, pharmacy: 'Testapotheek' }), 'afdrukken');
+    box.replaceChildren(screenOf().node);
+    const sheets = Array.from(box.querySelectorAll('.rx-sheet'), (node) => node.textContent.replace(/\s+/g, ' '));
+    assert(sheets.length === 2, 'twee bladen: ' + sheets.length);
+    const [plain, opium] = sheets;
+    has({ text: plain }, 'Proefmiddel B', 'gewoon blad');
+    has({ text: plain }, 'Proefmiddel C', 'gewoon blad');
+    has({ text: plain }, '2 van 2', 'teller per blad');
+    has({ text: plain }, 'Testapotheek', 'apotheek');
+    has({ text: plain }, 'Dahis · pagina 1 van 2', 'paginanummer');
+    hasNot({ text: plain }, 'Proefmiddel O', 'Opiumwet niet op het gewone blad');
+    hasNot({ text: plain }, 'Datum ondertekening', 'alleen op het Opiumwetblad');
+    has({ text: opium }, 'Opiumwetrecept (art. 3 Opiumwetbesluit)', 'label');
+    has({ text: opium }, 'Hoeveelheid: 20 (twintig) tabletten', 'in letters');
+    has({ text: opium }, 'ten hoogste 4 (vier) tabletten per etmaal', 'maximum per etmaal');
+    has({ text: opium }, 'Herhalingen: geen', 'herhalingen');
+    has({ text: opium }, 'Datum ondertekening: 01-03-2027', 'datum van ondertekening');
+    has({ text: opium }, 'Testpersoon', 'patiënt');
+    hasNot({ text: opium }, 'Proefmiddel B', 'één middel per blad');
+    assert(box.querySelectorAll('canvas.rx-sig').length === 2, 'handtekening op elk blad');
+    // Herdruk op een latere dag: de receptdatum blijft, ondertekend op de dag van de herdruk.
+    const printed = app.state.medRx.printed.map((id) => app.state.medication.find((it) => it.id === id));
+    const items = printed.map((request) => ({ agreement: app.agreementById(request.data.agreement_id), request }));
+    const again = prescriptionSheets(items, { signature: 'blank', reprintDate: '2027-03-04' });
+    const reprint = again.querySelector('.rx-sheet').textContent.replace(/\s+/g, ' ');
+    has({ text: reprint }, 'Datum 01-03-2027', 'receptdatum');
+    has({ text: reprint }, 'HERDRUK', 'kenmerk');
+    has({ text: reprint }, 'Herdruk, vervangt het recept van 01-03-2027 (herdrukt op 04-03-2027)', 'vervangt');
+    has({ text: reprint }, 'Datum ondertekening: ______________', 'lege regel: datum met de hand');
+    has({ text: reprint }, 'Recept · 01-03-2027 · herdruk 04-03-2027', 'voetregel');
+    assert(!again.querySelector('canvas.rx-sig'), 'lege regel: geen afgedrukte handtekening');
+  } finally {
+    box.remove();
+    await medicationCleanup(dev, app);
+  }
+});

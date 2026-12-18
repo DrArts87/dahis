@@ -8,8 +8,9 @@
 import * as V from '../vault.js';
 import { EPISODE_KIND, DOSSIER_SCHEMA, validateItem, isOpen } from '../dossier.js';
 import {
-  AGREEMENT_KIND, MEDICATION_SCHEMA, validateAgreement, effectivePeriods, focusAgreement, hasSuccessor,
-  sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, MED_ERR,
+  AGREEMENT_KIND, REQUEST_KIND, MEDICATION_SCHEMA, validateAgreement, validateRequest, effectivePeriods, focusAgreement, hasSuccessor,
+  sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, prescriptionBlockers, MED_ERR,
+  lastRequestFor, repeatAgreement, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
 } from '../medication.js';
 import { readDate } from '../fields.js';
 import { noMedForm } from './shared.js';
@@ -163,7 +164,8 @@ export class MedicationPart {
   // de toekomst: de bevestigde datum) en confirm_cancel (geplande afspraken
   // vervallen: de id's die het formulier toonde). Een bevestiging geldt alleen
   // voor wat de arts zag; na een andere datum moet ze opnieuw.
-  async saveAgreement(inputs) {
+  // `prescription`: na opslaan meteen het receptscherm (starten en wijzigen).
+  async saveAgreement(inputs, { prescription = false } = {}) {
     if (this.state.view !== 'ready') return false;
     const form = this.state.medForm;
     const patientId = this.state.openPatientId;
@@ -217,6 +219,11 @@ export class MedicationPart {
       if (episode) this.storeItems(saved.filter((it) => it.kind === EPISODE_KIND));
       this.storeMedication(saved.filter((it) => it.kind === AGREEMENT_KIND));
       const treatmentId = result.data.treatment_id;
+      if (prescription && (form.mode === 'new' || form.mode === 'change')) {
+        this.say(form.mode === 'change' ? 'med.changed' : 'med.saved');
+        this.openPrescription([saved[episode ? 1 : 0].id], { saved: true });
+        return;
+      }
       if (form.mode === 'correct') {
         this.showScreen('medication', 'med-treatment', Object.assign(noMedForm(), { medTreatmentId: treatmentId }));
         this.say('med.corrected');
@@ -294,6 +301,218 @@ export class MedicationPart {
     list.push({ id: id || 'nieuw', valid: true, data });
     const [group] = effectivePeriods(list);
     return Boolean(group) && group.problem === null;
+  }
+
+  // --- Recept ---------------------------------------------------------------
+
+  // De verplichte gegevens voor een recept die nog ontbreken (zie
+  // prescriptionBlockers), voor de geopende patiënt.
+  prescriptionBlockers() {
+    const patient = this.patientById(this.state.openPatientId);
+    return prescriptionBlockers(patient ? patient.data : null, this.state.prescriber);
+  }
+
+  // De laatste gebruiksdag van een afspraak in haar keten (zie lastUseDay).
+  lastUseDayOf(agreement) {
+    return lastUseDay(this.treatmentGroup(agreement.data.treatment_id), agreement);
+  }
+
+  // De verstrekkingsduur van een regel op het receptscherm ligt voorbij de
+  // laatste gebruiksdag: de fout meteen tonen, niet pas bij opslaan.
+  markDurationPastEnd(index, over) {
+    const key = index + '.duration_days';
+    const has = this.state.medErrors[key] === MED_ERR.durationPastEnd;
+    if (over === has) return;
+    const errors = Object.assign({}, this.state.medErrors);
+    if (over) errors[key] = MED_ERR.durationPastEnd; else delete errors[key];
+    this.set({ medErrors: errors });
+  }
+
+  // Afspraken waar een recept bij kan: geldig, van de geopende patiënt, met
+  // een dosering (niet gestopt of vervallen).
+  prescribable(agreementIds) {
+    const patientId = this.state.openPatientId;
+    const list = (Array.isArray(agreementIds) ? agreementIds : []).map((id) => this.agreementById(id));
+    const ok = list.length > 0 && new Set(agreementIds).size === list.length && list.every((a) => a && a.valid !== false
+      && a.data.patient_id === patientId && a.data.dose && a.data.stopped !== true && a.data.cancelled !== true);
+    return ok ? list : null;
+  }
+
+  // Het receptscherm, of de blokkade: ontbreekt een verplicht gegeven, dan
+  // gaat het scherm niet open en toont het medicatieoverzicht wat er
+  // ontbreekt (`saved`: de afspraak is net opgeslagen).
+  // `previous`: bij herhalen per afspraak-id het id van het vorige verzoek,
+  // waarvan het scherm de waarden overneemt.
+  openPrescription(agreementIds, { saved = false, repeat = false, previous = {} } = {}) {
+    if (!this.state.openPatientId || !this.prescribable(agreementIds)) return false;
+    if (!this.prescriptionAllowed(saved)) return false;
+    this.showScreen('medication', 'med-prescription', Object.assign(noMedForm(), {
+      medRx: { agreementIds: agreementIds.slice(), printed: null, repeat, previous: Object.assign({}, previous) },
+    }));
+    return true;
+  }
+
+  // Ontbreekt een verplicht gegeven, dan de blokkade op het
+  // medicatieoverzicht in plaats van een receptscherm.
+  prescriptionAllowed(saved = false) {
+    const blockers = this.prescriptionBlockers();
+    if (!blockers.patient.length && !blockers.prescriber.length) return true;
+    this.showMedication({ medBlocked: Object.assign({ saved }, blockers) });
+    return false;
+  }
+
+  // De afspraken die je kunt herhalen: per actuele of geplande behandeling
+  // één, met het vorige verzoek (of null).
+  repeatChoices() {
+    const today = this.today();
+    const out = [];
+    for (const group of this.medicationGroups()) {
+      const entry = repeatAgreement(group, today);
+      if (entry) out.push({ group, entry, previous: lastRequestFor(group.treatmentId, this.state.medication) });
+    }
+    return out;
+  }
+
+  // De lijst Herhaalrecept (eerst de blokkade als er iets ontbreekt).
+  showRepeat() {
+    if (this.state.view !== 'ready' || !this.state.openPatientId) return false;
+    if (!this.prescriptionAllowed()) return false;
+    this.showScreen('medication', 'med-repeat', noMedForm());
+    return true;
+  }
+
+  // Herhalen van de gekozen afspraken, met de waarden van het laatste recept
+  // van elke behandeling.
+  repeatPrescription(agreementIds) {
+    const ids = Array.isArray(agreementIds) ? agreementIds : [];
+    const choices = new Map(this.repeatChoices().map((c) => [c.entry.id, c]));
+    if (!ids.length || !ids.every((id) => choices.has(id))) return false;
+    const previous = {};
+    for (const id of ids) if (choices.get(id).previous) previous[id] = choices.get(id).previous.id;
+    return this.openPrescription(ids, { repeat: true, previous });
+  }
+
+  // Herhalen vanuit de lijst met recepten: per gekozen verzoek de afspraak
+  // die nu bij die behandeling geldt (of gepland is), met de waarden van dat
+  // verzoek. Een gestopt middel is niet te herhalen; twee verzoeken van
+  // dezelfde behandeling ook niet.
+  repeatRequests(requestIds) {
+    const ids = Array.isArray(requestIds) ? requestIds : [];
+    const choices = new Map(this.repeatChoices().map((c) => [c.group.treatmentId, c]));
+    const agreementIds = [];
+    const previous = {};
+    for (const id of ids) {
+      const request = this.state.medication.find((it) => it.id === id && it.kind === REQUEST_KIND && it.valid !== false);
+      const choice = request ? choices.get(request.data.treatment_id) : null;
+      if (!choice || previous[choice.entry.id]) return false;
+      agreementIds.push(choice.entry.id);
+      previous[choice.entry.id] = request.id;
+    }
+    if (!agreementIds.length) return false;
+    return this.openPrescription(agreementIds, { repeat: true, previous });
+  }
+
+  // Afdrukken op het receptscherm: per afspraak een verstrekkingsverzoek van
+  // vandaag, met in dezelfde transactie een regel `print` per verzoek (geen
+  // inhoud). `inputs`: lines (per afspraak quantity, duration_days en
+  // reason_on_prescription, in de volgorde van het scherm) en pharmacy.
+  // Fouten staan onder ‹volgnummer›.‹veld›. Daarna drukt het scherm af.
+  async savePrescription(inputs) {
+    if (this.state.view !== 'ready') return false;
+    const rx = this.state.medRx;
+    const patientId = this.state.openPatientId;
+    if (!rx || rx.printed || !patientId) return false;
+    const agreements = this.prescribable(rx.agreementIds);
+    if (!agreements) return this.rejectMed({ form: 'med.error.previous' });
+    const blockers = this.prescriptionBlockers();
+    if (blockers.patient.length || blockers.prescriber.length) {
+      this.showMedication({ medBlocked: Object.assign({ saved: false }, blockers) });
+      return false;
+    }
+    const src = inputs && typeof inputs === 'object' ? inputs : {};
+    const lines = Array.isArray(src.lines) ? src.lines : [];
+    const today = this.today();
+    const errors = {};
+    const items = [];
+    const seq = nextRequestSeq(patientId, this.state.medication);
+    agreements.forEach((a, i) => {
+      const line = lines[i] && typeof lines[i] === 'object' ? lines[i] : {};
+      const data = {
+        patient_id: patientId, treatment_id: a.data.treatment_id, agreement_id: a.id, request_date: today, request_seq: seq + i,
+        quantity: line.quantity, unit: a.data.dose.unit, unit_version: a.data.dose.unit_version, duration_days: line.duration_days,
+        pharmacy: src.pharmacy, reason_on_prescription: line.reason_on_prescription === true,
+      };
+      const maxDays = durationLimit(a.data, today, this.lastUseDayOf(a));
+      const r = validateRequest(data, { today, maxDays, agreement: { id: a.id, data: a.data, valid: a.valid } });
+      if (r.errors) for (const [key, error] of Object.entries(r.errors)) errors[i + '.' + key] = error;
+      else items.push({ id: V.uuid(), kind: REQUEST_KIND, data: r.data, schema: MEDICATION_SCHEMA });
+    });
+    if (Object.keys(errors).length) return this.rejectMed(errors);
+    const audit = items.map((it) => ({ action: 'print', kind: REQUEST_KIND, record_id: it.id, version: 1, patient_id: patientId }));
+    let ok = false;
+    const done = await this.guard(async (gen) => {
+      const tx = await this.queue.run(this.session, (store, s, now) => V.putRecordsTx(store, s, { items, now, audit }));
+      this.alive(gen);
+      const saved = tx.putRecords.map((r, i) => ({ id: r.id, version: r.version, kind: REQUEST_KIND, data: items[i].data }));
+      this.storeMedication(saved);
+      if (this.state.medRx !== rx) return;
+      this.set({ medRx: Object.assign({}, rx, { printed: saved.map((r) => r.id) }) });
+      ok = true;
+    });
+    return done && ok;
+  }
+
+  // Verstrekkingsverzoeken van de geopende patiënt (van één behandeling als
+  // `treatmentId` gegeven is), nieuwste eerst (compareRequests).
+  patientRequests(treatmentId = null) {
+    const patientId = this.state.openPatientId;
+    const list = this.state.medication.filter((it) => it.kind === REQUEST_KIND && it.valid !== false
+      && it.data.patient_id === patientId && (treatmentId === null || it.data.treatment_id === treatmentId));
+    return list.slice().sort((a, b) => compareRequests(b, a));
+  }
+
+  // Opnieuw afdrukken: geen nieuw verzoek, alleen de regel `print` bij elk
+  // verzoek met de versie die herdrukt wordt. Daarna staat het blad klaar
+  // (medReprint) met vandaag als herdrukdatum.
+  async reprintPrescription(requestIds) {
+    if (this.state.view !== 'ready') return false;
+    const patientId = this.state.openPatientId;
+    const ids = Array.isArray(requestIds) ? requestIds : [];
+    const requests = ids.map((id) => this.state.medication.find((it) => it.id === id && it.kind === REQUEST_KIND));
+    if (!patientId || !requests.length || requests.some((r) => !r || r.valid === false || r.data.patient_id !== patientId)) return false;
+    if (!this.prescriptionAllowed()) return false;
+    const audit = requests.map((r) => ({ action: 'print', kind: REQUEST_KIND, record_id: r.id, version: r.version, patient_id: patientId }));
+    const sub = this.state.work.sub;
+    let ok = false;
+    const done = await this.guard(async (gen) => {
+      await this.queue.run(this.session, (store, s, now) => V.auditTx(store, s, audit, { now }));
+      this.alive(gen);
+      if (this.state.openPatientId !== patientId || this.state.work.sub !== sub) return;
+      this.set({ lastFullCheckAt: this.session.lastFullCheckAt, medReprint: { requestIds: ids.slice(), date: this.today() } });
+      ok = true;
+    });
+    return done && ok;
+  }
+
+  // Na het opnieuw afdrukken: het blad weg, een melding.
+  // Het blad van een herdruk weghalen zonder af te drukken (de logregel
+  // `print` staat er al).
+  cancelReprint() {
+    if (this.state.medReprint) this.set({ medReprint: null });
+  }
+
+  finishReprint() {
+    if (!this.state.medReprint) return;
+    this.set({ medReprint: null });
+    this.say('rx.reprinted');
+  }
+
+  // Na het afdrukken: terug naar het medicatieoverzicht.
+  finishPrescription() {
+    const rx = this.state.medRx;
+    if (!rx || !rx.printed) return;
+    this.showMedication();
+    this.say('rx.printed');
   }
 
   // Na opslaan: de lijst bijwerken met de opgeslagen afspraken.

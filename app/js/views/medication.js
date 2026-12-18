@@ -7,17 +7,21 @@ import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import {
   DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, checkDose, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
-  startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement,
+  startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement, lastRequestFor,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
 import {
   backLink, button, count, editForm, focusFirstError, formInput, hintFor, knownError, kv, openPatient, page, rowButton,
-  sinceOrFrom, workValue,
+  sinceOrFrom, tabBar, workValue,
 } from './common.js';
 import { closePatientBack, itemRow, patientHeader, versionsButton } from './dossier.js';
 import { standText } from './naslag.js';
 import { searchScreen } from './patients.js';
+import {
+  lastRequestText, overviewRequests, prescriptionScreen, repeatChoiceScreen, treatmentRequests,
+} from './prescription.js';
+import { PRESCRIBER_LABEL } from './prescriber.js';
 
 const MEDICINE_LIMIT = 30;
 const HYPERSENSITIVITY_REASON = '1';
@@ -130,7 +134,7 @@ const PROBLEM_TEXT = {
 function treatmentRow(group, today, lines, cls = '') {
   const highlight = app.state.medHighlight === group.treatmentId;
   return el('li', { class: [cls, highlight ? 'highlight' : ''].filter(Boolean).join(' ') || null },
-    rowButton(() => { app.say(null); app.showTreatment(group.treatmentId); }, [
+    rowButton(() => { ui.medTreatmentTab = 'agreements'; app.say(null); app.showTreatment(group.treatmentId); }, [
       el('span', { class: 'stack' },
         el('span', { class: 'title' }, groupName(group)),
         lines.filter(Boolean).map((line) => el('span', { class: 'detail' }, line))),
@@ -167,8 +171,9 @@ function problemRow(group, today) {
 }
 
 // Overgevoeligheden van de patiënt: dicht een regel met het aantal, open de
-// lijst; tik op een gegeven opent het in het dossier.
-function hypersensitivityBox(patientId) {
+// lijst; tik op een gegeven opent het in het dossier. Ook bovenaan het
+// receptscherm: tonen, zonder koppeling met het middel.
+export function hypersensitivityBox(patientId) {
   const hyp = itemsOf(app.state.dossier, patientId, HYPERSENSITIVITY_KINDS);
   const n = hyp.open.length;
   if (!n) return el('section', { class: 'card hyp-box' }, el('p', { class: 'muted' }, t('med.hypNone')));
@@ -198,11 +203,34 @@ function stoppedNote() {
     ] : null);
 }
 
+const PATIENT_FIELD_LABEL = Object.freeze({
+  family_name: k('patient.field.family_name'), initials: k('patient.field.initials'), birth_date: k('patient.field.birth_date'),
+  address: k('patient.field.address'), postcode: k('patient.field.postcode'), city: k('patient.field.city'),
+});
+
+// Een recept kan nog niet: wat er ontbreekt, met de weg ernaartoe.
+function blockedNote() {
+  const b = app.state.medBlocked;
+  if (!b) return null;
+  return el('section', { class: 'note warn rx-blocked', role: 'status' },
+    el('p', { class: 'strong' }, t('rx.blocked')),
+    el('p', {}, t('rx.blockedMissing')),
+    el('ul', {},
+      b.patient.map((f) => el('li', {}, t('rx.blockedPatient', { field: t(PATIENT_FIELD_LABEL[f]) }))),
+      b.prescriber.map((f) => el('li', {}, t('rx.blockedPrescriber', { field: t(PRESCRIBER_LABEL[f]) })))),
+    el('div', { class: 'pair' },
+      b.patient.length ? button(t('rx.toPatientData'), () => { app.say(null); app.showPatientData(); }, 'secondary small') : null,
+      b.prescriber.length ? button(t('rx.toPrescriber'), () => { app.say(null); app.showScreen('more', 'prescriber'); }, 'secondary small') : null),
+    b.saved ? el('p', { class: 'hint' }, t('rx.blockedSaved')) : null);
+}
+
 export function medicationScreen() {
   const p = openPatient();
   if (!p) return searchScreen();
   const sub = app.state.work.sub;
   if (sub === 'med-treatment' && app.openTreatment()) return treatmentScreen();
+  if (sub === 'med-prescription' && app.state.medRx) return prescriptionScreen();
+  if (sub === 'med-repeat') return repeatChoiceScreen();
   if (sub === 'med-form' && app.state.medForm) {
     return app.state.medForm.mode === 'stop' ? stopFormScreen() : agreementFormScreen();
   }
@@ -212,12 +240,27 @@ export function medicationScreen() {
   const current = groups.filter((g) => !g.problem && ['active', 'planned'].includes(treatmentState(g, today)));
   const closed = groups.filter((g) => !g.problem && !['active', 'planned'].includes(treatmentState(g, today)));
   const closedOpen = ui.medClosedOpen === true;
+  const tab = ui.medOverviewTab === 'requests' ? 'requests' : 'medication';
+  const tabs = tabBar([['medication', k('nav.medication')], ['requests', k('rx.requests')]], tab, (value) => {
+    ui.medOverviewTab = value; app.say(null); render();
+  });
+  if (tab === 'requests') {
+    return page({
+      head: patientHeader(t('nav.medication'), closePatientBack()),
+      body: [tabs, stoppedNote(), blockedNote(), overviewRequests()],
+      navbar: true,
+    });
+  }
   return page({
     head: patientHeader(t('nav.medication'), closePatientBack()),
     body: [
+      tabs,
       stoppedNote(),
+      blockedNote(),
       hypersensitivityBox(p.id),
-      button(t('med.prescribe'), () => { startForm('new'); }, 'primary'),
+      el('div', { class: 'btn-pair' },
+        button(t('med.prescribe'), () => { startForm('new'); }, 'primary'),
+        button(t('rx.repeatTitle'), () => { app.say(null); app.showRepeat(); }, 'secondary', { disabled: app.state.busy || !app.repeatChoices().length })),
       problems.length ? el('p', { class: 'note warn' }, t(problems.length === 1 ? k('med.problemsOne') : k('med.problems'), { n: problems.length })) : null,
       el('h3', {}, t('med.current')),
       current.length
@@ -313,9 +356,22 @@ export function treatmentScreen() {
   const d = shown ? shown.data : null;
   const canAct = shown && (state === 'active' || state === 'planned');
   const correctable = shown && app.canCorrect(shown.id);
+  const tab = ui.medTreatmentTab === 'requests' ? 'requests' : 'agreements';
+  const tabs = tabBar([['agreements', k('med.agreements')], ['requests', k('rx.requests')]], tab, (value) => {
+    ui.medTreatmentTab = value; app.say(null); render();
+  });
+  const last = lastRequestFor(group.treatmentId, app.state.medication);
+  if (tab === 'requests') {
+    return page({
+      head: patientHeader(t('med.treatment'), backLink(t('nav.medication'), toOverview)),
+      body: [tabs, el('p', { class: 'strong' }, groupName(group)), treatmentRequests(group)],
+      navbar: true,
+    });
+  }
   return page({
     head: patientHeader(t('med.treatment'), backLink(t('nav.medication'), toOverview)),
     body: [
+      tabs,
       group.problem ? el('p', { class: 'note warn' }, t(PROBLEM_TEXT[group.problem] || k('med.problem.invalid'))) : null,
       plannedSummary(group, today),
       d ? [
@@ -327,7 +383,8 @@ export function treatmentScreen() {
           kv(t('med.field.start'), formatDate(d.start_date)),
           d.stopped ? null : kv(t('med.field.end'), d.end_date ? formatDate(d.end_date) : t('med.endOpen')),
           kv(t('med.field.episode'), episodeText(d.episode_id)),
-          kv(t('med.field.agreementDate'), formatDate(d.agreement_date)))),
+          kv(t('med.field.agreementDate'), formatDate(d.agreement_date)),
+          last ? kv(t('rx.last'), lastRequestText(last)) : null)),
       ] : null,
       canAct ? [
         el('div', { class: 'pair' },
@@ -335,6 +392,7 @@ export function treatmentScreen() {
           button(t('med.correct'), () => startForm('correct'), 'secondary', { disabled: app.state.busy || !correctable })),
         el('p', { class: 'hint' }, correctable ? t('med.changeOrCorrect') : correctBlockedText(shown.id)),
         button(t(plannedStop(group, today) ? k('med.changeStopDate') : k('med.stop')), () => startForm('stop'), 'warn-outline'),
+        d.stopped ? null : button(t('rx.title'), () => { app.say(null); app.openPrescription([shown.id]); }, 'secondary'),
       ] : null,
       el('h3', {}, t('med.history')),
       group.problem ? el('p', { class: 'muted' }, t('med.problemOpen'))
@@ -360,7 +418,7 @@ function startForm(mode) {
 }
 
 function medField(name, start) {
-  return workValue('med-', name, start, ['as_needed']);
+  return workValue('med-', name, start, ['as_needed', 'show_max']);
 }
 
 function errorOf(name) {
@@ -430,7 +488,7 @@ function startValues(d, mode, today) {
   const dose = d.dose || {};
   Object.assign(out, {
     per: dose.type === 'dayparts' ? 'dayparts' : (dose.per || 'day'), unit: dose.unit || 'T',
-    times: dose.times, amount: dose.amount, max: dose.max_per_day, as_needed: dose.as_needed === true,
+    times: dose.times, amount: dose.amount, as_needed: dose.as_needed === true, show_max: dose.show_max === true,
     instructions: d.instructions, end_date: mode === 'correct' ? d.end_date : '',
     episode_id: d.episode_id,
   });
@@ -447,7 +505,11 @@ function doseInput() {
   if (per === 'dayparts') for (const part of DAYPARTS) dose[part] = v(part);
   dose.unit = v('unit');
   const asNeeded = document.getElementById('med-as_needed');
-  if (asNeeded && asNeeded.checked) { dose.as_needed = true; dose.max_per_day = v('max'); }
+  if (asNeeded && asNeeded.checked) {
+    dose.as_needed = true;
+    const showMax = document.getElementById('med-show_max');
+    if (showMax && showMax.checked) dose.show_max = true;
+  }
   return dose;
 }
 
@@ -484,8 +546,7 @@ function doseGroup(start) {
     medSelect('unit', null, start, units, { errorKey: 'dose.unit', onchange: updatePreview, aria: t('med.field.unit') }),
     app.state.medErrors['dose.dayparts'] ? el('p', { class: 'hint error' }, medError(app.state.medErrors['dose.dayparts'])) : null,
     medCheck('as_needed', t('med.field.asNeeded'), start),
-    medField('as_needed', start) === 'true'
-      ? medInput('max', t('med.field.max'), start, { errorKey: 'dose.max_per_day', extra: Object.assign({ inputmode: 'decimal' }, watch) }) : null,
+    medField('as_needed', start) === 'true' ? medCheck('show_max', t('med.field.showMax'), start) : null,
     medInput('instructions', t('med.field.instructions'), start, { errorKey: 'instructions' }),
     el('p', { class: 'hint', id: 'med-preview', 'aria-live': 'polite' }));
 }
@@ -628,7 +689,7 @@ export function agreementFormScreen() {
   const group = form.treatmentId ? app.treatmentGroup(form.treatmentId) : null;
   const saved = form.agreementId ? app.agreementById(form.agreementId) : null;
   const start = startValues(saved ? saved.data : null, form.mode, today);
-  const save = async () => {
+  const save = async (prescription = false) => {
     const inputs = {
       dose: doseInput(), instructions: fieldValue('med-instructions'), start_date: fieldValue('med-start_date'),
       end_date: fieldValue('med-end_date'), confirm_start: confirmed('med-confirm_start'), confirm_cancel: confirmedIds('med-confirm_cancel'),
@@ -646,8 +707,9 @@ export function agreementFormScreen() {
       inputs.reason_text = fieldValue('med-reason_text');
     }
     if (form.mode === 'correct' && !ui.medProduct && !ui.medFree) delete inputs.product;
-    if (!(await app.saveAgreement(inputs))) focusFirstError();
+    if (!(await app.saveAgreement(inputs, { prescription }))) focusFirstError();
   };
+  const withPrescription = form.mode === 'new' || form.mode === 'change' ? [t('med.saveWithRx'), () => save(true)] : null;
   const groups = [
     form.mode === 'correct' ? el('p', { class: 'note' }, t('med.correctText')) : null,
     form.mode === 'change' || (form.mode === 'correct' && !app.canCorrectProduct(saved.id))
@@ -668,7 +730,7 @@ export function agreementFormScreen() {
   queueMicrotask(updatePreview);
   return page({
     head: patientHeader(t(FORM_TITLE[form.mode]), backLink(form.treatmentId ? t('med.treatment') : t('nav.medication'), toTreatment)),
-    body: editForm(save, groups, toTreatment),
+    body: editForm(() => save(), groups, toTreatment, withPrescription),
     navbar: true,
   });
 }
