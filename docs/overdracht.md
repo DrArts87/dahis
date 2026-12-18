@@ -184,7 +184,8 @@ Open issues (2026-12-18):
   restrisico geaccepteerd);
 - uit de proeven: #131 (F4, sluit bij de merge van #140); #120, #127–#130, #134, #136 (F4b); #122,
   #126, #132 (later); #137 (adresboek apotheken), #138 (tabbladen als
-  vast onderdeel, na F4); #119, #121, #123–#125 en #133 zijn opgelost in 0.9.6;
+  vast onderdeel, na F4), #141 (receptblad: middelen verdelen op wat past;
+  lage urgentie, B2 in PR #140); #119, #121, #123–#125 en #133 zijn opgelost in 0.9.6;
 - #54 (fase 3), #73 (alle patiënten sorteren), #77 (tekengrootte);
 - #92 (dosering met NHG-Tabel 25, na fase 3), #93 (hele verpakkingen, na
   fase 3), #115 (alle tijdseenheden uit NHG-Tabel 25);
