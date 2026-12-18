@@ -23,7 +23,7 @@ import { doseText } from '../app/js/medication.js';
 import { bindViews, ui } from '../app/js/views/context.js';
 import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
-import { prescriptionSheets } from '../app/js/views/rxsheet.js';
+import { prescriptionSheets, signatureDrawable, signaturesDrawn } from '../app/js/views/rxsheet.js';
 import { sinceOrFrom } from '../app/js/views/common.js';
 import { dossierScreen, itemFormScreen, itemScreen, overviewScreen, versionsScreen } from '../app/js/views/dossier.js';
 
@@ -1268,6 +1268,7 @@ test('recept op het scherm: blokkade, voorstel, verbonden duur en hoeveelheid, r
     screen = { text: box.textContent.replace(/\s+/g, ' ') };
     has(screen, 'Proefmiddel C 5 mg, tabletten', 'middel');
     has(screen, 'Receptgegevens', 'kop');
+    has(screen, 'Geen overgevoeligheden', 'overgevoeligheden bovenaan het receptscherm');
     has(screen, 'Reden op het recept: R96 · Proefepisode', 'reden');
     has(screen, 'Afgedrukte handtekening', 'handtekening');
     has(screen, 'De afdruk is niet versleuteld', 'melding');
@@ -1277,7 +1278,13 @@ test('recept op het scherm: blokkade, voorstel, verbonden duur en hoeveelheid, r
     assert(box.querySelector('#rx-pharmacy').value === 'Testapotheek', 'apotheek van de patiënt');
     days.value = '14';
     days.dispatchEvent(new Event('input', { bubbles: true }));
-    assert(q.value === '42', 'duur rekent de hoeveelheid opnieuw uit: ' + q.value);
+    assert(app.state.medErrors['0.duration_days'] === 'med.error.durationPastEnd' && q.value === '21', 'voorbij de einddatum: meteen een fout, de hoeveelheid blijft');
+    box.replaceChildren(screenOf().node);
+    has({ text: box.textContent }, 'Langer dan de afspraak loopt.', 'fout op het scherm');
+    const days2 = box.querySelector('#rx-days0');
+    days2.value = '5';
+    days2.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(!app.state.medErrors['0.duration_days'] && box.querySelector('#rx-q0').value === '15', 'duur rekent de hoeveelheid opnieuw uit: ' + box.querySelector('#rx-q0').value);
     assert(!box.querySelector('.rx-sheet'), 'nog geen blad');
     // Zo nodig: geen voorstel voor de hoeveelheid, en de duur verandert haar niet.
     app.showMedication();
@@ -1385,12 +1392,26 @@ test('tabbladen Recepten: laatste tien, aanvinken en herhalen, opnieuw afdrukken
     check.dispatchEvent(new Event('change', { bubbles: true }));
     box.replaceChildren(screenOf().node);
     has({ text: box.textContent }, 'Geselecteerde herhalen (1)', 'telt mee');
+    // Eén recept per middel: een tweede recept van hetzelfde middel neemt de plaats in.
+    const [, tenth, ninth] = app.patientRequests();
+    const tick = (r) => {
+      const node = box.querySelector('#rxsel-' + r.id);
+      node.checked = true;
+      node.dispatchEvent(new Event('change', { bubbles: true }));
+      box.replaceChildren(screenOf().node);
+    };
+    tick(tenth);
+    has({ text: box.textContent }, 'Geselecteerde herhalen (2)', 'twee middelen samen');
+    tick(ninth);
+    has({ text: box.textContent }, 'Geselecteerde herhalen (2)', 'hetzelfde middel: het andere recept gaat uit');
+    assert(!box.querySelector('#rxsel-' + tenth.id).checked && box.querySelector('#rxsel-' + ninth.id).checked, 'alleen het laatst gekozen recept');
     Array.from(box.querySelectorAll('button')).find((b) => b.textContent.startsWith('Alle tonen')).click();
     box.replaceChildren(screenOf().node);
     assert(box.querySelectorAll('.rx-list li').length === 11, 'alle recepten');
     Array.from(box.querySelectorAll('button')).find((b) => b.textContent.startsWith('Geselecteerde herhalen')).click();
     assert(app.state.work.sub === 'med-prescription' && app.state.medRx.repeat, 'herhaalrecept');
     assert(app.state.medRx.agreementIds[0] === ids[1], 'de afspraak van het gekozen recept');
+    assert(app.state.medRx.agreementIds.length === 2 && app.state.medRx.previous[ids[0]] === ninth.id, 'het gekozen recept van het andere middel');
     // Een tik op een recept: de behandeling, tab Recepten, met dat recept gekozen.
     app.showMedication();
     box.replaceChildren(screenOf().node);
@@ -1406,6 +1427,17 @@ test('tabbladen Recepten: laatste tien, aanvinken en herhalen, opnieuw afdrukken
     box.replaceChildren(screenOf().node);
     const sheet = box.querySelector('.rx-sheet');
     assert(sheet && sheet.textContent.includes('Herdruk, vervangt het recept van 01-03-2027'), 'herdrukblad');
+    assert(await signaturesDrawn(box), 'afdrukken wacht tot de handtekening getekend is');
+    assert(await signatureDrawable(), 'de handtekening is te tekenen');
+    const signature = app.state.signature;
+    try {
+      app.state.signature = Object.assign({}, signature, { png: 'AAAA' });
+      assert(!(await signatureDrawable()), 'een kapotte handtekening blokkeert het afdrukken');
+      box.replaceChildren(screenOf().node);
+      assert(!(await signaturesDrawn(box)), 'en ook op een getekend blad');
+    } finally {
+      app.state.signature = signature;
+    }
     app.finishReprint();
     ui.medTreatmentTab = 'agreements';
     box.replaceChildren(screenOf().node);

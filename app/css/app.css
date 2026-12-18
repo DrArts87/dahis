@@ -519,6 +519,10 @@ fieldset.radios legend { padding: 0; font-weight: 600; }
   body:has(.rx-sheets) :is(#app, .shell, .content, .inner) {
     max-width: none !important; margin: 0 !important; padding: 0 !important; display: block !important;
   }
+  /* Alles naast de bladen komt op een eigen standaardpagina vóór het eerste
+     blad, ook het onzichtbare symbolenblok (Chromium): de afdruk begint dan
+     met een lege of losse pagina. De <use>-verwijzingen werken zonder. */
+  body:has(.rx-sheets) :is(.inner > :not(.rx-sheets), .defs) { display: none !important; }
   .rx-sheets { display: block; }
   .rx-sheet {
     page: rx; break-after: page; position: relative; z-index: 0; overflow: hidden;

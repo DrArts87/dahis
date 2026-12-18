@@ -171,8 +171,9 @@ function problemRow(group, today) {
 }
 
 // Overgevoeligheden van de patiënt: dicht een regel met het aantal, open de
-// lijst; tik op een gegeven opent het in het dossier.
-function hypersensitivityBox(patientId) {
+// lijst; tik op een gegeven opent het in het dossier. Ook bovenaan het
+// receptscherm: tonen, zonder koppeling met het middel.
+export function hypersensitivityBox(patientId) {
   const hyp = itemsOf(app.state.dossier, patientId, HYPERSENSITIVITY_KINDS);
   const n = hyp.open.length;
   if (!n) return el('section', { class: 'card hyp-box' }, el('p', { class: 'muted' }, t('med.hypNone')));

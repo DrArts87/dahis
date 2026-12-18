@@ -67,13 +67,36 @@ function item({ agreement, request }, i, n, opium) {
     el('p', { class: 'rx-count' }, t('rx.sheet.line', { i: i + 1, n })));
 }
 
+// Het tekenen op het canvas loopt na het opbouwen van het blad door
+// (beelddecodering); afdrukken wacht erop (signaturesDrawn).
+const drawing = new WeakMap();
+
+function drawInto(canvas) {
+  drawing.set(canvas, drawSignature(canvas, app.state.signature).catch(() => false));
+}
+
+// Kan de opgeslagen handtekening getekend worden? Vóór het opslaan van een
+// recept, zodat een kapotte handtekening niet pas na het opslaan blijkt.
+export function signatureDrawable() {
+  const canvas = el('canvas', { width: SIGNATURE_W, height: SIGNATURE_H });
+  return drawSignature(canvas, app.state.signature).catch(() => false);
+}
+
+// Wacht tot de handtekening op elk blad in `root` getekend is; false als er
+// één mislukte.
+export async function signaturesDrawn(root) {
+  const canvases = Array.from(root.querySelectorAll('canvas.rx-sig'));
+  const results = await Promise.all(canvases.map((c) => drawing.get(c) || false));
+  return results.every((r) => r === true);
+}
+
 // De datum van ondertekening is de dag van deze afdruk (bij een herdruk de
 // herdrukdatum). Bij een lege regel vult de arts die zelf in.
 function signatureBlock(v, mode, signedOn, showDate) {
   let ink = el('div', { class: 'rx-sig-space' });
   if (mode === 'printed') {
     ink = el('canvas', { class: 'rx-sig', width: SIGNATURE_W, height: SIGNATURE_H, role: 'img', 'aria-label': t('rx.sheet.signatureLabel') });
-    drawSignature(ink, app.state.signature).catch(() => {});
+    drawInto(ink);
   }
   return el('div', { class: 'rx-sign' },
     el('div', {},

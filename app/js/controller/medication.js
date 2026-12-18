@@ -10,7 +10,7 @@ import { EPISODE_KIND, DOSSIER_SCHEMA, validateItem, isOpen } from '../dossier.j
 import {
   AGREEMENT_KIND, REQUEST_KIND, MEDICATION_SCHEMA, validateAgreement, validateRequest, effectivePeriods, focusAgreement, hasSuccessor,
   sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, prescriptionBlockers, MED_ERR,
-  lastRequestFor, repeatAgreement,
+  lastRequestFor, repeatAgreement, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
 } from '../medication.js';
 import { readDate } from '../fields.js';
 import { noMedForm } from './shared.js';
@@ -312,6 +312,22 @@ export class MedicationPart {
     return prescriptionBlockers(patient ? patient.data : null, this.state.prescriber);
   }
 
+  // De laatste gebruiksdag van een afspraak in haar keten (zie lastUseDay).
+  lastUseDayOf(agreement) {
+    return lastUseDay(this.treatmentGroup(agreement.data.treatment_id), agreement);
+  }
+
+  // De verstrekkingsduur van een regel op het receptscherm ligt voorbij de
+  // laatste gebruiksdag: de fout meteen tonen, niet pas bij opslaan.
+  markDurationPastEnd(index, over) {
+    const key = index + '.duration_days';
+    const has = this.state.medErrors[key] === MED_ERR.durationPastEnd;
+    if (over === has) return;
+    const errors = Object.assign({}, this.state.medErrors);
+    if (over) errors[key] = MED_ERR.durationPastEnd; else delete errors[key];
+    this.set({ medErrors: errors });
+  }
+
   // Afspraken waar een recept bij kan: geldig, van de geopende patiënt, met
   // een dosering (niet gestopt of vervallen).
   prescribable(agreementIds) {
@@ -418,14 +434,16 @@ export class MedicationPart {
     const today = this.today();
     const errors = {};
     const items = [];
+    const seq = nextRequestSeq(patientId, this.state.medication);
     agreements.forEach((a, i) => {
       const line = lines[i] && typeof lines[i] === 'object' ? lines[i] : {};
       const data = {
-        patient_id: patientId, treatment_id: a.data.treatment_id, agreement_id: a.id, request_date: today,
+        patient_id: patientId, treatment_id: a.data.treatment_id, agreement_id: a.id, request_date: today, request_seq: seq + i,
         quantity: line.quantity, unit: a.data.dose.unit, unit_version: a.data.dose.unit_version, duration_days: line.duration_days,
         pharmacy: src.pharmacy, reason_on_prescription: line.reason_on_prescription === true,
       };
-      const r = validateRequest(data, { today, agreement: { id: a.id, data: a.data, valid: a.valid } });
+      const maxDays = durationLimit(a.data, today, this.lastUseDayOf(a));
+      const r = validateRequest(data, { today, maxDays, agreement: { id: a.id, data: a.data, valid: a.valid } });
       if (r.errors) for (const [key, error] of Object.entries(r.errors)) errors[i + '.' + key] = error;
       else items.push({ id: V.uuid(), kind: REQUEST_KIND, data: r.data, schema: MEDICATION_SCHEMA });
     });
@@ -445,15 +463,12 @@ export class MedicationPart {
   }
 
   // Verstrekkingsverzoeken van de geopende patiënt (van één behandeling als
-  // `treatmentId` gegeven is), nieuwste eerst; bij gelijke datum het laatst
-  // opgeslagene eerst.
+  // `treatmentId` gegeven is), nieuwste eerst (compareRequests).
   patientRequests(treatmentId = null) {
     const patientId = this.state.openPatientId;
     const list = this.state.medication.filter((it) => it.kind === REQUEST_KIND && it.valid !== false
       && it.data.patient_id === patientId && (treatmentId === null || it.data.treatment_id === treatmentId));
-    return list.map((it, i) => [it, i])
-      .sort(([a, i], [b, j]) => (b.data.request_date || '').localeCompare(a.data.request_date || '') || j - i)
-      .map(([it]) => it);
+    return list.slice().sort((a, b) => compareRequests(b, a));
   }
 
   // Opnieuw afdrukken: geen nieuw verzoek, alleen de regel `print` bij elk
@@ -480,6 +495,12 @@ export class MedicationPart {
   }
 
   // Na het opnieuw afdrukken: het blad weg, een melding.
+  // Het blad van een herdruk weghalen zonder af te drukken (de logregel
+  // `print` staat er al).
+  cancelReprint() {
+    if (this.state.medReprint) this.set({ medReprint: null });
+  }
+
   finishReprint() {
     if (!this.state.medReprint) return;
     this.set({ medReprint: null });

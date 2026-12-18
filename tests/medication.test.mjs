@@ -11,7 +11,7 @@ import {
   effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, checkDose, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
   focusAgreement, hasSuccessor, sameProduct, maxPerDose,
   proposedDuration, amountInWords, prescriptionBlockers, DEFAULT_DURATION_DAYS, amountWithWords, planSheets, LINES_PER_SHEET,
-  lastRequestFor, repeatAgreement, prescriptionStart,
+  lastRequestFor, repeatAgreement, prescriptionStart, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -287,11 +287,49 @@ test('voorgestelde verstrekkingsduur: vaste duur, standaard of het vorige recept
   assert.equal(proposedDuration({}, '2027-03-01'), null);
 });
 
+test('verstrekkingsduur: nooit voorbij de laatste gebruiksdag, ook niet bij een geplande staking', () => {
+  const a = (n, start, extra = {}) => ({ id: id(n), valid: true, data: validateAgreement(agreement(Object.assign({ start_date: start, agreement_date: start }, extra))).data });
+  const short = a(1, '2027-03-15', { end_date: '2027-03-18' });
+  const [shortGroup] = effectivePeriods([short]);
+  assert.equal(lastUseDay(shortGroup, short), '2027-03-18');
+  assert.equal(durationLimit(short.data, '2027-03-15', '2027-03-18'), 4);
+  assert.equal(proposedDuration(short.data, '2027-03-15'), 4);
+  const first = a(2, '2027-01-01');
+  const stop = { id: id(3), valid: true, data: { patient_id: first.data.patient_id, treatment_id: first.data.treatment_id, previous_id: id(2), start_date: '2027-03-05', stopped: true } };
+  const [group] = effectivePeriods([first, stop]);
+  assert.equal(lastUseDay(group, first), '2027-03-04', 'de dag vóór de staking');
+  assert.equal(durationLimit(first.data, '2027-03-01', lastUseDay(group, first)), 4);
+  assert.equal(proposedDuration(first.data, '2027-03-01', 30, lastUseDay(group, first)), 4, 'herhalen met 30 dagen: begrensd');
+  assert.deepEqual(prescriptionStart(first.data, '2027-03-01', null, '2027-03-04'), { days: 4, quantity: 8 }, 'de hoeveelheid rekent mee (2 per dag)');
+  assert.equal(lastUseDay(null, first), null, 'zonder keten de einddatum (hier geen)');
+  assert.equal(durationLimit(first.data, '2027-03-01', null), 366, 'onbepaald: het maximum');
+  assert.equal(durationLimit(first.data, '2027-03-06', '2027-03-04'), 0, 'voorbij');
+  const base = { patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: '2027-03-01', quantity: 30, unit: 'T', unit_version: 12, duration_days: 30 };
+  assert.equal(validateRequest(base, { maxDays: 4 }).errors.duration_days, 'med.error.durationPastEnd');
+  assert.ok(validateRequest(Object.assign({}, base, { duration_days: 4 }), { maxDays: 4 }).data);
+  assert.ok(validateRequest(base).data, 'zonder grens: alleen het maximum');
+});
+
+test('volgorde van verzoeken: datum, dan volgnummer; de volgorde in het geheugen telt niet', () => {
+  const req = (n, date, seq) => ({ id: id(n), kind: REQUEST_KIND, data: Object.assign({ patient_id: PATIENT, request_date: date }, seq ? { request_seq: seq } : {}) });
+  const list = [req(9, '2027-03-01', 2), req(1, '2027-03-01', 3), req(5, '2027-02-01', 1), req(7, '2027-03-01')];
+  const order = (items) => items.slice().sort(compareRequests).map((r) => r.id);
+  assert.deepEqual(order(list), [id(5), id(7), id(9), id(1)], 'zonder volgnummer eerst');
+  assert.deepEqual(order(list.slice().reverse()), order(list));
+  assert.equal(nextRequestSeq(PATIENT, list), 4);
+  assert.equal(nextRequestSeq(OTHER_PATIENT, list), 1);
+  const base = { patient_id: PATIENT, treatment_id: TREATMENT, agreement_id: id(1), request_date: '2027-03-01', quantity: 30, unit: 'T', unit_version: 12, duration_days: 30 };
+  assert.equal(validateRequest(Object.assign({}, base, { request_seq: 3 })).data.request_seq, 3);
+  assert.equal(validateRequest(Object.assign({}, base, { request_seq: 0 })).errors.request_seq, 'med.error.whole');
+  assert.equal(validateRequest(base).data.request_seq, undefined, 'oude verzoeken zonder volgnummer blijven leesbaar');
+});
+
 test('herhalen: het laatste verzoek van de behandeling, en de afspraak die het recept krijgt', () => {
   const req = (n, date, extra = {}) => Object.assign({ id: id(n), kind: REQUEST_KIND, valid: true, data: { treatment_id: TREATMENT, request_date: date } }, extra);
-  const items = [req(1, '2027-01-03'), req(2, '2027-02-10'), req(3, '2027-02-10'), req(4, '2027-03-01', { valid: false }),
+  const later = (n, seq) => req(n, '2027-02-10', { data: { treatment_id: TREATMENT, request_date: '2027-02-10', request_seq: seq } });
+  const items = [req(1, '2027-01-03'), later(3, 7), later(2, 8), req(4, '2027-03-01', { valid: false }),
     { id: id(5), kind: REQUEST_KIND, data: { treatment_id: 'ander', request_date: '2027-04-01' } }, { id: id(6), kind: AGREEMENT_KIND, data: { treatment_id: TREATMENT } }];
-  assert.equal(lastRequestFor(TREATMENT, items).id, id(3), 'laatste datum; bij gelijke datum het laatst opgeslagene');
+  assert.equal(lastRequestFor(TREATMENT, items).id, id(2), 'laatste datum; bij gelijke datum het hoogste volgnummer');
   assert.equal(lastRequestFor('geen', items), null);
   const a = (n, start, extra = {}) => ({ id: id(n), valid: true, data: validateAgreement(agreement(Object.assign({ start_date: start, agreement_date: start }, extra))).data });
   const [active] = effectivePeriods([a(10, '2027-01-01')]);

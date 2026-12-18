@@ -14,10 +14,10 @@
 'use strict';
 
 // BEGIN RELEASE (geschreven door tools/release.py, niet met de hand wijzigen)
-const VERSION = '0.9.6';
-const CODE_HASH = '3f91552da2116f62657f058aeccf4fcbded7127b4c04465b4cc5f1c4e9afddf9';
+const VERSION = '0.9.7';
+const CODE_HASH = '02c04d25cb2b6a91b8d109dc03f332649414dd5766be521f86f1d8955cecb87a';
 const FILES = {
-  'css/app.css': '46cec8c6805fc4df877a32bcfcd1c804593dab3de285ab435dc5aef7c606addd',
+  'css/app.css': '51b8754bc403f2bd8c65bb0d16dc7af035b563cc748b9aa50f508181b16e2f68',
   'icons/icon-192.png': 'd2edc03ddf6f76b8a7da2c6551a92503dd72252fddcc9036d1d19c021630d3f9',
   'icons/icon-512.png': 'b343af987b68af8170afc33f05cd4d7df9b0ef2b0743a4839fac4d2719767889',
   'icons/maskable-512.png': '2f31ea3c158ef2f6be8d0db386f4f7ddb3e77b35598c7c861ed169f7a18c6949',
@@ -31,7 +31,7 @@ const FILES = {
   'js/controller.js': '9303a35ca6c14adefe751b8b38ce7da58d67efc77a26e74b0e2afc68a4f9bd10',
   'js/controller/data.js': '5601cc97a2ed88403c3d1c7c7bbc49c01dff8a9fe58ae540cfaad1d5a347faca',
   'js/controller/dossier.js': '862f69dd1bab0d4b74e65df5e81f0ba1157fa8a42f7f068c330d7168540734e1',
-  'js/controller/medication.js': 'f484429a80cd33864208df99d3c25ed3b5d0b9126c037281dfa913aa4a32f65a',
+  'js/controller/medication.js': '3dfab4498b9cbb9c263e89e9c4144c408f8eb1bc56ba8eac653f3abcc87456a2',
   'js/controller/naslag.js': '7b379950322fc39b7e01c7de14f00e656bfd582c201c91958a3b6dced9af5d2d',
   'js/controller/patients.js': '56370275fe824ae9dc4285c040231688d6ecbaf106a8ab02446564b17788ce1d',
   'js/controller/prescriber.js': '70eca433d98ec547010eee0f39622456fe9220ff24fef8ba79f631d36daa8853',
@@ -43,10 +43,10 @@ const FILES = {
   'js/fields.js': 'dc48ede25c72023bf66db97d38b69c9c4c6f3b9b9895c7ca781b255e931e713b',
   'js/frame.js': 'b9c0073550e85bbf81c4c9ddec3b0bdd252fd7d6e8470dafae70f8af7a6aa14b',
   'js/i18n.js': '4ec9b70ef7d5693b9d1c820f623bafe831c9fb6b87e733a4fd3812d910bcd5f3',
-  'js/i18n/nl.js': '259171ff345246278846b9a0c1f851f58f80e37138f8df6dbd427fca0f407949',
+  'js/i18n/nl.js': '703492d5ec8ca5c35f17df70fbc502217ef11f44ba724b03e7289590fb7ef1dd',
   'js/icpc.js': '1c5408f2d43c43c6ce3caa8eed48e9223743b22313d4c60a0a76b7c8cc2b3906',
   'js/io.js': '0bc040bc69382a8d4ee39e8302b5288f452108e34c1f53ad7b9f0f77aafcd522',
-  'js/medication.js': '61842ecfcdf3fff30665d4d2100a2875fb5db3ca914790a3093bb0f5f339c7d7',
+  'js/medication.js': 'b3c4f5610b30d2126e8f35500bcce59ddaa538cf7c1d28195ad0ab36b390b017',
   'js/medicines.js': '17e0ea223d6357ba4343ebf9cb795476ed9424bedc8ee9c58369978748151514',
   'js/naslag.js': '3f91cbf8cbb387f82d9224cff8e665d092b053cfac1a36131afe64cbde180cbd',
   'js/patient.js': '3d2626856b3fb7c31e7fd47629a3fc9127a39f538bee94ce6971a9fa81f9abae',
@@ -61,13 +61,13 @@ const FILES = {
   'js/views/common.js': '1650fdb11d8a32d63660aec16eed24dc01c3cb438c728f2aece70cb55d1444ed',
   'js/views/context.js': 'f0e71a7595f3faedf87af7b847ca3517c16c3dd033876c72dcf5760fddce43a5',
   'js/views/dossier.js': '8b5511253e887284273fc15ef276c7390139ee32b2ea1e74a4814b5a48959f7e',
-  'js/views/medication.js': 'a4fe0ac3ac04f293b2223d96dfdc9b7d6bf3a15a84f4eb390c584ab13367f9a1',
+  'js/views/medication.js': 'eb64ae3f322b9ce9d2f4857133b7de0eddd1225fd750007b75b2da9cb1dfdce1',
   'js/views/more.js': 'e10ab412348bd27314eb9f1d02a8341db26db3b6ba94a35827d5c6669f8c7e15',
   'js/views/naslag.js': '51fa3c61f5fa36ea45df41ba7a45c5bc1597d904e5672824ffa0a96debe78759',
   'js/views/patients.js': '3f67afb5cf861187c3438c7c2fb991520823a1c7d897021bf014fd2121506c21',
   'js/views/prescriber.js': '61b5a4fc74ac634b42c102ae960e528646fc5dfcc124f564dc066bf06eb26e66',
-  'js/views/prescription.js': '3f8eac083dfda4c944ac52ebb0833e38180bb3d229220e9ea6b61968ea6393e5',
-  'js/views/rxsheet.js': 'e88841f43ebd09e49ebf53faef245f823f61711f49941997d7d69d068146d4ad',
+  'js/views/prescription.js': '6af1de47ad2ca502fc482693df6a9984dc5a58e9a96d48400645af3624256587',
+  'js/views/rxsheet.js': 'b21f2644d25306b2828ad9a5d4b22bdcb6e89e74a95c64117032d2990847c9c0',
   'js/views/unlock.js': 'a93af6192389276c2be557395ee44ca2068f55f05646fb3a3c05e2ca3effde87',
   'js/wetlijsten.js': '1d4c3c6f07df39ba1aa72f3294b8bef009c04378ab046ac8dc19fec723cc92d3',
   'manifest.webmanifest': 'f40056063d21cbfdf42cbf89d93f8d737f421ca41d3b789f34eab206e8e9a606',

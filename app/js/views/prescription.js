@@ -7,15 +7,16 @@ import { el } from '../dom.js';
 import { t } from '../i18n.js';
 import { formatDate } from '../patient.js';
 import {
-  MED_ERRORS, amountWithWords, doseText, proposedDuration, quantityFor, prescriptionStart, unitText,
+  MED_ERRORS, amountWithWords, doseText, durationLimit, proposedDuration, quantityFor, prescriptionStart, unitText,
 } from '../medication.js';
-import { app, k, render, ui } from './context.js';
+import { app, k, render, root, ui } from './context.js';
 import {
   backLink, button, focusFirstError, formInput, knownError, openPrintDialog, page, rowButton, workValue,
 } from './common.js';
 import { symbol } from '../dom.js';
 import { patientHeader } from './dossier.js';
-import { durationText, prescriptionSheets } from './rxsheet.js';
+import { durationText, prescriptionSheets, signatureDrawable, signaturesDrawn } from './rxsheet.js';
+import { hypersensitivityBox } from './medication.js';
 
 const rxError = knownError(MED_ERRORS.concat([k('rx.error.asNeededQuantity')]), 'dossier.error.text');
 
@@ -57,20 +58,19 @@ function lineError(i, field) {
   return e || null;
 }
 
-// Hoeveelheid en verstrekkingsduur naast elkaar; een fout over de hele
-// breedte eronder. Een andere duur rekent de hoeveelheid opnieuw uit,
-// behalve bij zo nodig.
-// Een nieuwe duur voor één regel: begrensd tot de einddatum; de hoeveelheid
-// rekent mee, behalve bij zo nodig.
-function setDays(agreement, i, value) {
+// Een nieuwe duur voor één regel. Voorbij de laatste gebruiksdag meteen een
+// fout; anders rekent de hoeveelheid mee, behalve bij zo nodig.
+function setDays(agreement, i, value, today) {
   const daysId = 'rx-days' + i;
   const qId = 'rx-q' + i;
   app.setWorkField(daysId, value);
   const daysNode = document.getElementById(daysId);
   if (daysNode && daysNode.value !== value) daysNode.value = value;
-  const dose = agreement.data.dose;
-  if (dose.as_needed) return;
   const days = Number(value);
+  const over = Number.isSafeInteger(days) && days > durationLimit(agreement.data, today, app.lastUseDayOf(agreement));
+  app.markDurationPastEnd(i, over);
+  const dose = agreement.data.dose;
+  if (dose.as_needed || over) return;
   const q = Number.isSafeInteger(days) ? quantityFor(dose, days) : null;
   if (q === null) return;
   const node = document.getElementById(qId);
@@ -85,8 +85,8 @@ function allDaysBlock(agreements, today) {
     if (!Number.isSafeInteger(wanted) || wanted < 1) return;
     agreements.forEach((a, i) => {
       if (a.data.dose.as_needed) return;
-      const days = proposedDuration(a.data, today, wanted);
-      if (days) setDays(a, i, String(days));
+      const days = proposedDuration(a.data, today, wanted, app.lastUseDayOf(a));
+      if (days) setDays(a, i, String(days), today);
     });
   };
   return el('section', { class: 'card form-group' },
@@ -98,7 +98,7 @@ function allDaysBlock(agreements, today) {
       el('div', {}, button(t('rx.apply'), apply, 'secondary'))));
 }
 
-function lineBlock(agreement, i, start, previous, repeat) {
+function lineBlock(agreement, i, start, previous, repeat, today) {
   const d = agreement.data;
   const dose = d.dose;
   const qId = 'rx-q' + i;
@@ -108,7 +108,7 @@ function lineBlock(agreement, i, start, previous, repeat) {
   const shownError = qErr
     ? rxError(dose.as_needed && qErr === 'dossier.error.required' ? 'rx.error.asNeededQuantity' : qErr)
     : daysErr ? rxError(daysErr) : null;
-  const recalc = (event) => setDays(agreement, i, event.target.value);
+  const recalc = (event) => setDays(agreement, i, event.target.value, today);
   return el('section', { class: 'card form-group rx-line' },
     el('p', { class: 'strong' }, d.product.name, ' ', opiumTag(agreement)),
     el('p', { class: 'muted' }, doseText(dose, { maxPerDay: d.product.opium === true }) + (repeat ? '' : ' · ' + periodText(d))),
@@ -180,7 +180,7 @@ export function prescriptionScreen() {
   const start = { pharmacy: patient && patient.data.pharmacy ? patient.data.pharmacy : '', signature: 'printed' };
   const previous = agreements.map((a) => (rx.repeat ? requestById((rx.previous || {})[a.id]) : null));
   agreements.forEach((a, i) => {
-    const line = prescriptionStart(a.data, today, previous[i]);
+    const line = prescriptionStart(a.data, today, previous[i], app.lastUseDayOf(a));
     start['q' + i] = line.quantity;
     start['days' + i] = line.days;
   });
@@ -192,9 +192,11 @@ export function prescriptionScreen() {
     }));
     const signature = checkedValue('rx-signature') || 'printed';
     ui.rxSignature = signature;
+    if (signature === 'printed' && !(await signatureDrawable())) { app.say('rx.error.signature'); return; }
     const ok = await app.savePrescription({ lines, pharmacy: inputValue('rx-pharmacy') });
     if (!ok) { focusFirstError(); return; }
     render();
+    if (!(await signaturesDrawn(root))) { app.finishPrescription(); app.say('rx.error.signatureSaved'); return; }
     openPrintDialog('med-prescription', () => app.finishPrescription());
   };
   const pharmacyError = Object.keys(app.state.medErrors).find((key) => key.endsWith('.pharmacy'));
@@ -203,8 +205,9 @@ export function prescriptionScreen() {
     head: patientHeader(t(rx.repeat ? k('rx.repeatTitle') : k('rx.title')), backLink(t('nav.medication'), back)),
     body: [
       el('div', { class: 'no-print' },
+        hypersensitivityBox(app.state.openPatientId),
         rx.repeat ? allDaysBlock(agreements, today) : null,
-        agreements.map((a, i) => lineBlock(a, i, start, previous[i], rx.repeat)),
+        agreements.map((a, i) => lineBlock(a, i, start, previous[i], rx.repeat, today)),
         el('h3', {}, t('rx.details')),
         el('section', { class: 'card form-group' },
           formInput('rx-pharmacy', t('rx.pharmacy'), {
@@ -259,6 +262,7 @@ export function repeatChoiceScreen() {
   return page({
     head: patientHeader(t('rx.repeatTitle'), backLink(t('nav.medication'), back)),
     body: [
+      hypersensitivityBox(app.state.openPatientId),
       choices.length ? null : el('p', { class: 'muted' }, t('rx.noRepeat')),
       group(k('med.current'), current),
       group(k('rx.planned'), planned),
@@ -301,8 +305,10 @@ export function treatmentRequests(group) {
   const reprint = app.state.medReprint;
   const print = async () => {
     app.say(null);
+    if (!(await signatureDrawable())) { app.say('rx.error.signature'); return; }
     if (!(await app.reprintPrescription([picked.id]))) return;
     render();
+    if (!(await signaturesDrawn(root))) { app.cancelReprint(); app.say('rx.error.signature'); return; }
     openPrintDialog('med-treatment', () => app.finishReprint());
   };
   const items = reprint ? reprint.requestIds.map((id) => app.state.medication.find((it) => it.id === id)).filter(Boolean)
@@ -326,7 +332,8 @@ export function treatmentRequests(group) {
 
 // Tab Recepten van het medicatieoverzicht: de laatste recepten, nieuwste
 // eerst. Aanvinken om te herhalen (alleen bij een actueel of gepland
-// middel); een tik op de regel opent het recept in de behandeling.
+// middel, één recept per middel); een tik op de regel opent het recept in
+// de behandeling.
 export function overviewRequests() {
   const all = app.patientRequests();
   if (!all.length) return el('p', { class: 'muted' }, t('rx.none'));
@@ -345,7 +352,13 @@ export function overviewRequests() {
         el('input', {
           id, type: 'checkbox', disabled: !can, checked: can && workValue('rxsel-', r.id, {}) === 'true',
           'aria-label': t('rx.select', { name: a ? a.data.product.name : '' }),
-          onchange: (event) => { app.setWorkField(id, String(event.target.checked)); render(); },
+          onchange: (event) => {
+            // Eén recept per middel: een ander recept van hetzelfde middel gaat uit.
+            if (event.target.checked) {
+              for (const other of all) if (other !== r && other.data.treatment_id === r.data.treatment_id) app.setWorkField('rxsel-' + other.id, 'false');
+            }
+            app.setWorkField(id, String(event.target.checked)); render();
+          },
         }),
         rowButton(() => open(r), [
           el('span', { class: 'stack' },

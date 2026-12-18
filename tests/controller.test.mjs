@@ -4331,7 +4331,7 @@ test('recept: opslaan met recept opent het receptscherm; afdrukken legt het verz
   assert.equal(await app.savePrescription({ lines: [{ quantity: '21', duration_days: '7' }], pharmacy: 'Testapotheek' }), true);
   const [request] = app.state.medication.filter((it) => it.kind === REQUEST_KIND);
   assert.deepEqual(request.data, {
-    patient_id: patientId, treatment_id: onlyGroup(app).treatmentId, agreement_id: agreementId, request_date: '2027-03-01',
+    patient_id: patientId, treatment_id: onlyGroup(app).treatmentId, agreement_id: agreementId, request_date: '2027-03-01', request_seq: 1,
     quantity: 21, unit: 'T', unit_version: 12, duration_days: 7, pharmacy: 'Testapotheek',
   });
   assert.deepEqual(app.state.medRx.printed, [request.id]);
@@ -4420,6 +4420,47 @@ test('recept: een herdruk schrijft alleen een regel print bij het verzoek, geen 
   assert.equal(await app.reprintPrescription([]), false);
   assert.equal(await app.reprintPrescription([onlyGroup(app).chain[0].id]), false, 'alleen verzoeken');
   assert.equal((await printAudit(app)).length, 4, 'drie recepten en één herdruk');
+});
+
+test('recept: de verstrekkingsduur loopt niet voorbij de geplande staking', async () => {
+  const { app, patientId, episodeId } = await medicationApp('2027-03-01');
+  await withAddress(app, patientId);
+  assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-01-01' }), true);
+  const agreementId = onlyGroup(app).chain[0].id;
+  app.showTreatment(onlyGroup(app).treatmentId);
+  app.showMedForm('stop');
+  assert.equal(await app.saveAgreement({ start_date: '2027-03-05', reason_code: '8', confirm_start: '2027-03-05' }), true);
+  assert.equal(app.lastUseDayOf(app.agreementById(agreementId)), '2027-03-04');
+  assert.equal(app.openPrescription([agreementId]), true);
+  assert.equal(await app.savePrescription({ lines: [{ quantity: '30', duration_days: '30' }] }), false);
+  assert.equal(app.state.medErrors['0.duration_days'], 'med.error.durationPastEnd');
+  app.markDurationPastEnd(0, false);
+  assert.equal(app.state.medErrors['0.duration_days'], undefined);
+  assert.equal(await app.savePrescription({ lines: [{ quantity: '4', duration_days: '4' }] }), true);
+});
+
+test('recept: recepten van dezelfde dag houden hun volgorde na opnieuw ontgrendelen', async () => {
+  const { dev, app, patientId, episodeId } = await medicationApp('2027-03-01');
+  await withAddress(app, patientId);
+  assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);
+  const agreementId = onlyGroup(app).chain[0].id;
+  const saved = [];
+  for (let days = 24; days <= 30; days++) {
+    assert.equal(app.openPrescription([agreementId]), true);
+    assert.equal(await app.savePrescription({ lines: [{ quantity: String(days), duration_days: String(days) }] }), true);
+    saved.push(app.state.medRx.printed[0]);
+    app.finishPrescription();
+  }
+  const seqs = saved.map((id) => app.state.medication.find((it) => it.id === id).data.request_seq);
+  assert.deepEqual(seqs, [1, 2, 3, 4, 5, 6, 7], 'oplopend volgnummer');
+  const before = app.patientRequests().map((r) => r.id);
+  assert.deepEqual(before, saved.slice().reverse());
+  await app.lock();
+  const again = await unlocked(dev);
+  assert.equal(await again.openPatient(patientId), true);
+  assert.deepEqual(again.patientRequests().map((r) => r.id), before, 'dezelfde volgorde');
+  const choice = again.repeatChoices().find((c) => c.entry.id === agreementId);
+  assert.equal(choice.previous.data.duration_days, 30, 'herhalen neemt het laatste recept');
 });
 
 test('recept: bij zo nodig is de hoeveelheid verplicht; de reden bij de wettelijke stoffen ook', async () => {

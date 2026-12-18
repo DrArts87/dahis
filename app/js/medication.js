@@ -120,6 +120,7 @@ const ERR = Object.freeze({
   decimalComma: k('med.error.decimalComma'),
   unitMismatch: k('med.error.unitMismatch'),
   whole: k('med.error.whole'),
+  durationPastEnd: k('med.error.durationPastEnd'),
   dayparts: k('med.error.dayparts'),
   unit: k('med.error.unit'),
   reasonRequired: k('med.error.reasonRequired'),
@@ -386,6 +387,7 @@ export function validateRequest(input, ctx = {}) {
   c.uuid(out, src, 'treatment_id', { required: true });
   c.uuid(out, src, 'agreement_id', { required: true });
   c.date(out, src, 'request_date', { required: true });
+  c.whole(out, src, 'request_seq', 1, Number.MAX_SAFE_INTEGER);
   if (ctx.today && out.request_date && out.request_date > ctx.today) c.fail('request_date', ERR.requestFuture);
   c.amount(out, src, 'quantity', MAX_QUANTITY, { required: true });
   // Een nieuw verzoek (met ctx.today) vraagt hele stuks; opgeslagen
@@ -393,6 +395,7 @@ export function validateRequest(input, ctx = {}) {
   if (ctx.today && out.quantity !== undefined && !Number.isInteger(out.quantity)) c.fail('quantity', ERR.whole);
   c.unit(out, src);
   c.whole(out, src, 'duration_days', 1, MAX_DURATION_DAYS);
+  if (Number.isSafeInteger(ctx.maxDays) && out.duration_days > ctx.maxDays) c.fail('duration_days', ERR.durationPastEnd);
   c.text(out, src, 'pharmacy', MAX_PHARMACY);
   c.text(out, src, 'pharmacy_note', 200);
   if (own(src, 'reason_on_prescription') === true) out.reason_on_prescription = true;
@@ -467,14 +470,35 @@ export function firstRequestFor(agreementId, items) {
   return requests.slice().sort((a, b) => (date(a) && date(b) ? date(a).localeCompare(date(b)) : date(a) ? -1 : date(b) ? 1 : 0))[0];
 }
 
+// Volgorde van verstrekkingsverzoeken, oudste eerst: op receptdatum, dan op
+// volgnummer. De volgorde in het geheugen telt niet: na ontgrendelen worden
+// records op id ingelezen. Verzoeken zonder volgnummer (vóór app 0.9.7)
+// komen bij gelijke datum eerst, onderling op id.
+export function compareRequests(a, b) {
+  return (a.data.request_date || '').localeCompare(b.data.request_date || '')
+    || (a.data.request_seq || 0) - (b.data.request_seq || 0)
+    || a.id.localeCompare(b.id);
+}
+
+// Het volgnummer voor het volgende verzoek van een patiënt: één hoger dan
+// het hoogste tot nu toe.
+export function nextRequestSeq(patientId, items) {
+  let max = 0;
+  for (const it of items || []) {
+    if (it && it.kind === REQUEST_KIND && isObject(it.data) && it.data.patient_id === patientId && Number.isSafeInteger(it.data.request_seq)) {
+      max = Math.max(max, it.data.request_seq);
+    }
+  }
+  return max + 1;
+}
+
 // Het laatste verstrekkingsverzoek van een behandeling (over alle afspraken
 // in de keten), of null: de waarden van het vorige recept bij herhalen.
-// Gelijke datum: het laatst opgeslagene telt.
 export function lastRequestFor(treatmentId, items) {
   let last = null;
   for (const it of items || []) {
     if (!it || it.kind !== REQUEST_KIND || it.valid === false || !isObject(it.data) || it.data.treatment_id !== treatmentId) continue;
-    if (!last || (it.data.request_date || '') >= (last.data.request_date || '')) last = it;
+    if (!last || compareRequests(it, last) > 0) last = it;
   }
   return last;
 }
@@ -598,22 +622,39 @@ export function quantityFor(dose, days) {
   return quantity;
 }
 
+// De laatste gebruiksdag van een afspraak in haar keten: de einddatum, of
+// de dag vóór de ingangsdatum van een opvolger of geplande staking als die
+// eerder valt (effectivePeriods). Zonder keten de einddatum; null is
+// onbepaald.
+export function lastUseDay(group, agreement) {
+  const entry = group && !group.problem ? group.chain.find((e) => e.id === agreement.id) : null;
+  if (entry) return entry.to;
+  return isObject(agreement.data) && agreement.data.end_date ? agreement.data.end_date : null;
+}
+
+// Hoeveel dagen een recept bij een afspraak hooguit mag dekken, op `today`:
+// vanaf de ingangsdatum (of vandaag als de afspraak al loopt) tot en met
+// `lastDay`, en nooit meer dan MAX_DURATION_DAYS. 0 als er geen dag over is.
+export function durationLimit(agreement, today, lastDay) {
+  if (!isObject(agreement) || !agreement.start_date) return 0;
+  if (!lastDay) return MAX_DURATION_DAYS;
+  const from = agreement.start_date > today ? agreement.start_date : today;
+  return Math.max(0, Math.min(daysBetween(from, lastDay) + 1, MAX_DURATION_DAYS));
+}
+
 // De voorgestelde verstrekkingsduur bij een afspraak, op `today`:
 // - de duur van het vorige recept als die er is (herhaalrecept);
-// - anders bij een einddatum de dagen van de ingangsdatum tot en met de
-//   einddatum;
+// - anders bij een laatste gebruiksdag de dagen van de ingangsdatum tot en
+//   met die dag;
 // - anders DEFAULT_DURATION_DAYS.
-// Nooit voorbij de einddatum: de duur telt vanaf de ingangsdatum, of vanaf
-// vandaag als de afspraak al loopt. null als de afspraak voorbij is of
-// geen bruikbare datums heeft.
-export function proposedDuration(agreement, today, previousDays = null) {
+// Nooit voorbij `lastDay` (zie durationLimit). null als er geen dag over is
+// of de afspraak geen bruikbare datums heeft.
+export function proposedDuration(agreement, today, previousDays = null, lastDay = agreement && agreement.end_date) {
   if (!isObject(agreement) || !agreement.start_date) return null;
-  const from = agreement.start_date > today ? agreement.start_date : today;
   const wanted = Number.isSafeInteger(previousDays) && previousDays >= 1 ? previousDays
-    : agreement.end_date ? daysBetween(agreement.start_date, agreement.end_date) + 1
+    : lastDay ? daysBetween(agreement.start_date, lastDay) + 1
       : DEFAULT_DURATION_DAYS;
-  const left = agreement.end_date ? daysBetween(from, agreement.end_date) + 1 : Infinity;
-  const days = Math.min(wanted, left, MAX_DURATION_DAYS);
+  const days = Math.min(wanted, durationLimit(agreement, today, lastDay || null));
   return days >= 1 ? days : null;
 }
 
@@ -621,9 +662,9 @@ export function proposedDuration(agreement, today, previousDays = null) {
 // hoeveelheid daarbij. Met een vorig recept (herhalen) diens duur, en bij
 // zo nodig diens hoeveelheid; zonder vorig recept blijft die bij zo nodig
 // leeg (de arts vult haar in). Leeg is ''.
-export function prescriptionStart(agreement, today, previous = null) {
+export function prescriptionStart(agreement, today, previous = null, lastDay = agreement.end_date) {
   const prev = previous && isObject(previous.data) ? previous.data : null;
-  const days = proposedDuration(agreement, today, prev ? prev.duration_days : null);
+  const days = proposedDuration(agreement, today, prev ? prev.duration_days : null, lastDay);
   let quantity = null;
   if (agreement.dose && agreement.dose.as_needed) quantity = prev && Number.isSafeInteger(prev.quantity) ? prev.quantity : null;
   else if (days) quantity = quantityFor(agreement.dose, days);
@@ -682,8 +723,11 @@ export function prescriptionBlockers(patient, prescriber) {
 }
 
 // Hoeveel middelen samen op één gewoon blad passen, met kop, patiënt en
-// handtekening op hetzelfde A4.
-export const LINES_PER_SHEET = 6;
+// handtekening op hetzelfde A4. Gemeten in Chromium (afdrukweergave) met het
+// slechtste geval: naam en reden van 200 tekens, zo nodig met maximum, een
+// herdruk. Bij 4 viel de onderkant van het blad weg; het blad snijdt af
+// (overflow: hidden) in plaats van door te lopen naar een volgende pagina.
+export const LINES_PER_SHEET = 3;
 
 // Verdeelt de regels van één recept over bladen: gewone middelen samen,
 // per LINES_PER_SHEET; elk Opiumwetmiddel op een eigen blad (Opiumwetbesluit

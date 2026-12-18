@@ -56,6 +56,8 @@ const SINGLE_HOME = [
   [/function maxPerDose\(/, 'medication.js'],
   [/function (proposedDuration|amountInWords|prescriptionBlockers)\(/, 'medication.js'],
   [/function (amountWithWords|planSheets|lastRequestFor|repeatAgreement|prescriptionStart)\(/, 'medication.js'],
+  [/function (lastUseDay|durationLimit|compareRequests|nextRequestSeq)\(/, 'medication.js'],
+  [/function (signatureDrawable|signaturesDrawn)\(/, 'views/rxsheet.js'],
   [/function prescriptionSheets\(/, 'views/rxsheet.js'],
   [/function tabBar\(/, 'views/common.js'],
   [/patientRequests\(treatmentId = null\) \{/, 'controller/medication.js'],
