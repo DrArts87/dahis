@@ -691,8 +691,10 @@ async function startMed(app, inputs) {
   return app.saveAgreement(Object.assign({ product: MED_B, dose: doseTimes(1) }, inputs));
 }
 
-async function changeMed(app, treatmentId, mode, inputs) {
+// `step`: eerst die stap kiezen in het Verloop ('last' is de laatste).
+async function changeMed(app, treatmentId, mode, inputs, step = null) {
   app.showTreatment(treatmentId);
+  if (step) app.chooseStep(step === 'last' ? app.treatmentGroup(treatmentId).chain.at(-1).id : step);
   assert(app.showMedForm(mode), 'formulier ' + mode);
   return app.saveAgreement(inputs);
 }
@@ -815,7 +817,7 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
     app.showMedication();
     assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: '2027-04-01', reason_code: '5', confirm_start: '2027-04-01' }), 'wijziging gepland');
     const plannedB = app.treatmentGroup(b).chain[app.treatmentGroup(b).chain.length - 1].id;
-    assert(await changeMed(app, b, 'change', { dose: doseTimes(3), start_date: '2027-03-20', reason_code: '5', confirm_start: '2027-03-20', confirm_cancel: [plannedB] }), 'wijzigen ervoor');
+    assert(await changeMed(app, b, 'change', { dose: doseTimes(3), start_date: '2027-03-20', reason_code: '5', confirm_start: '2027-03-20', later: 'annul', confirm_cancel: [plannedB] }), 'wijzigen ervoor');
     dev.setToday('2027-03-20');
     app.showTreatment(b);
     s = screenOf();
@@ -1080,6 +1082,74 @@ test('medicatie op het scherm: annuleren vóór de start, stoppen of schrappen z
   }
 });
 
+test('keten op het scherm: een stap kiezen, verplaatsen met meeschuiven, en annuleren met een keuze zonder voorkeuze', async () => {
+  const { dev, app, episodeId } = await medicationSession('med-keten');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  // Een rondje werkt alleen in een document; daarom staat het scherm in box.
+  const screenIn = () => {
+    const screen = screenOf();
+    box.replaceChildren(screen.node);
+    return screen;
+  };
+  try {
+    const radios = (screen, name) => Array.from(screen.node.querySelectorAll('input[name="med-' + name + '"]'));
+    assert(await startMed(app, { episode_id: episodeId, start_date: MED_TODAY, dose: doseTimes(4) }), 'starten');
+    const b = treatmentIdOf(app, MED_B.name);
+    for (const [date, times] of [['2027-03-08', 3], ['2027-03-15', 2], ['2027-03-22', 1]]) {
+      const end = times === 1 ? { end_date: '2027-03-28' } : {};
+      assert(await changeMed(app, b, 'change', Object.assign({ dose: doseTimes(times), start_date: date, reason_code: '5', confirm_start: date, place: 'insert' }, end), 'last'), 'stap ' + date);
+    }
+    app.showTreatment(b);
+    let s = screenIn();
+    const rows = Array.from(s.node.querySelectorAll('ul.history button.row-btn'));
+    assert(rows.length === 4, 'vier stappen te kiezen');
+    rows[1].click();
+    s = screenIn();
+    has(s, 'Stap 3 van 4 · gekozen in het Verloop', 'de gekozen stap');
+    has(s, 'Geplande stap', 'kop');
+    assert(s.node.querySelector('ul.history [aria-pressed="true"]'), 'gemarkeerd in het Verloop');
+    assert(Array.from(s.node.querySelectorAll('button')).some((x) => x.textContent.trim() === 'Annuleren'), 'gepland: Annuleren');
+    clickButton(s, 'Wijzigen');
+    assert(app.state.medForm.mode === 'change' && app.state.medForm.agreementId === app.treatmentGroup(b).chain[2].id, 'wijzigen over de gekozen stap');
+    s = screenIn();
+    assert(s.node.querySelector('#med-start_date').value === '2027-03-15', 'begint bij de eigen datum');
+    has(s, 'Was 15-03-2027.', 'de oude datum');
+    app.setWorkField('med-start_date', '2027-03-22');
+    s = screenIn();
+    assert(radios(s, 'place').length === 2 && !radios(s, 'place').some((x) => x.checked), 'verplaatsen of invoegen, zonder voorkeuze');
+    radios(s, 'place').find((x) => x.value === 'replace').click();
+    s = screenIn();
+    const later = radios(s, 'later');
+    assert(later.length === 3 && later.find((x) => x.value === 'shift').checked, 'meeschuiven is de standaard: ' + later.map((x) => x.value + (x.checked ? '*' : '') + (x.disabled ? '-' : '')).join() + ' ' + JSON.stringify(app.state.work.form));
+    has(s, 'Zo wordt het', 'voorvertoning');
+    has(s, '29-03-2027 – 04-04-2027', 'de laatste stap schuift mee met haar einddatum');
+    app.showTreatment(b);
+    app.chooseStep(app.treatmentGroup(b).chain[2].id);
+    clickButton(screenIn(), 'Annuleren');
+    s = screenIn();
+    const choices = radios(s, 'cancel_later');
+    assert(choices.length === 3 && !choices.some((x) => x.checked), 'drie keuzes zonder voorkeuze');
+    has(s, 'Naar voren schuiven', 'keuze');
+    choices.find((x) => x.value === 'annul').click();
+    s = screenIn();
+    assert(s.node.querySelector('#med-reason_code'), 'alles annuleren: een reden van stoppen');
+    has(s, 'de behandeling stopt per 15-03-2027', 'wat er gebeurt');
+    radios(s, 'cancel_later').find((x) => x.value === 'forward').click();
+    s = screenIn();
+    assert(!s.node.querySelector('#med-reason_code'), 'naar voren: geen reden');
+    assert(await app.confirmCancel({ later: 'forward' }), 'geannuleerd');
+    assert(app.treatmentGroup(b).chain.map((e) => e.from).join() === '2027-03-01,2027-03-08,2027-03-15', 'de laatste stap naar voren');
+    await medicationCleanup(dev, app);
+  } catch (err) {
+    await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);
+    throw err;
+  } finally {
+    box.remove();
+  }
+});
+
 test('dossier op het scherm: elk nieuw gegeven begint op vandaag, ook na stoppen om een overgevoeligheid', async () => {
   const { dev, app, episodeId } = await medicationSession('dossier-vandaag');
   try {
@@ -1191,7 +1261,7 @@ test('lange teksten blijven op 360 px binnen hun vak: dossier, overgevoeligheid,
   }
 });
 
-test('medicatie op het scherm: bevestigen hoort bij de datum, middel vast na een opvolger, de eerstvolgende geplande afspraak', async () => {
+test('medicatie op het scherm: bevestigen hoort bij de datum, middel mee in alle stappen, de eerstvolgende geplande afspraak', async () => {
   const { dev, app, episodeId } = await medicationSession('med-bevestigen');
   const box = document.createElement('div');
   box.hidden = true;
@@ -1211,7 +1281,7 @@ test('medicatie op het scherm: bevestigen hoort bij de datum, middel vast na een
     assert(await startMed(app, { episode_id: episodeId, start_date: MED_TODAY }), 'starten');
     const b = treatmentIdOf(app, MED_B.name);
     for (const date of ['2027-03-15', '2027-03-25']) {
-      assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: date, reason_code: '5', confirm_start: date }), 'wijziging ' + date);
+      assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: date, reason_code: '5', confirm_start: date, place: 'insert' }, 'last'), 'wijziging ' + date);
     }
 
     // Stoppen per 20 maart, beide vakjes aan; daarna 5 maart: beide weer uit,
@@ -1247,12 +1317,12 @@ test('medicatie op het scherm: bevestigen hoort bij de datum, middel vast na een
     assert(stopped.cancelled.map((e) => e.id).sort().join() === [march15, march25].sort().join(), 'beide geplande wijzigingen vervallen');
     assert(stopped.chain[stopped.chain.length - 1].stopped && stopped.chain[stopped.chain.length - 1].from === '2027-03-05', 'gestopt per 5 maart');
 
-    // Corrigeren van de eerste afspraak: het middel staat vast.
+    // Corrigeren van de eerste afspraak zonder recept: het middel gaat mee in alle stappen.
     app.showTreatment(b);
     assert(app.showMedForm('correct'), 'formulier corrigeren');
     s = shown();
-    has(s, 'het middel is hier niet te corrigeren', 'uitleg bij het middel');
-    assert(!box.querySelector('#medicine-search') && !box.querySelector('#med-free'), 'geen keuze van een ander middel');
+    has(s, 'Een ander middel gaat mee in alle stappen van deze behandeling.', 'uitleg bij het middel');
+    hasNot(s, 'niet meer te corrigeren', 'zonder recept niet vast');
 
     // Nog niet begonnen, twee geplande afspraken: overzicht en scherm tonen de eerstvolgende.
     assert(await startMed(app, { product: MED_C, episode_id: episodeId, start_date: '2027-03-15', confirm_start: '2027-03-15' }), 'later starten');

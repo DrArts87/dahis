@@ -489,6 +489,9 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 .list.medication li.problem .title::before { content: '! '; color: var(--warn); }
 .list.dossier.history .row-static { color: var(--text); align-items: flex-start; }
 .list.dossier.history li.cancelled .title { text-decoration: line-through; color: var(--muted); }
+.list.dossier.history li.sel { background: var(--ok-bg); box-shadow: inset 4px 0 0 var(--accent); }
+.list.dossier.history li.sel .row-btn { padding-left: 10px; }
+.list.dossier.history.preview li.new .detail { color: var(--text); font-weight: 600; }
 .dayparts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
 .card.form-group.warn { border-left: 4px solid var(--warn); }

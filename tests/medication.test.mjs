@@ -9,10 +9,11 @@ import {
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
   effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, checkDose, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
-  focusAgreement, hasSuccessor, sameProduct, maxPerDose,
+  focusAgreement, sameProduct, maxPerDose,
   proposedDuration, amountInWords, prescriptionBlockers, DEFAULT_DURATION_DAYS, amountWithWords, planSheets, LINES_PER_SHEET,
   lastRequestFor, repeatAgreement, prescriptionStart, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
-  CANCEL_TYPES, hasRequest, endActions, cancelPlan, cancelledWithRequest,
+  CANCEL_TYPES, hasRequest, endActions, cancelledWithRequest,
+  planShift, shiftedData, selectableStep, NEW_STEP, LATER_CHOICES, CANCEL_CHOICES, CHANGE_PLACES,
 } from '../app/js/medication.js';
 import { hasText, t } from '../app/js/i18n.js';
 import { entry } from '../app/js/naslag.js';
@@ -594,21 +595,6 @@ test('hasRequest: één regel voor corrigeren en schrappen', () => {
   assert.equal(hasRequest(id(1), [req]), firstRequestFor(id(1), [req]) !== null);
 });
 
-test('cancelPlan: de afspraak en de geplande afspraken erna; niet als er erna al een is ingegaan', () => {
-  const [g] = effectivePeriods([running(), plannedChange()]);
-  const all = cancelPlan(g, id(1), MAR1);
-  assert.equal(all.error, null);
-  assert.equal(all.target.id, id(1));
-  assert.deepEqual(all.later.map((e) => e.id), [id(2)]);
-  const one = cancelPlan(g, id(2), MAR1);
-  assert.deepEqual([one.target.id, one.later.length], [id(2), 0]);
-  assert.equal(cancelPlan(g, id(1), '2027-03-15').error, 'med.error.cancelStarted', 'de wijziging is dan al ingegaan');
-  assert.equal(cancelPlan(g, id(9), MAR1).error, 'med.error.previous');
-  const stop = a(3, { previous_id: id(1), stopped: true, dose: undefined, start_date: '2027-03-05', agreement_date: MAR1, reason_code: '8' });
-  const [s] = effectivePeriods([running(), stop]);
-  assert.equal(cancelPlan(s, id(3), MAR1).error, 'med.error.previous', 'een staking annuleer je niet; je wijzigt de stopdatum');
-});
-
 test('cancelledWithRequest: alleen een geannuleerde afspraak met recept blijft zichtbaar', () => {
   const [g] = effectivePeriods([running(), plannedChange({ cancelled: true, cancel_type: 'annulled' })]);
   assert.deepEqual(cancelledWithRequest(g, []), []);
@@ -729,8 +715,6 @@ test('focusAgreement: vandaag, anders de eerstvolgende geplande, anders de laats
   const [ended] = effectivePeriods([a(1, { start_date: '2027-01-01', agreement_date: '2027-01-01', end_date: '2027-02-01' })]);
   assert.equal(focusAgreement(ended, MAR1).id, id(1));
   assert.equal(focusAgreement(null, MAR1), null);
-  assert.equal(hasSuccessor(planned, id(1)), true);
-  assert.equal(hasSuccessor(planned, id(2)), false);
 });
 
 test('sameProduct: dezelfde velden en waarden, in welke volgorde ook', () => {
@@ -948,4 +932,146 @@ test('checkDose: wat opslaan afwijst, geeft geen dosering; anders dezelfde als b
   const ok = checkDose(Object.assign({}, base, { as_needed: true, show_max: true }));
   assert.deepEqual(ok, { type: 'frequency', amount: 2, times: 3, per: 'day', unit: 'T', unit_version: UNIT_VERSION, as_needed: true, show_max: true });
   assert.equal(doseText(ok), 'zo nodig 3 maal daags 2 tabletten, ten hoogste 6 tabletten per dag');
+});
+
+// --- Kiezen in de keten: het verzonnen afbouwschema A–D, vandaag 05-01-2027 ------------------
+// A 4 maal daags 01-01 (recept), B 3 maal daags 08-01 (recept), C 2 maal daags
+// 15-01, D 1 maal daags 22-01 tot en met 28-01 (einddatum).
+const JAN5 = '2027-01-05';
+const times = (n) => ({ type: 'frequency', amount: 1, unit: 'T', times: n, per: 'day' });
+const scheme = () => [
+  a(1, { start_date: '2027-01-01', agreement_date: '2027-01-01', dose: times(4) }),
+  a(2, { previous_id: id(1), start_date: '2027-01-08', agreement_date: '2027-01-01', reason_code: '4', dose: times(3) }),
+  a(3, { previous_id: id(2), start_date: '2027-01-15', agreement_date: '2027-01-01', reason_code: '4', dose: times(2) }),
+  a(4, { previous_id: id(3), start_date: '2027-01-22', end_date: '2027-01-28', agreement_date: '2027-01-01', reason_code: '4', dose: times(1) }),
+];
+const prescribed = new Set([id(1), id(2)]);
+const withRequest = (agreementId) => prescribed.has(agreementId);
+const schemeGroup = () => effectivePeriods(scheme())[0];
+const NEW_ID = id(9);
+
+// De keten na het plan: geannuleerd, nieuwe versies en de nieuwe afspraak.
+function applied(plan, newData = null) {
+  const cancelIds = new Set(plan.cancel.map((e) => e.id));
+  const updates = new Map(plan.updates.map((u) => [u.entry.id, u.changes]));
+  const list = scheme().map((x) => {
+    let data = x.data;
+    if (cancelIds.has(x.id)) data = Object.assign({}, data, { cancelled: true, cancel_type: 'annulled' });
+    if (updates.has(x.id)) data = shiftedData(data, updates.get(x.id), NEW_ID);
+    const checked = validateAgreement(data);
+    assert.ok(checked.data, 'geldige nieuwe versie van ' + x.id + ': ' + JSON.stringify(checked.errors));
+    return { id: x.id, valid: true, data: checked.data };
+  });
+  if (newData) {
+    const data = Object.assign({}, scheme()[0].data, { previous_id: plan.previous.id, reason_code: '4', agreement_date: JAN5 }, newData);
+    list.push({ id: NEW_ID, valid: true, data: validateAgreement(data).data });
+  }
+  if (plan.stopAt) {
+    list.push({ id: id(8), valid: true, data: validateAgreement(agreement({ previous_id: plan.stopAfter.id, stopped: true, dose: undefined, start_date: plan.stopAt, agreement_date: JAN5, reason_code: '8' })).data });
+  }
+  const [g] = effectivePeriods(list);
+  assert.equal(g.problem, null, 'de keten blijft te volgen');
+  return g.chain.map((e) => [e.id === NEW_ID ? 'nieuw' : 'ABCD'[Number(e.id.slice(-1)) - 1] || 'stop', e.from, e.to]);
+}
+
+const change = (changes) => Object.assign({ type: 'change', targetId: id(3), endDate: null, place: null, later: null }, changes);
+
+test('keten: alleen de dosering van C; niets schuift en er is niets te kiezen', () => {
+  const plan = planShift(schemeGroup(), change({ startDate: '2027-01-15' }), JAN5, { withRequest });
+  assert.equal(plan.error, null);
+  assert.deepEqual([plan.place, plan.needs, plan.choices], ['replace', null, []]);
+  assert.equal(plan.previous.id, id(2));
+  assert.deepEqual(plan.cancel.map((e) => e.id), [id(3)], 'C wordt technisch geannuleerd');
+  assert.deepEqual(applied(plan, { start_date: '2027-01-15', dose: { type: 'frequency', amount: 0.5, unit: 'T', times: 2, per: 'day' } }), [
+    ['A', '2027-01-01', '2027-01-07'], ['B', '2027-01-08', '2027-01-14'], ['nieuw', '2027-01-15', '2027-01-21'], ['D', '2027-01-22', '2027-01-28'],
+  ]);
+});
+
+test('keten: C later laten ingaan; eerst kiezen tussen verplaatsen en invoegen, dan meeschuiven als standaard', () => {
+  const ask = planShift(schemeGroup(), change({ startDate: '2027-01-22' }), JAN5, { withRequest });
+  assert.deepEqual([ask.needs, ask.places], ['place', ['replace', 'insert']], 'zonder voorkeuze');
+  const plan = planShift(schemeGroup(), change({ startDate: '2027-01-22', place: 'replace' }), JAN5, { withRequest });
+  assert.deepEqual([plan.choices, plan.later], [['shift', 'keep', 'annul'], 'shift']);
+  assert.deepEqual(applied(plan, { start_date: '2027-01-22', dose: times(2) }), [
+    ['A', '2027-01-01', '2027-01-07'], ['B', '2027-01-08', '2027-01-21'], ['nieuw', '2027-01-22', '2027-01-28'], ['D', '2027-01-29', '2027-02-04'],
+  ]);
+  const keep = planShift(schemeGroup(), change({ startDate: '2027-01-22', place: 'replace', later: 'keep' }), JAN5, { withRequest });
+  assert.deepEqual(keep.cancel.map((e) => e.id), [id(3), id(4)], 'laten staan: D begint binnen de nieuwe stap en wordt geannuleerd');
+  const annul = planShift(schemeGroup(), change({ startDate: '2027-01-22', place: 'replace', later: 'annul' }), JAN5, { withRequest });
+  assert.deepEqual(annul.cancel.map((e) => e.id), [id(3), id(4)]);
+});
+
+test('keten: C eerder laten ingaan; B stopt eerder, D schuift mee', () => {
+  const plan = planShift(schemeGroup(), change({ startDate: '2027-01-11' }), JAN5, { withRequest });
+  assert.deepEqual([plan.place, plan.later], ['replace', 'shift']);
+  assert.deepEqual(applied(plan, { start_date: '2027-01-11', dose: times(2) }), [
+    ['A', '2027-01-01', '2027-01-07'], ['B', '2027-01-08', '2027-01-10'], ['nieuw', '2027-01-11', '2027-01-17'], ['D', '2027-01-18', '2027-01-24'],
+  ]);
+});
+
+test('keten: niet vóór vandaag en niet vóór de dag na de start van de stap ervoor', () => {
+  assert.equal(planShift(schemeGroup(), change({ startDate: '2027-01-04' }), JAN5, { withRequest }).error, 'med.error.beforeToday');
+  assert.equal(planShift(schemeGroup(), change({ startDate: '2027-01-08' }), JAN5, { withRequest }).error, 'med.error.stepAfterPrevious');
+  assert.equal(planShift(schemeGroup(), change({ startDate: '2027-01-09' }), JAN5, { withRequest }).error, null);
+});
+
+test('keten: een nieuwe stap na C voor 7 dagen; D schuift 7 dagen op', () => {
+  const plan = planShift(schemeGroup(), change({ startDate: '2027-01-22', endDate: '2027-01-28', place: 'insert' }), JAN5, { withRequest });
+  assert.equal(plan.previous.id, id(3));
+  assert.deepEqual(plan.cancel, []);
+  assert.equal(plan.later, 'shift');
+  assert.deepEqual(applied(plan, { start_date: '2027-01-22', end_date: '2027-01-28', dose: { type: 'frequency', amount: 0.5, unit: 'T', times: 2, per: 'day' } }), [
+    ['A', '2027-01-01', '2027-01-07'], ['B', '2027-01-08', '2027-01-14'], ['C', '2027-01-15', '2027-01-21'], ['nieuw', '2027-01-22', '2027-01-28'], ['D', '2027-01-29', '2027-02-04'],
+  ]);
+  const open = planShift(schemeGroup(), change({ startDate: '2027-01-18', place: 'insert' }), JAN5, { withRequest });
+  assert.deepEqual([open.choices, open.later, open.cancel], [['keep', 'annul'], 'keep', []], 'zonder einddatum vóór D: invoegen tot D; meeschuiven kan niet, laten staan is de standaard');
+});
+
+const cancel = (later) => ({ type: 'cancel', targetId: id(3), later });
+
+test('keten: C annuleren; de vraag over de stappen hierna heeft geen voorkeuze', () => {
+  const ask = planShift(schemeGroup(), cancel(null), JAN5, { withRequest });
+  assert.deepEqual([ask.needs, ask.choices], ['later', ['annul', 'forward', 'keep']]);
+  const s1 = planShift(schemeGroup(), cancel('annul'), JAN5, { withRequest });
+  assert.deepEqual([s1.cancel.map((e) => e.id), s1.stopAt], [[id(3), id(4)], '2027-01-15'], 'alles hierna annuleren: de behandeling stopt per 15-01');
+  assert.deepEqual(applied(s1), [['A', '2027-01-01', '2027-01-07'], ['B', '2027-01-08', '2027-01-14'], ['stop', '2027-01-15', null]]);
+  const s2 = planShift(schemeGroup(), cancel('forward'), JAN5, { withRequest });
+  assert.deepEqual(applied(s2), [['A', '2027-01-01', '2027-01-07'], ['B', '2027-01-08', '2027-01-14'], ['D', '2027-01-15', '2027-01-21']], 'naar voren: D begint op 15-01');
+  const s3 = planShift(schemeGroup(), cancel('keep'), JAN5, { withRequest });
+  assert.deepEqual(applied(s3), [['A', '2027-01-01', '2027-01-07'], ['B', '2027-01-08', '2027-01-21'], ['D', '2027-01-22', '2027-01-28']], 'laten staan: B loopt tot 21-01');
+});
+
+test('keten: een stap met recept schuift niet mee, maar mag een nieuwe voorganger krijgen', () => {
+  const both = new Set([id(1), id(2), id(4)]);
+  const opts = { withRequest: (x) => both.has(x) };
+  const w2 = planShift(schemeGroup(), change({ startDate: '2027-01-22', place: 'replace' }), JAN5, opts);
+  assert.deepEqual([w2.choices, w2.blocked.id, w2.later], [['keep', 'annul'], id(4), 'keep'], 'meeschuiven kan niet; de app noemt D en kiest laten staan');
+  const s2 = planShift(schemeGroup(), cancel(null), JAN5, opts);
+  assert.deepEqual([s2.choices, s2.blocked.id], [['annul', 'keep'], id(4)]);
+  const s3 = planShift(schemeGroup(), cancel('keep'), JAN5, opts);
+  assert.deepEqual(s3.updates.map((u) => [u.entry.id, u.changes]), [[id(4), { previous_id: id(2) }]], 'alleen de voorganger verandert');
+});
+
+test('keten: de eerste stap annuleren met de stappen hierna laten staan; de volgende wordt de eerste, zonder reden', () => {
+  const g = effectivePeriods([
+    a(1, { start_date: '2027-01-10', agreement_date: JAN5, dose: times(4) }),
+    a(2, { previous_id: id(1), start_date: '2027-01-17', agreement_date: JAN5, reason_code: '4', dose: times(3) }),
+  ])[0];
+  const plan = planShift(g, { type: 'cancel', targetId: id(1), later: 'keep' }, JAN5);
+  assert.equal(plan.stopAt, null);
+  const data = shiftedData(g.chain[1].data, plan.updates[0].changes, NEW_ID);
+  assert.deepEqual([data.previous_id, data.reason_code, data.reason_version], [undefined, undefined, undefined]);
+  assert.ok(validateAgreement(data).data, 'een geldige eerste afspraak');
+  const s1 = planShift(g, { type: 'cancel', targetId: id(1), later: 'annul' }, JAN5);
+  assert.deepEqual([s1.cancel.length, s1.stopAt], [2, null], 'zonder stap ervoor geen stopafspraak: de behandeling verdwijnt');
+});
+
+test('keten: een ingegane stap wijzigen is altijd invoegen; alleen lopende en geplande stappen zijn te kiezen', () => {
+  const g = schemeGroup();
+  const plan = planShift(g, { type: 'change', targetId: id(1), startDate: '2027-01-06', endDate: null }, JAN5, { withRequest });
+  assert.deepEqual([plan.places, plan.previous.id], [['insert'], id(1)]);
+  assert.ok(selectableStep(g.chain[0], JAN5) && selectableStep(g.chain[3], JAN5));
+  assert.equal(selectableStep(g.chain[0], '2027-01-08'), false, 'een afgelopen stap niet');
+  assert.equal(planShift(g, change({ startDate: '2027-01-20' }), '2027-01-30').error, 'med.error.previous');
+  assert.deepEqual([[...LATER_CHOICES], [...CANCEL_CHOICES], [...CHANGE_PLACES], NEW_STEP], [['shift', 'keep', 'annul'], ['annul', 'forward', 'keep'], ['replace', 'insert'], 'new-step']);
 });

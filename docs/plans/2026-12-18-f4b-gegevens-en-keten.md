@@ -124,7 +124,7 @@ details naar MP9.
 | Momentopname van het middel | `productSnapshot` | Uitbreiden met een generieke momentopname (`source: 'generic'`, P2) |
 | Controle van de afspraak | `validateAgreement`, `PRODUCT_SOURCES` | `generic` erbij, met de verplichte velden |
 | Opium en reden op het recept | `opiumAssessment`, `reasonAssessment` | Per generieke regel: aan als het voor één product van de groep aan staat (P2) |
-| De keten | `effectivePeriods`, `planSuccessor`, `hasSuccessor`, `plannedStop`, `CHAIN_PROBLEMS` | Uitbreiden met invoegen en meeschuiven; één nieuwe functie `planShift` voor alle scenario's (P4) |
+| De keten | `effectivePeriods`, `planSuccessor`, `hasSuccessor`, `plannedStop`, `CHAIN_PROBLEMS` | Uitbreiden met invoegen en meeschuiven; één nieuwe functie `planShift` voor alle scenario's (P4; gebouwd in T4, met `shiftedData` en `selectableStep`) |
 | Vervallen | `cancelled: true`, `after_cancelled`, `treatmentState` (`cancelled`) | Verbreden tot annuleren en schrappen (P1) |
 | Recept bij een stap | `firstRequestFor`, `lastRequestFor`, `correctionBlocker`, `canCorrect` | Dezelfde regel "recept gemaakt" voor corrigeren, schrappen en verschuiven; één functie `hasRequest` |
 | Welke knop | Bestaat niet | Eén functie `endActions(entry, today, withRequest)` die *annuleren*, *stoppen* of *stoppen en schrappen* teruggeeft volgens de tabel in *Termen* (gebouwd in T3) |
@@ -184,6 +184,18 @@ Keuzes van de gebruiker op de scenario's (2026-12-18):
   knop *Stap toevoegen*. Een aparte workflow voor een stappenplan is #143.
 - *Schrappen* (extra wens) geldt bij elke afspraak zonder recept, ook bij een
   lopende behandeling.
+- K9 (T4): *Wijzigen* van een geplande stap volgt MP9: de stap wordt technisch
+  geannuleerd en er komt een nieuwe afspraak met de nieuwe dosering of datum.
+  Een afspraak wordt nooit overschreven door een wijziging.
+- K10 (T4): kiest de arts bij een geplande stap een latere ingangsdatum, dan
+  vraagt het formulier *Stap verplaatsen* (W2) of *Na deze stap invoegen* (N1),
+  zonder voorkeuze. Bij een ingegane stap is het altijd invoegen.
+- K11 (T4): de derde keuze bij *De stappen hierna* in het wijzigformulier heet
+  *Annuleren* (niet *Stoppen*) en annuleert alle stappen hierna. *Naar voren
+  schuiven* hoort alleen bij de knop *Annuleren* (S1–S3).
+- K12 (T4): een latere stap met recept mag een technische nieuwe versie krijgen
+  waarin alleen de voorganger (`previous_id`) verandert; datum, dosering en
+  recept blijven gelijk.
 - Canvas (akkoord 2026-12-18): bij een ingegane afspraak zonder recept staan
   *Stoppen* en *Schrappen* naast elkaar (stoppen: de patiënt gebruikte het
   middel wel; schrappen: een vergissing). Bij de vraag na *Annuleren* is
@@ -322,6 +334,26 @@ met een opvolger) uit het F3-plan worden vervangen. Het middel corrigeren kan
 alleen als niets in de behandeling een recept heeft; dan gaat het mee in alle
 stappen (besluit in #134).
 
+*Gebouwd in T4 (2026-12-18), met K9–K12:*
+- `planShift(group, action, today, { withRequest })` geeft voor wijzigen
+  (verplaatsen of invoegen) en voor annuleren of schrappen het plan:
+  `previous`, `cancel`, `updates` (nieuwe versies van latere stappen, detail
+  `chain` in het log), `stopAt`/`stopAfter` (bij *alles hierna annuleren*),
+  de beschikbare keuzes en `blocked` (de stap met recept die meeschuiven
+  tegenhoudt). `shiftedData` past een update toe; `selectableStep` zegt welke
+  stappen in het Verloop te kiezen zijn (lopend of gepland).
+- Meeschuiven is de standaard; kan het niet (een latere stap met recept, of
+  invoegen zonder einddatum), dan *laten staan*. Alleen de dosering van een
+  geplande stap wijzigen geeft geen vraag.
+- Wordt een latere stap de eerste (de eerste stap geannuleerd, de rest blijft),
+  dan vervallen haar voorganger en reden van wijzigen.
+- `cancelPlan` uit T3 en `hasSuccessor` zijn vervangen en verwijderd. B6 is
+  vervangen: het middel corrigeren kan zolang in de behandeling geen recept
+  is, en gaat dan mee in alle stappen. B5 blijft alleen bij *Stoppen*
+  (`planSuccessor`): een stop annuleert alles wat erna gepland stond.
+- Een stap kan niet eerder ingaan dan vandaag; dat gold in 0.9.7 niet voor
+  wijzigen van de lopende afspraak.
+
 **P5. Melding mogelijk tekort.** Gaat een stap na een wijziging langer duren
 dan het laatste recept van die stap dekt, dan toont de app vóór het opslaan:
 "Het recept van stap 3 maal daags 1 dekt tot 14-01; deze stap loopt nu tot
@@ -389,11 +421,15 @@ sterkte als eigen regel met het label *product* (K5).
   - het fase 3-plan (F4b/F4c, versies 0.9.8–0.9.11, B5/B6 vervangen);
   - `docs/overdracht.md`;
   - `faseafsluiting.md` (nieuwe gedeelde functies).
-- **T8 Release 0.9.8.**
-  - `tools/release.py`;
+- **T8 Afronden (zonder release).**
+  - `tools/release.py` (codehash; de versie blijft 0.9.7);
   - alle controles uit CLAUDE.md §2;
   - de proefstappen zelf doorlopen met een wegwerpprofiel;
   - het canvas gelijk aan de code.
+
+  *Bijgesteld 2026-12-18 (wens van de gebruiker):* geen release en geen proef
+  op de telefoon na F4b. Die komen samen in één release met een volledige
+  testronde na F4c; de conceptproef hieronder gaat daarin op.
 
 ## Buiten de omvang
 - F4c: ster (#127), één regel en het scherm na het kiezen (#129), compacter
@@ -423,7 +459,7 @@ sterkte als eigen regel met het label *product* (K5).
 - **Omvang.** Vier issues met formaat, keten en scherm. Valt het werk groter
   uit, dan eerst P4 (de keten) afmaken en vragen of P2 naar een eigen PR gaat.
 
-## Proef 0.9.8 (concept)
+## Proef (concept, voor de release na F4c)
 Stappen voor de proeflijst, met verzonnen gegevens, verwijzend naar §4 en §5:
 1. Zoeken "proefstof" in *Generiek*: één regel per stof, sterkte en vorm.
    *Fabrikant*: de producten (route 6).

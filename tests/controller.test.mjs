@@ -3618,7 +3618,7 @@ const CLEARED = Object.freeze({
   patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
   dossier: [], medication: [], openItemId: null, itemForm: null, itemErrors: {},
   medTreatmentId: null, medForm: null, medErrors: {}, medWarning: null, medCancel: [], medHighlight: null, medStopped: null,
-  medRx: null, medBlocked: null, medReprint: null, medEnd: null,
+  medRx: null, medBlocked: null, medReprint: null, medEnd: null, medStepId: null,
   destroyedNumber: null, recentPatients: [], dossierLog: null, versions: null,
   backup: null, work: { tab: 'dossier', sub: 'search', form: null },
 });
@@ -3667,7 +3667,7 @@ async function filledApp() {
     medTreatmentId: 'verzonnen', medForm: { mode: 'new', treatmentId: null, agreementId: null }, medErrors: { dose: 'med.error.number' },
     medWarning: { date: '2027-03-15', days: 14 }, medCancel: ['verzonnen'], medHighlight: 'verzonnen', medStopped: { treatmentId: 'verzonnen', reasonCode: '1' },
     medRx: { agreementIds: ['verzonnen'], printed: null }, medBlocked: { saved: true, patient: ['city'], prescriber: [] }, medReprint: { requestIds: ['verzonnen'], date: '2027-03-01' },
-    medEnd: { type: 'erased', agreementId: 'verzonnen', ids: ['verzonnen'] },
+    medEnd: { type: 'erased', agreementId: 'verzonnen', ids: ['verzonnen'] }, medStepId: 'verzonnen',
   });
   for (const key of Object.keys(CLEARED)) {
     assert.notDeepEqual(again.state[key], CLEARED[key], 'gevuld vóór het opruimen: ' + key);
@@ -4063,14 +4063,14 @@ test('medicatie wijzigen vóór een geplande wijziging; een ingegane afspraak wo
   app.showTreatment(treatmentId);
   app.showMedForm('change');
   const dose = Object.assign({}, MED_DOSE, { times: 1 });
-  assert.equal(await app.saveAgreement({ dose, start_date: '2027-03-05', reason_code: '5', confirm_start: '2027-03-05', confirm_cancel: [planned] }), true);
+  assert.equal(await app.saveAgreement({ dose, start_date: '2027-03-05', reason_code: '5', confirm_start: '2027-03-05', later: 'annul', confirm_cancel: [planned] }), true);
   const group = onlyGroup(app);
   assert.deepEqual(group.chain.map((e) => [e.from, e.data.dose.times]), [['2027-03-01', 2], ['2027-03-05', 1]]);
   assert.equal(group.cancelled.length, 1);
   app.showTreatment(treatmentId);
   app.showMedForm('change');
   assert.equal(await app.saveAgreement({ dose, start_date: '2027-02-20', reason_code: '5' }), false);
-  assert.equal(app.state.medErrors.start_date, 'med.error.beforePrevious');
+  assert.equal(app.state.medErrors.start_date, 'med.error.beforeToday', 'een stap kan niet eerder ingaan dan vandaag');
 });
 
 test('annuleren: een geplande behandeling zonder recept verdwijnt na bevestigen; logregel geannuleerd', async () => {
@@ -4114,7 +4114,9 @@ test('schrappen: een ingegane afspraak zonder recept, met de geplande wijziging 
   let commits = 0;
   const commit = dev.backend.commit.bind(dev.backend);
   dev.backend.commit = async (tx) => { commits += 1; return commit(tx); };
-  assert.equal(await app.confirmCancel(), true);
+  assert.equal(await app.confirmCancel(), false, 'eerst kiezen wat er met de stap hierna gebeurt');
+  assert.equal(app.state.medErrors.cancel_later, 'med.error.chooseLater');
+  assert.equal(await app.confirmCancel({ later: 'annul' }), true);
   assert.equal(commits, 1, 'in één transactie');
   assert.equal(app.state.message.key, 'med.erased');
   const group = onlyGroup(app);
@@ -4142,6 +4144,82 @@ test('annuleren: de bevestiging geldt alleen voor wat de arts zag', async () => 
   assert.equal(app.state.message.key, 'med.cancelStale');
   assert.equal(app.state.medEnd, null);
   assert.equal(onlyGroup(app).chain.length, 1);
+});
+
+// Een afbouwschema van vier stappen vanaf 1 maart, elke week een stap; de
+// eerste met recept.
+async function schemeApp() {
+  const env = await medicationApp('2027-03-01');
+  const { app, patientId, episodeId } = env;
+  await withAddress(app, patientId);
+  assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);
+  const treatmentId = onlyGroup(app).treatmentId;
+  assert.equal(app.openPrescription([onlyGroup(app).chain[0].id]), true);
+  assert.equal(await app.savePrescription({ lines: [{ quantity: '14', duration_days: '7' }] }), true);
+  app.finishPrescription();
+  for (const [date, times] of [['2027-03-08', 3], ['2027-03-15', 2], ['2027-03-22', 1]]) {
+    app.showTreatment(treatmentId);
+    app.chooseStep(onlyGroup(app).chain.at(-1).id);
+    assert.equal(app.showMedForm('change'), true);
+    const end = times === 1 ? { end_date: '2027-03-28' } : {};
+    assert.equal(await app.saveAgreement(Object.assign({ dose: Object.assign({}, MED_DOSE, { times }), start_date: date, reason_code: '5', confirm_start: date, place: 'insert' }, end)), true, 'stap ' + date);
+  }
+  const periods = () => onlyGroup(app).chain.map((e) => [e.data.dose ? e.data.dose.times : 'stop', e.from, e.to]);
+  return Object.assign(env, { treatmentId, periods });
+}
+
+test('keten: een stap kiezen in het Verloop en later laten ingaan; de stappen erna schuiven mee in één transactie', async () => {
+  const { dev, app, treatmentId, periods } = await schemeApp();
+  assert.deepEqual(periods(), [[2, '2027-03-01', '2027-03-07'], [3, '2027-03-08', '2027-03-14'], [2, '2027-03-15', '2027-03-21'], [1, '2027-03-22', '2027-03-28']]);
+  app.showTreatment(treatmentId);
+  const c = onlyGroup(app).chain[2];
+  assert.equal(app.chooseStep(c.id), true);
+  assert.equal(app.shownAgreement().id, c.id);
+  assert.deepEqual(app.endActionsFor(c.id), ['annul']);
+  assert.equal(app.chooseStep(c.id), false, 'nog eens: terug naar vandaag');
+  assert.equal(app.shownAgreement().id, onlyGroup(app).chain[0].id);
+  app.chooseStep(c.id);
+  assert.equal(app.showMedForm('change'), true);
+  const input = { dose: Object.assign({}, MED_DOSE, { times: 2 }), start_date: '2027-03-22', reason_code: '5', confirm_start: '2027-03-22' };
+  assert.equal(await app.saveAgreement(input), false);
+  assert.equal(app.state.medErrors.place, 'med.error.choosePlace', 'verplaatsen of invoegen: zonder voorkeuze');
+  const before = (await auditContents(dev.backend.disk)).length;
+  let commits = 0;
+  const commit = dev.backend.commit.bind(dev.backend);
+  dev.backend.commit = async (tx) => { commits += 1; return commit(tx); };
+  assert.equal(await app.saveAgreement(Object.assign({ place: 'replace' }, input)), true);
+  assert.equal(commits, 1);
+  assert.deepEqual(periods(), [[2, '2027-03-01', '2027-03-07'], [3, '2027-03-08', '2027-03-21'], [2, '2027-03-22', '2027-03-28'], [1, '2027-03-29', '2027-04-04']]);
+  const audit = (await auditContents(dev.backend.disk)).slice(before);
+  assert.deepEqual(audit.map((x) => [x.action, x.detail || null]), [['create', null], ['update', 'cancelled'], ['update', 'chain']]);
+});
+
+test('keten: een stap annuleren met de keuze voor de stappen hierna; alles annuleren vraagt een reden en stopt de behandeling', async () => {
+  const { app, treatmentId, periods } = await schemeApp();
+  app.showTreatment(treatmentId);
+  const c = onlyGroup(app).chain[2];
+  app.chooseStep(c.id);
+  assert.equal(app.askCancel('annulled'), true);
+  assert.equal(await app.confirmCancel({}), false);
+  assert.equal(app.state.medErrors.cancel_later, 'med.error.chooseLater', 'geen voorkeuze');
+  assert.equal(await app.confirmCancel({ later: 'annul' }), false);
+  assert.equal(app.state.medErrors.reason_code, 'med.error.reasonRequired', 'de stop krijgt een reden');
+  assert.equal(await app.confirmCancel({ later: 'annul', reason_code: '8' }), true);
+  assert.deepEqual(periods(), [[2, '2027-03-01', '2027-03-07'], [3, '2027-03-08', '2027-03-14'], ['stop', '2027-03-15', null]]);
+});
+
+test('keten: een stap annuleren en de stappen hierna naar voren of laten staan', async () => {
+  for (const [later, expected] of [
+    ['forward', [[2, '2027-03-01', '2027-03-07'], [3, '2027-03-08', '2027-03-14'], [1, '2027-03-15', '2027-03-21']]],
+    ['keep', [[2, '2027-03-01', '2027-03-07'], [3, '2027-03-08', '2027-03-21'], [1, '2027-03-22', '2027-03-28']]],
+  ]) {
+    const { app, treatmentId, periods } = await schemeApp();
+    app.showTreatment(treatmentId);
+    app.chooseStep(onlyGroup(app).chain[2].id);
+    assert.equal(app.askCancel('annulled'), true);
+    assert.equal(await app.confirmCancel({ later }), true, later);
+    assert.deepEqual(periods(), expected, later);
+  }
 });
 
 test('medicatie stoppen in de toekomst: de melding en de fout noemen de stopdatum', async () => {
@@ -4223,27 +4301,34 @@ test('eerdere versies van een afspraak: gecorrigeerd en geannuleerd, terug naar 
   assert.deepEqual(parent, { tab: 'medication', sub: 'med-treatment' });
 });
 
-test('medicatie corrigeren: het middel alleen bij een afspraak zonder opvolger; de dosering altijd', async () => {
-  const { app, episodeId } = await medicationApp('2027-03-01');
+test('medicatie corrigeren: het middel in alle stappen zolang de behandeling geen recept heeft; de dosering altijd', async () => {
+  const { dev, app, patientId, episodeId } = await medicationApp('2027-03-01');
   assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);
   const treatmentId = onlyGroup(app).treatmentId;
   const other = { source: 'free', name: 'Proefmiddel C 5 mg, tabletten' };
-  // Zonder opvolger: het middel corrigeren mag.
-  app.showTreatment(treatmentId);
-  assert.equal(app.canCorrectProduct(app.shownAgreement().id), true);
-  app.showMedForm('correct');
-  assert.equal(await app.saveAgreement({ product: other }), true);
-  assert.equal(onlyGroup(app).chain[0].data.product.name, other.name);
-  // Met een geplande wijziging: het middel niet meer, de dosering wel.
   app.showTreatment(treatmentId);
   app.showMedForm('change');
   assert.equal(await app.saveAgreement({ dose: MED_DOSE, start_date: '2027-03-15', reason_code: '5', confirm_start: '2027-03-15' }), true);
+  // Met een geplande wijziging en zonder recept: het middel gaat mee in beide stappen.
   app.showTreatment(treatmentId);
   const first = app.shownAgreement();
+  assert.equal(app.canCorrectProduct(first.id), true);
+  app.showMedForm('correct');
+  const before = (await auditContents(dev.backend.disk)).length;
+  assert.equal(await app.saveAgreement({ product: other }), true);
+  assert.deepEqual(onlyGroup(app).chain.map((e) => e.data.product.name), [other.name, other.name]);
+  const audit = (await auditContents(dev.backend.disk)).slice(before);
+  assert.deepEqual(audit.map((c) => [c.action, c.detail]), [['update', 'correction'], ['update', 'correction']]);
+  // Na een recept bij een van de stappen: het middel niet meer, de dosering wel.
+  await withAddress(app, patientId);
+  assert.equal(app.openPrescription([onlyGroup(app).chain[1].id]), true);
+  assert.equal(await app.savePrescription({ lines: [{ quantity: '14', duration_days: '7' }] }), true);
+  app.finishPrescription();
+  app.showTreatment(treatmentId);
   assert.equal(app.canCorrectProduct(first.id), false);
   app.showMedForm('correct');
   assert.equal(await app.saveAgreement({ product: MED_PRODUCT }), false);
-  assert.equal(app.state.medErrors.product, 'med.error.productSuccessor');
+  assert.equal(app.state.medErrors.product, 'med.error.productPrescribed');
   assert.equal(await app.saveAgreement({ product: Object.assign({ name: other.name }, { source: 'free' }) }), true, 'hetzelfde middel in een andere volgorde is geen wijziging');
   app.showTreatment(treatmentId);
   app.showMedForm('correct');
@@ -4264,8 +4349,9 @@ test('medicatie: een bevestiging geldt alleen voor de datum en de afspraken die 
   const treatmentId = onlyGroup(app).treatmentId;
   for (const date of ['2027-03-15', '2027-03-25']) {
     app.showTreatment(treatmentId);
+    app.chooseStep(onlyGroup(app).chain.at(-1).id);
     app.showMedForm('change');
-    assert.equal(await app.saveAgreement({ dose: MED_DOSE, start_date: date, reason_code: '5', confirm_start: date }), true);
+    assert.equal(await app.saveAgreement({ dose: MED_DOSE, start_date: date, reason_code: '5', confirm_start: date, place: 'insert' }), true);
   }
   const [, march15, march25] = onlyGroup(app).chain.map((e) => e.id);
   app.showTreatment(treatmentId);
@@ -4290,8 +4376,9 @@ test('medicatie stoppen op de dag dat een wijziging ingaat: de wijziging blijft,
   const treatmentId = onlyGroup(app).treatmentId;
   for (const date of ['2027-03-15', '2027-03-25']) {
     app.showTreatment(treatmentId);
+    app.chooseStep(onlyGroup(app).chain.at(-1).id);
     app.showMedForm('change');
-    assert.equal(await app.saveAgreement({ dose: MED_DOSE, start_date: date, reason_code: '5', confirm_start: date }), true);
+    assert.equal(await app.saveAgreement({ dose: MED_DOSE, start_date: date, reason_code: '5', confirm_start: date, place: 'insert' }), true);
   }
   const [, march15, march25] = onlyGroup(app).chain.map((e) => e.id);
   dev.now = new Date('2027-03-15T12:00:00.000Z');
@@ -4344,7 +4431,7 @@ test('medicatie: een geplande stopdatum wijzigen naar later of eerder; gelijk op
   // Een geplande wijziging ertussen: eerder stoppen laat beide vervallen.
   app.showTreatment(treatmentId);
   app.showMedForm('change');
-  assert.equal(await app.saveAgreement({ dose: MED_DOSE, start_date: '2027-03-15', reason_code: '5', confirm_start: '2027-03-15', confirm_cancel: [second] }), true);
+  assert.equal(await app.saveAgreement({ dose: MED_DOSE, start_date: '2027-03-15', reason_code: '5', confirm_start: '2027-03-15', later: 'annul', confirm_cancel: [second] }), true);
   const change = onlyGroup(app).chain[1].id;
   assert.equal(await stopAt('2027-03-25', '8', []), true, 'na de wijziging, zonder geplande stop: niets vervalt');
   const third = stops()[0].id;

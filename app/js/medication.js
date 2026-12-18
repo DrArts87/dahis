@@ -138,6 +138,10 @@ const ERR = Object.freeze({
   previousTaken: k('med.error.previousTaken'),
   previousCancelled: k('med.error.previousCancelled'),
   beforePrevious: k('med.error.beforePrevious'),
+  beforeToday: k('med.error.beforeToday'),
+  stepAfterPrevious: k('med.error.stepAfterPrevious'),
+  choosePlace: k('med.error.choosePlace'),
+  chooseLater: k('med.error.chooseLater'),
   agreement: k('med.error.agreement'),
   agreementStopped: k('med.error.agreementStopped'),
   agreementCancelled: k('med.error.agreementCancelled'),
@@ -149,7 +153,7 @@ const ERR = Object.freeze({
   chain: k('med.error.chain'),
   confirmCancel: k('med.error.confirmCancel'),
   correctBlocked: k('med.error.correctBlocked'),
-  productSuccessor: k('med.error.productSuccessor'),
+  productPrescribed: k('med.error.productPrescribed'),
 });
 export { ERR as MED_ERR };
 
@@ -882,12 +886,6 @@ export function focusAgreement(group, today) {
   return live.length ? live[live.length - 1] : null;
 }
 
-// Heeft de afspraak een opvolger in de keten (geannuleerde afspraken tellen
-// niet)?
-export function hasSuccessor(group, agreementId) {
-  return Boolean(group) && group.chain.some((e) => e.data.previous_id === agreementId);
-}
-
 // Hetzelfde middel: dezelfde velden met dezelfde waarden, in welke volgorde
 // ook; of een generiek middel en een product uit dezelfde groep van de
 // naslag (generic_key), want de behandeling hoort bij stof, sterkte, vorm
@@ -955,16 +953,158 @@ export function endActions(entry, today, withRequest) {
   return withRequest ? ['stop'] : ['stop', 'erase'];
 }
 
-// Wat er geannuleerd wordt als afspraak `agreementId` geannuleerd of
-// geschrapt wordt: zij en alle afspraken die erna gepland staan. Die mogen
-// nog niet zijn ingegaan. Uitkomst {target, later: [entries], error}.
-export function cancelPlan(group, agreementId, today) {
-  if (!group || group.problem) return { target: null, later: [], error: ERR.previous };
-  const at = group.chain.findIndex((e) => e.id === agreementId);
-  if (at < 0 || group.chain[at].stopped) return { target: null, later: [], error: ERR.previous };
-  const later = group.chain.slice(at + 1);
-  if (later.some((e) => e.from <= today)) return { target: null, later: [], error: ERR.cancelStarted };
-  return { target: group.chain[at], later, error: null };
+// --- Kiezen in de keten -------------------------------------------------------------------
+
+// Wat er met de stappen na een gewijzigde stap gebeurt: meeschuiven (zelfde
+// afstand), laten staan (wat binnen de nieuwe stap zou beginnen, wordt
+// geannuleerd) of allemaal annuleren.
+export const LATER_CHOICES = Object.freeze(['shift', 'keep', 'annul']);
+// Bij annuleren of schrappen van een stap: alles hierna ook annuleren (de
+// behandeling stopt), de stappen hierna naar voren, of laten staan.
+export const CANCEL_CHOICES = Object.freeze(['annul', 'forward', 'keep']);
+// Wijzigen van een geplande stap met een latere ingangsdatum: de stap
+// verplaatsen, of een nieuwe stap erna invoegen.
+export const CHANGE_PLACES = Object.freeze(['replace', 'insert']);
+
+// De stappen die je in het Verloop kunt kiezen: de lopende en de geplande,
+// geen staking.
+export function selectableStep(entry, today) {
+  return Boolean(entry) && !entry.stopped && lasts(entry) && (entry.to === null || entry.to >= today);
+}
+
+function shiftData(data, delta) {
+  if (!delta) return null;
+  const out = { start_date: addDays(data.start_date, delta) };
+  if (data.end_date) out.end_date = addDays(data.end_date, delta);
+  return out;
+}
+
+// Een stap die de eerste wordt, heeft geen voorganger en dus ook geen reden
+// van wijzigen: die reden ging over een afspraak die er niet meer is.
+const AS_ROOT = Object.freeze({ previous_id: null, reason_code: null, reason_version: null, reason_text: null });
+
+// Eén plan voor alles wat een keuze in de keten verandert, zonder te schrijven.
+// `action`:
+// - {type: 'change', targetId, startDate, endDate, place, later}: wijzigen
+//   vanaf `startDate` (een nieuwe afspraak; bij `place` 'replace' wordt
+//   de gekozen stap geannuleerd, bij 'insert' komt de nieuwe erna);
+// - {type: 'cancel', targetId, later}: annuleren of schrappen van de stap.
+// `withRequest(id)` zegt of er bij een afspraak een recept is; zo'n stap
+// verschuift niet (alleen de voorganger mag veranderen).
+// Uitkomst:
+// - `previous`: de voorganger van de nieuwe afspraak (alleen bij change);
+// - `cancel`: de afspraken die geannuleerd worden, de gekozen stap voorop
+//   als die meegaat;
+// - `updates`: [{entry, changes}] nieuwe versies van latere stappen;
+//   `previous_id: NEW_STEP` staat voor de id van de nieuwe afspraak;
+// - `stopAt` en `stopAfter`: bij annuleren met alles hierna en een stap
+//   ervoor: de datum waarop de behandeling stopt, en de stap waarop de
+//   stopafspraak volgt;
+// - `places`, `choices` (beschikbare keuzes), `blocked` (de stap met recept
+//   die meeschuiven of naar voren tegenhoudt), `place`, `later` (de keuze
+//   die geldt) en `needs` ('place' of 'later' als er nog gekozen moet
+//   worden); `error` bij een datum of keten die niet kan.
+export const NEW_STEP = 'new-step';
+
+export function planShift(group, action, today, { withRequest = () => false } = {}) {
+  const none = (error) => ({ previous: null, cancel: [], updates: [], stopAt: null, places: [], choices: [], blocked: null, place: null, later: null, needs: null, error });
+  if (!group || group.problem || !action) return none(ERR.previous);
+  const chain = group.chain;
+  const t = chain.findIndex((e) => e.id === action.targetId);
+  const target = chain[t];
+  if (t < 0 || !selectableStep(target, today)) return none(ERR.previous);
+  const later = chain.slice(t + 1);
+  const before = t > 0 ? chain[t - 1] : null;
+  return action.type === 'cancel'
+    ? cancelShift(target, before, later, action, today, withRequest, none)
+    : changeShift(target, before, later, action, today, withRequest, none);
+}
+
+function changeShift(target, before, later, action, today, withRequest, none) {
+  const start = action.startDate;
+  if (!start) return none(ERR.required);
+  if (start < today) return none(ERR.beforeToday);
+  const started = target.from <= today;
+  let places;
+  if (started || !before) places = ['insert'];
+  else places = start > target.from ? ['replace', 'insert'] : ['replace'];
+  const place = places.length === 1 ? places[0] : (places.includes(action.place) ? action.place : null);
+  const base = { previous: null, cancel: [], updates: [], stopAt: null, places, choices: [], blocked: null, place, later: null, needs: null, error: null };
+  if (!place) return Object.assign(base, { needs: 'place' });
+  const previous = place === 'replace' ? before : target;
+  if (place === 'replace' && start <= before.from) return none(ERR.stepAfterPrevious);
+  if (place === 'insert' && start < target.from) return none(ERR.beforePrevious);
+  base.previous = previous;
+  if (place === 'replace') base.cancel.push(target);
+  if (!later.length) return base;
+  const end = action.endDate || null;
+  let delta = null;
+  if (place === 'replace') delta = daysBetween(target.from, start);
+  else if (end) delta = daysBetween(later[0].from, addDays(end, 1));
+  const moving = delta ? later.filter((e) => withRequest(e.id)) : [];
+  const shiftOk = delta !== null && !moving.length;
+  const limit = end && end > start ? end : start;
+  const inside = later.filter((e) => e.from <= limit);
+  base.choices = (shiftOk ? ['shift'] : []).concat(['keep', 'annul']);
+  base.blocked = delta !== null && moving.length ? moving[0] : null;
+  // Alleen de dosering van een geplande stap: niets schuift en er valt
+  // niets binnen de nieuwe stap, dus er is niets te kiezen.
+  if (place === 'replace' && delta === 0 && !inside.length) {
+    base.choices = [];
+    base.updates.push({ entry: later[0], changes: { previous_id: NEW_STEP } });
+    return base;
+  }
+  // Standaard meeschuiven; kan dat niet, dan laten staan.
+  let choice = LATER_CHOICES.includes(action.later) && base.choices.includes(action.later) ? action.later : null;
+  if (!choice) choice = shiftOk ? 'shift' : 'keep';
+  base.later = choice;
+  if (choice === 'annul') {
+    base.cancel.push(...later);
+    return base;
+  }
+  const survivors = choice === 'keep' ? later.filter((e) => e.from > limit) : later;
+  if (choice === 'keep') base.cancel.push(...inside);
+  for (const e of survivors) {
+    const changes = Object.assign({}, choice === 'shift' ? shiftData(e.data, delta) : null);
+    if (e === survivors[0]) changes.previous_id = NEW_STEP;
+    if (Object.keys(changes).length) base.updates.push({ entry: e, changes });
+  }
+  return base;
+}
+
+function cancelShift(target, before, later, action, today, withRequest, none) {
+  const base = { previous: null, cancel: [target], updates: [], stopAt: null, places: [], choices: [], blocked: null, place: null, later: null, needs: null, error: null };
+  if (!later.length) return base;
+  const from = target.from > today ? target.from : today;
+  const delta = daysBetween(later[0].from, from);
+  const moving = delta ? later.filter((e) => withRequest(e.id)) : [];
+  base.choices = ['annul'].concat(moving.length ? [] : ['forward'], ['keep']);
+  base.blocked = moving.length ? moving[0] : null;
+  const choice = CANCEL_CHOICES.includes(action.later) && base.choices.includes(action.later) ? action.later : null;
+  if (!choice) return Object.assign(base, { needs: 'later' });
+  base.later = choice;
+  if (choice === 'annul') {
+    base.cancel.push(...later);
+    if (before) Object.assign(base, { stopAt: from, stopAfter: before });
+    return base;
+  }
+  later.forEach((e, i) => {
+    const changes = Object.assign({}, choice === 'forward' ? shiftData(e.data, delta) : null);
+    if (i === 0) Object.assign(changes, before ? { previous_id: before.id } : AS_ROOT);
+    if (Object.keys(changes).length) base.updates.push({ entry: e, changes });
+  });
+  return base;
+}
+
+// De data van een latere stap na het plan: de wijzigingen erin, met de id
+// van de nieuwe afspraak voor NEW_STEP; een veld met null valt weg.
+export function shiftedData(data, changes, newId) {
+  const out = Object.assign({}, data);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) delete out[key];
+    else out[key] = key === 'previous_id' && value === NEW_STEP ? newId : value;
+  }
+  return out;
 }
 
 // Waarschuwing bij een ingangsdatum na `today`: {date, days}, anders null.
