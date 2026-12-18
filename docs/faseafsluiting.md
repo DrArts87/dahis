@@ -42,6 +42,10 @@ ziet. De eerste refactorstap was het
 | NHG-tabellen en wetlijsten (codes, omschrijvingen, versies) | `app/naslag/*.js`, alleen via `app/js/naslag.js` (`table`, `codes`, `entry`, `text`) |
 | Opslag van de ingeladen naslag (ICPC, geneesmiddelen) | `NaslagStore` in `app/js/naslag.js`, een document per soort |
 | De keten van medicatieafspraken: welke afspraak geldt, welke volgt, wat vervalt | `app/js/medication.js` (`effectivePeriods`, `treatmentState`, `currentAgreement`, `focusAgreement`, `planSuccessor`, `plannedStop`, `sameStop`, `startAhead`) |
+| Een stap in de keten kiezen, wijzigen of annuleren en wat er met de stappen erna gebeurt | `app/js/medication.js` (`selectableStep`, `endActions` voor de knoppen *Annuleren*, *Stoppen* en *Schrappen*, `planShift` voor alle keuzes, `shiftedData` om een plan toe te passen, `chainAfterPlan` voor de keten na een plan, ook in de voorvertoning) |
+| Een recept bij een stap: is er een, welk, wat dekt het | `app/js/medication.js` (`hasRequest` voor alles wat met een recept niet meer mag, `firstRequestFor`, `lastRequestOf` per stap, `lastRequestFor` per behandeling, `compareRequests` voor de volgorde, `coveredUntil`, `shortages` voor de melding *mogelijk tekort*, `cancelledWithRequest` voor wat geannuleerd zichtbaar blijft) |
+| De einddatum van een stap en waarom | `app/js/medication.js` (`lastUseDay`, `endReason`: *tijdelijk*, *stopdatum* of *wijziging*) |
+| Generieke middelen in de naslag: naam, groep en momentopname | `app/js/medicines.js` (`genericName`, `genericOf`, `productSnapshot`); hetzelfde middel in een behandeling met `sameProduct` (`medication.js`) |
 | Een dosering keuren zoals opslaan dat doet (ook voor de voorvertoning) | `app/js/medication.js` (`checkDose`) |
 | Tekst binnen het vak | één regel `overflow-wrap: anywhere` op `body` in `app/css/app.css`; keuzelijsten korten af met "…" |
 | Grenzen in teksten | constanten als parameter in de tekst (`TEXT_LIMITS` in `views/common.js`) |

@@ -1,10 +1,10 @@
 # Plan F4b: gegevens en keten (generiek voorschrijven, annuleren en schrappen, kiezen in de keten, einddatum)
 
-Status: **concept**, ter beoordeling door de gebruiker; MP9 nagelopen en besluiten K7–K8 verwerkt (2026-12-18)
+Status: **goedgekeurd** (2026-12-18, met P1 en P2); gebouwd in T0–T6, besluiten K1–K12
 Datum: 2026-12-18
 Hoort bij: [#54](https://github.com/DrArts87/dahis/issues/54) (fase 3),
 [plan fase 3](2026-12-12-fase-3-medicatie.md) stap F4b
-Soort: `feat`; release **0.9.8**
+Soort: `feat`; geen eigen release: samen met F4c in **0.9.8** (wens gebruiker 2026-12-18)
 Basis: `main` op `a773e64` (app 0.9.7)
 
 ## Doel
@@ -38,10 +38,13 @@ gegevens en de keten, daarna het scherm.
 
 | Stap | Issues | Versie |
 |---|---|---|
-| **F4b** gegevens en keten (dit plan) | #128, #134, #120, #136 | 0.9.8 |
-| **F4c** scherm | #127 ster, #129 één regel en het scherm na het kiezen, #130 compacter formulier | 0.9.9 |
-| F5b faseafsluiting fase 3 | – | 0.9.10 |
-| F6 fase 3 afronden | #54 | 0.9.11 |
+| **F4b** gegevens en keten (dit plan) | #128, #134, #120, #136 | 0.9.8, samen met F4c |
+| **F4c** scherm | #127 ster, #129 één regel en het scherm na het kiezen, #130 compacter formulier | 0.9.8 |
+| F5b faseafsluiting fase 3 | – | 0.9.9 |
+| F6 fase 3 afronden | #54 | 0.9.10 |
+
+*Bijgesteld 2026-12-18:* F4b krijgt geen eigen release; F4b en F4c komen samen
+in 0.9.8, met één volledige testronde. De versies erna schuiven één op.
 
 F4b bouwt alleen het scherm dat nodig is om de nieuwe gegevens te gebruiken:
 de keuze *Generiek | Fabrikant* bij het zoeken, de knop *Schrappen*, de
@@ -442,7 +445,7 @@ sterkte als eigen regel met het label *product* (K5).
   Verloop. Erbij (akkoord 2026-12-18): *Laatste recept* volgt de getoonde stap.
 - **T7 Documentatie.**
   - `formaat.md`;
-  - het fase 3-plan (F4b/F4c, versies 0.9.8–0.9.11, B5/B6 vervangen);
+  - het fase 3-plan (F4b/F4c, versies 0.9.8–0.9.10, B5/B6 vervangen);
   - `docs/overdracht.md`;
   - `faseafsluiting.md` (nieuwe gedeelde functies).
 - **T8 Afronden (zonder release).**
