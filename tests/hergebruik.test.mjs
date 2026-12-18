@@ -49,6 +49,7 @@ const SINGLE_HOME = [
   [/function uuid\(/, 'vault.js'],
   [/icpcFields\(code\) \{/, 'controller/dossier.js'],
   [/function productSnapshot\(/, 'medicines.js'],
+  [/function (strengthLabel|genericName|substancesInNameOrder|namePieces|pieceOf)\(/, 'medicines.js'],
   [/function firstRequestFor\(/, 'medication.js'],
   [/function focusAgreement\(/, 'medication.js'],
   [/function hasSuccessor\(/, 'medication.js'],

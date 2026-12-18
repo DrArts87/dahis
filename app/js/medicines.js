@@ -4,9 +4,10 @@
 //
 // - parseCbgCsv: het bestand strikt lezen; een andere kopregel of een regel
 //   met een ander aantal velden wordt geweigerd (MedicineError).
-// - deriveProduct: sterkte uit de productnaam en de kenmerken
-//   Opiumwetrecept (art. 3) en Reden verplicht (art. 6.11) uit de werkzame
-//   stoffen (wetlijsten.js). Afgeleid, niet gegarandeerd: de arts controleert.
+// - derive: sterkte uit de productnaam, de generieke naam (stof, sterkte,
+//   vorm) en de kenmerken Opiumwetrecept (art. 3) en Reden verplicht
+//   (art. 6.11) uit de werkzame stoffen (wetlijsten.js). Afgeleid, niet
+//   gegarandeerd: de arts controleert.
 // - MedicineTable: zoeken op productnaam en werkzame stof, in het geheugen.
 // - Het document staat onder de sleutel MEDICATION_KEY in de opslag
 //   'dahis-naslag' (naslag.js), buiten de kluis en de back-up. Bevat geen
@@ -20,6 +21,9 @@ import {
 
 export const MEDICATION_KEY = 'medication';
 export const NASLAG_FORMAT_VERSION = 1;
+// Ophogen als derive() iets anders afleidt: een ingelezen bestand wordt dan
+// bij het openen opnieuw afgeleid, zonder dat de gebruiker het opnieuw kiest.
+export const DERIVE_VERSION = 2;
 export const MAX_CSV_CHARS = 64 * 1024 * 1024;
 const MAX_PRODUCTS = 100000;
 
@@ -88,7 +92,9 @@ export function statusCodes(status) {
 
 // --- Sterkte uit de productnaam --------------------------------------------------
 
-const UNIT = '(microgram|nanogram|mcg|µg|mg|mmol|ml|g|i\\.e\\.|ie|eenheden|e|%)';
+// Langere eenheden vóór kortere: "internationale eenheden" vóór "eenheden",
+// "sq-hdm" vóór een losse "e".
+const UNIT = '(internationale eenheden|microgram|nanogram|mcg|µg|mg|mmol|ml|g|i\\.e\\.|ie|iu|sq-hdm|sq-t|sq-e|eenheden|e|%)';
 // Een getal begint niet midden in een ander getal. Een punt gevolgd door
 // groepen van precies drie cijfers is een duizendtal ("10.000 eenheden"),
 // behalve na een voorloopnul ("0.125 mg" is een decimaal getal);
@@ -108,7 +114,8 @@ export function numberOf(text) {
 function unitName(u) {
   const x = u.toLowerCase();
   if (x === 'mcg' || x === 'µg') return 'microgram';
-  if (x === 'i.e.' || x === 'ie') return 'IE';
+  if (x === 'i.e.' || x === 'ie' || x === 'iu' || x === 'internationale eenheden') return 'IE';
+  if (x.startsWith('sq-')) return x.toUpperCase();
   if (x === 'e') return 'E';
   return x;
 }
@@ -141,6 +148,22 @@ function toMg(part) {
   return null;
 }
 
+// De delen van de naam vóór het eerste getal, gescheiden door "/"
+// en gevouwen (fold): "Paracetamol/codeïne Proef 500 mg/30 mg" geeft twee delen.
+function namePieces(name) {
+  const text = String(name || '');
+  const digit = text.search(/\d/);
+  return (digit < 0 ? text : text.slice(0, digit)).split('/').map((p) => fold(p));
+}
+
+// Welk deel van de naam een stof noemt: een woord dat begint met de eerste
+// zes letters van de stof (zoutvormen als "fosfaat" vallen zo weg); -1 als
+// geen deel dat doet.
+function pieceOf(pieces, substanceFolded) {
+  const stem = substanceFolded.slice(0, 6);
+  return pieces.findIndex((piece) => piece.split(' ').some((w) => w.startsWith(stem)));
+}
+
 // De sterkte van één werkzame stof per doseringseenheid in mg, of null als
 // dat niet zeker uit de naam volgt. Bij een combinatie moeten de namen voor
 // de eerste sterkte ("Paracetamol/codeïne ... 500 mg/30 mg") even veel delen
@@ -149,12 +172,9 @@ export function doseMgOf(product, substanceFolded) {
   const parts = product.strengths || [];
   if (!parts.length || parts.some((p) => p.per || p.unit === '%')) return null;
   if (product.substances.length === 1 && parts.length === 1) return toMg(parts[0]);
-  const name = String(product.name || '');
-  const head = name.slice(0, name.search(/\d/));
-  const pieces = head.split('/').map((p) => fold(p));
+  const pieces = namePieces(product.name);
   if (pieces.length !== parts.length) return null;
-  const stem = substanceFolded.slice(0, 6);
-  const at = pieces.findIndex((p) => p.split(' ').some((w) => w.startsWith(stem)));
+  const at = pieceOf(pieces, substanceFolded);
   return at < 0 ? null : toMg(parts[at]);
 }
 
@@ -192,8 +212,56 @@ export function reasonAssessment(product) {
   return { reason: matches.length > 0, matches };
 }
 
+// Een getal zoals het in een Nederlandse sterkte staat: decimale komma,
+// duizendtallen met een punt vanaf 10.000.
+function strengthNumber(value) {
+  const [whole, decimals] = String(value).split('.');
+  const grouped = whole.length > 4 ? whole.replace(/\B(?=(\d{3})+$)/g, '.') : whole;
+  return decimals ? grouped + ',' + decimals : grouped;
+}
+
+// Eén schrijfwijze voor dezelfde sterkte ("0.5mg" en "0,5 mg" worden
+// "0,5 mg"), zodat producten met dezelfde sterkte één generieke regel vormen.
+export function strengthLabel(parts) {
+  return parts.map((p) => {
+    const amount = strengthNumber(p.value) + (p.unit === '%' ? '%' : ' ' + p.unit);
+    if (!p.per) return amount;
+    return amount + '/' + (p.perValue === 1 ? '' : strengthNumber(p.perValue) + ' ') + p.per;
+  }).join('/');
+}
+
+// De stoffen in de volgorde waarin de naam ze noemt ("Paracetamol/codeïne"),
+// zodat bij een combinatie elke sterkte bij de goede stof staat. Null als de
+// naam die volgorde niet zeker geeft.
+export function substancesInNameOrder(product) {
+  const subs = product.substances || [];
+  if (subs.length < 2) return subs.slice();
+  const pieces = namePieces(product.name);
+  if (pieces.length !== subs.length) return null;
+  const order = subs.map((sub) => pieceOf(pieces, fold(sub)));
+  if (order.some((i) => i < 0) || new Set(order).size !== order.length) return null;
+  return subs.map((sub, i) => [order[i], sub]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+}
+
+function capitalized(text) {
+  const lower = text.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+// Stof, sterkte en vorm zonder fabrikant ("Paracetamol 500 mg tablet"), of
+// null als de sterkte niet uit de naam volgt of bij een combinatie niet aan
+// de stoffen te koppelen is; zo'n product blijft een eigen regel.
+export function genericName(product) {
+  const parts = product.strengths || [];
+  if (!parts.length || !product.substances || !product.substances.length) return null;
+  const subs = substancesInNameOrder(product);
+  if (!subs) return null;
+  const form = String(product.form || '').toLowerCase();
+  return [capitalized(subs.join('/')), strengthLabel(parts), form].filter(Boolean).join(' ');
+}
+
 // Afgeleide velden; opnieuw te berekenen uit de bewaarde velden (bij een
-// nieuwe versie van de wetlijsten).
+// nieuwe versie van de wetlijsten of van deze afleiding, DERIVE_VERSION).
 export function derive(product) {
   const strength = parseStrength(product.name);
   const p = Object.assign({}, product, { strength: strength.text, strengths: strength.parts });
@@ -202,7 +270,10 @@ export function derive(product) {
   p.opiumExempt = opium.exempt;
   p.reason = reasonAssessment(p).reason;
   const subs = p.substances.map(fold);
-  p.group = subs.slice().sort().join('+') + '|' + fold(p.form) + '|' + fold(p.strength || '').replace(/\s/g, '');
+  p.genericName = genericName(p);
+  p.group = p.genericName
+    ? subs.slice().sort().join('+') + '|' + fold(p.form) + '|' + fold(strengthLabel(p.strengths)).replace(/\s/g, '')
+    : 'product|' + p.key;
   // Ook de ATC-code en -naam, zodat zoeken op de code werkt.
   p.find = fold(p.name) + '\n' + subs.join(' ') + '\n' + fold(p.atc) + ' ' + fold(p.atcName);
   return p;
@@ -288,16 +359,19 @@ export function buildDocument(text, { loadedAt, sha256 }) {
     format: 'dahis-naslag', format_version: NASLAG_FORMAT_VERSION, kind: MEDICATION_KEY, source: 'cbg',
     stand: parsed.stand, sha256: sha256 || null, loaded_at: loadedAt, skipped: parsed.skipped,
     duplicates: parsed.duplicates,
-    lists_version: LISTS_VERSION, count: parsed.products.length,
+    lists_version: LISTS_VERSION, derive_version: DERIVE_VERSION, count: parsed.products.length,
     products: parsed.products.map(derive),
   };
 }
 
-// Een bewaard document met een oudere versie van de wetlijsten opnieuw
-// afleiden; anders ongewijzigd.
+// Een bewaard document met een oudere versie van de wetlijsten of van de
+// afleiding opnieuw afleiden; anders ongewijzigd. Een document van vóór
+// derive_version heeft het veld niet en wordt één keer opnieuw afgeleid.
 export function refreshDocument(doc) {
-  if (doc.lists_version === LISTS_VERSION) return doc;
-  return Object.assign({}, doc, { lists_version: LISTS_VERSION, products: doc.products.map(derive) });
+  if (doc.lists_version === LISTS_VERSION && doc.derive_version === DERIVE_VERSION) return doc;
+  return Object.assign({}, doc, {
+    lists_version: LISTS_VERSION, derive_version: DERIVE_VERSION, products: doc.products.map(derive),
+  });
 }
 
 export function validDocument(doc) {

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   parseCbgCsv, buildDocument, refreshDocument, validDocument, MedicineTable, MedicineError, parseStrength,
   doseMgOf, opiumAssessment, cbgDate, statusCodes, sha256Hex, CBG_COLUMNS, derive,
+  strengthLabel, genericName, substancesInNameOrder, DERIVE_VERSION,
 } from '../app/js/medicines.js';
 import { LISTS_VERSION } from '../app/js/wetlijsten.js';
 import { TEST_PRODUCTS, testCsv, testCsvRow } from './helpers/geneesmiddelen.mjs';
@@ -107,6 +108,59 @@ test('sterkte: punt als decimaalteken of duizendtal', () => {
   assert.equal(doseMgOf(derive({ name: 'Proefmiddel Codeïne 0.5 mg, tabletten', form: 'Tablet', substances: ['CODEINE'], excipients: [] })), 0.5);
 });
 
+test('sterkte: internationale eenheden en allergeeneenheden', () => {
+  const part = (name) => parseStrength(name).parts[0];
+  assert.deepEqual(part('Proeffactor 2000 IU, poeder'), { value: 2000, unit: 'IE', per: null, perValue: null });
+  assert.deepEqual(part('Proefinsuline 100 internationale eenheden/ml suspensie'), { value: 100, unit: 'IE', per: 'ml', perValue: 1 });
+  assert.equal(part('Proefinsuline 100 Internationale Eenheden/ml').unit, 'IE', 'hoofdletters');
+  assert.deepEqual(part('Proefgras 75.000 SQ-T, lyofilisaat'), { value: 75000, unit: 'SQ-T', per: null, perValue: null });
+  assert.equal(part('Proefmijt 12 SQ-HDM, lyofilisaat').unit, 'SQ-HDM');
+  assert.equal(part('Proefgif 100.000 SQ-E/ml, suspensie').unit, 'SQ-E');
+  assert.equal(parseStrength('Proef 10 eenheden, capsules').parts[0].unit, 'eenheden', 'gewone eenheden blijven');
+  assert.equal(parseStrength('Proef 10 IUX tabletten').text, null, 'geen eenheid midden in een woord');
+});
+
+test('sterkte in één schrijfwijze', () => {
+  const label = (name) => strengthLabel(parseStrength(name).parts);
+  assert.equal(label('Proef 0.5mg tabletten'), '0,5 mg');
+  assert.equal(label('Proef 0,5 mg tabletten'), '0,5 mg');
+  assert.equal(label('Proef 500mg/30mg tabletten'), '500 mg/30 mg');
+  assert.equal(label('Proef 1000 mg tabletten'), '1000 mg', 'geen punt onder de 10.000');
+  assert.equal(label('Proef 75.000 SQ-T'), '75.000 SQ-T');
+  assert.equal(label('Proef 50 mg/ml drank'), '50 mg/ml');
+  assert.equal(label('Proef 0,5 mg/2 ml injectie'), '0,5 mg/2 ml');
+  assert.equal(label('Proef 1% gel'), '1%');
+  assert.equal(label('Proef 100 internationale eenheden/ml'), '100 IE/ml');
+});
+
+test('generieke naam: stof, sterkte en vorm zonder fabrikant', () => {
+  const p = (name, subs, form = 'Tablet') => derive({ key: name, name, form, substances: subs, excipients: [] });
+  assert.equal(p('Proefstof Alfa 500 mg, tabletten', ['PROEFSTOF']).genericName, 'Proefstof 500 mg tablet');
+  assert.equal(p('Proefstof Beta 500mg tabletten', ['PROEFSTOF']).genericName, 'Proefstof 500 mg tablet');
+  assert.equal(p('Proefstof Gamma 500 mg', ['PROEFSTOF'], 'Filmomhulde tablet').genericName, 'Proefstof 500 mg filmomhulde tablet');
+  const combo = p('Proefparacetamol/codeïne Test 500 mg/30 mg, tabletten', ['CODEINEFOSFAAT', 'PROEFPARACETAMOL']);
+  assert.equal(combo.genericName, 'Proefparacetamol/codeinefosfaat 500 mg/30 mg tablet', 'stoffen in de volgorde van de naam');
+  assert.deepEqual(substancesInNameOrder(combo), ['PROEFPARACETAMOL', 'CODEINEFOSFAAT']);
+  assert.equal(p('Proefcombi 500 mg/30 mg', ['PROEFSTOF', 'ANDERESTOF']).genericName, null, 'volgorde niet zeker: geen generieke naam');
+  assert.equal(p('Proefvaccin Junior, suspensie', ['PROEFSTOF'], 'Suspensie voor injectie').genericName, null, 'geen sterkte');
+  const lang = p('Proefstof/anderestof/derdestof Lang 100 mg/200 mg/300 mg', ['PROEFSTOFHYDROCHLORIDEMONOHYDRAAT', 'ANDERESTOFNATRIUM', 'DERDESTOFDIHYDRAAT']);
+  assert.equal(lang.genericName, 'Proefstofhydrochloridemonohydraat/anderestofnatrium/derdestofdihydraat 100 mg/200 mg/300 mg tablet');
+  assert.equal(genericName({ name: 'Proef 5 mg', substances: [], strengths: [{ value: 5, unit: 'mg' }] }), null, 'zonder stof');
+});
+
+test('groepen: dezelfde stof, vorm en sterkte samen; zonder sterkte per product', () => {
+  const p = (key, name, form = 'Tablet', subs = ['PROEFSTOF']) => derive({ key, name, form, substances: subs, excipients: [] });
+  const a = p('1', 'Proefstof Alfa 500 mg, tabletten');
+  const b = p('2', 'Proefstof Beta 500mg tabletten');
+  assert.equal(a.group, b.group, 'schrijfwijze van de sterkte telt niet');
+  assert.notEqual(a.group, p('3', 'Proefstof Alfa 1000 mg, tabletten').group, 'andere sterkte');
+  assert.notEqual(a.group, p('4', 'Proefstof Alfa 500 mg', 'Filmomhulde tablet').group, 'andere vorm');
+  const j1 = p('5', 'Proefvaccin Junior, suspensie', 'Suspensie voor injectie');
+  const j2 = p('6', 'Proefvaccin Volwassen, suspensie', 'Suspensie voor injectie');
+  assert.notEqual(j1.group, j2.group, 'zonder herkende sterkte: elk product apart');
+  assert.equal(p('7', 'Proeffactor 250 IU').group === p('8', 'Proeffactor 1000 IU').group, false, 'IU onderscheidt nu sterktes');
+});
+
 test('Opiumwetrecept: lijst I en hennep wel, voorvoegsels niet', () => {
   const d = doc();
   assert.equal(byName(d, 'Proefmiddel Oxy').opium, true);
@@ -157,8 +211,16 @@ test('document: bron, versie van de lijsten, opnieuw afleiden', () => {
   assert.equal(d.stand, '2026-12-08');
   assert.equal(d.loaded_at, 1234);
   assert.equal(d.lists_version, LISTS_VERSION);
+  assert.equal(d.derive_version, DERIVE_VERSION);
   assert.ok(validDocument(d));
   assert.equal(refreshDocument(d), d, 'zelfde versie: niets opnieuw');
+  const before = Object.assign({}, d, { products: d.products.map((p) => Object.assign({}, p, { group: 'oud', genericName: undefined })) });
+  delete before.derive_version;
+  const again = refreshDocument(before);
+  assert.notEqual(again, before, 'document van vóór de afleidingsversie: opnieuw afgeleid');
+  assert.equal(again.derive_version, DERIVE_VERSION);
+  assert.ok(again.products.every((p) => p.group !== 'oud'));
+  assert.equal(refreshDocument(again), again);
   const old = Object.assign({}, d, { lists_version: 0, products: d.products.map((p) => Object.assign({}, p, { opium: false })) });
   const fresh = refreshDocument(old);
   assert.equal(fresh.lists_version, LISTS_VERSION);

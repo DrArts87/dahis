@@ -26,7 +26,7 @@ Besluit van de gebruiker (2026-12-18): aansluiten bij de woorden van MP9
 |---|---|---|
 | **Annuleren** | Een afspraak of stap die nog niet is ingegaan (gepland) | De patiënt heeft het middel volgens die afspraak nooit gebruikt (MP9: stoptype *geannuleerd*). Zonder recept staat ze nergens meer in de lijsten; met recept blijft ze zichtbaar als *geannuleerd* |
 | **Schrappen** | Een afspraak die al is ingegaan, zonder recept | Een vergissing die nog niet gedeeld is (MP9: "aanpassen of schrappen"); staat nergens meer in de lijsten |
-| **Stoppen** | Een afspraak die al is ingegaan, met recept | Zoals nu; staat daarna onder *Gestopt of afgelopen* (MP9: stoptype *stopgezet*) |
+| **Stoppen** | Een afspraak die al is ingegaan, met of zonder recept (zonder recept staat *Schrappen* ernaast; besloten 2026-12-18 op het canvas) | Zoals nu; staat daarna onder *Gestopt of afgelopen* (MP9: stoptype *stopgezet*) |
 | **Behandeling** en **stap** | De afspraken over één middel na elkaar | MP9: de medicamenteuze behandeling met de huidige en de toekomstige afspraken. *Afbouwschema* bewaren we voor #143 |
 
 Het woord *vervallen* verdwijnt van het scherm; het heet voortaan *geannuleerd*.
@@ -182,6 +182,11 @@ Keuzes van de gebruiker op de scenario's (2026-12-18):
   knop *Stap toevoegen*. Een aparte workflow voor een stappenplan is #143.
 - *Schrappen* (extra wens) geldt bij elke afspraak zonder recept, ook bij een
   lopende behandeling.
+- Canvas (akkoord 2026-12-18): bij een ingegane afspraak zonder recept staan
+  *Stoppen* en *Schrappen* naast elkaar (stoppen: de patiënt gebruikte het
+  middel wel; schrappen: een vergissing). Bij de vraag na *Annuleren* is
+  vooraf niets gekozen, en de keuzes heten *Annuleren*, *Naar voren schuiven*
+  en *Laten staan* (zonder a/b/c).
 
 ## 5. Scenario's in de keten
 Verzonnen voorbeeld, vandaag is 05-01-2027:
@@ -213,8 +218,9 @@ stap die binnen de nieuwe periode van C zou beginnen, na bevestiging
 geannuleerd. Bij *stoppen* volgt de vraag bij S1/S2 hieronder.
 
 *Annuleren van stap C* (C is gepland, dus de knop heet *Annuleren*, K7). De
-app vraagt: "De stappen hierna: a. **ook annuleren**, b. **naar voren
-schuiven**, c. **laten staan**?"
+app vraagt: "De stappen hierna: a. **annuleren**, b. **naar voren
+schuiven**, c. **laten staan**?" (a/b/c alleen in dit plan; op het scherm
+zonder letters en zonder vooraf gekozen keuze)
 
 | # | Keuze | B | D |
 |---|---|---|---|
@@ -222,8 +228,8 @@ schuiven**, c. **laten staan**?"
 | S2 | b. C annuleren, latere stappen naar voren | Niets | 15-01 – 21-01 |
 | S3 | c. C annuleren, latere stappen laten staan (K1) | Loopt tot 21-01; **melding mogelijk tekort** | Niets |
 
-Bij de lopende stap A (ingegaan) heet de knop *Schrappen* zonder recept en
-*Stoppen* met recept; de vraag over de stappen erna is dezelfde.
+Bij de lopende stap A (ingegaan) staan zonder recept *Stoppen* en
+*Schrappen*, met recept alleen *Stoppen*; de vraag over de stappen erna is dezelfde.
 
 Grenzen:
 - Is voor een stap zelf een recept gemaakt, dan kan die stap niet worden
@@ -323,8 +329,15 @@ Gelden er twee, dan de vroegste. Zonder einde blijft het *onbepaald*. Berekend
 uit de keten, niet opgeslagen.
 
 **P7. Meer eenheden herkennen.** `parseStrength` herkent ook IU, *internationale
-eenheden*, *eenheden*, SQ-T en SQ-HDM, met tests. Gemeten op het CBG-bestand
-van 2026-12-18: 789 van de 18.137 producten (4%) hebben geen herkende sterkte.
+eenheden*, *eenheden*, SQ-T, SQ-HDM en SQ-E, met tests. Gemeten op het CBG-bestand
+van 2026-12-18: 789 van de 18.137 producten (4%) hebben geen herkende sterkte;
+met de nieuwe eenheden 664. Daarnaast hebben 1.635 combinatieproducten wel een
+sterkte, maar zegt de naam niet welke sterkte bij welke stof hoort (een
+merknaam met twee stoffen); die krijgen geen generieke naam en blijven, net
+als een product zonder sterkte, een eigen regel (de veilige kant, ter
+beslissing bij T1). Samen 2.299 productregels naast 5.745 generieke regels.
+Een document krijgt `derive_version`; is die ouder of ontbreekt hij, dan
+wordt het bij het openen opnieuw afgeleid.
 De app leidt de groepen af bij het inlezen. Een ingelezen bestand krijgt de
 nieuwe herkenning door bij het openen opnieuw af te leiden (zoals nu bij een
 nieuwe `LISTS_VERSION`), zonder dat de gebruiker het bestand opnieuw kiest.
