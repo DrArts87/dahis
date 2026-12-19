@@ -105,7 +105,11 @@ export const DOSE_PERIOD_TABLE = Object.freeze({
 });
 export const DOSE_PERIODS = Object.freeze(Object.keys(DOSE_PERIOD_TABLE));
 export const DAYPARTS = Object.freeze(['morning', 'noon', 'evening', 'night']);
-export const PRODUCT_SOURCES = Object.freeze(['cbg', 'free']);
+export const PRODUCT_SOURCES = Object.freeze(['cbg', 'generic', 'free']);
+// Hoe een afspraak uit de keten ging (MP9): annulled = geannuleerd voordat
+// ze inging, erased = geschrapt na het ingaan, zonder recept (een
+// vergissing). Een record van vóór dit veld is annulled.
+export const CANCEL_TYPES = Object.freeze(['annulled', 'erased']);
 
 const ERR = Object.freeze({
   required: k('dossier.error.required'),
@@ -134,18 +138,22 @@ const ERR = Object.freeze({
   previousTaken: k('med.error.previousTaken'),
   previousCancelled: k('med.error.previousCancelled'),
   beforePrevious: k('med.error.beforePrevious'),
+  beforeToday: k('med.error.beforeToday'),
+  stepAfterPrevious: k('med.error.stepAfterPrevious'),
+  choosePlace: k('med.error.choosePlace'),
+  chooseLater: k('med.error.chooseLater'),
   agreement: k('med.error.agreement'),
   agreementStopped: k('med.error.agreementStopped'),
   agreementCancelled: k('med.error.agreementCancelled'),
   cancelStarted: k('med.error.cancelStarted'),
   agreementUnreadable: k('med.error.agreementUnreadable'),
   // Bij het opslaan in de controller: episode, keten na de wijziging,
-  // bevestigen van vervallende afspraken, corrigeren na een recept.
+  // bevestigen van te annuleren afspraken, corrigeren na een recept.
   episode: k('med.error.episode'),
   chain: k('med.error.chain'),
   confirmCancel: k('med.error.confirmCancel'),
   correctBlocked: k('med.error.correctBlocked'),
-  productSuccessor: k('med.error.productSuccessor'),
+  productPrescribed: k('med.error.productPrescribed'),
 });
 export { ERR as MED_ERR };
 
@@ -201,18 +209,19 @@ class Collector {
 
 // --- Product (momentopname) ------------------------------------------------
 
+// Een middel uit de naslag: een product (cbg) of een generiek middel
+// (generic, stof, sterkte en vorm zonder fabrikant); anders vrije tekst.
 function readProduct(c, src) {
   if (!isObject(src)) { c.fail('product', ERR.required); return null; }
   const out = {};
   const source = own(src, 'source');
   if (!PRODUCT_SOURCES.includes(source)) { c.fail('product.source', ERR.choice); return null; }
   out.source = source;
-  if (source === 'cbg') {
-    c.date(out, src, 'source_version', { required: true, path: 'product.source_version' });
-    c.text(out, src, 'registration', 40, { required: true, path: 'product.registration' });
-  }
+  const naslag = source !== 'free';
+  if (naslag) c.date(out, src, 'source_version', { required: true, path: 'product.source_version' });
+  if (source === 'cbg') c.text(out, src, 'registration', 40, { required: true, path: 'product.registration' });
   c.text(out, src, 'name', 200, { required: true, path: 'product.name' });
-  if (source === 'cbg') {
+  if (naslag) {
     const subs = own(src, 'substances');
     if (subs !== undefined && subs !== null) {
       if (!Array.isArray(subs) || subs.length > MAX_SUBSTANCES) c.fail('product.substances', ERR.text);
@@ -226,16 +235,18 @@ function readProduct(c, src) {
         if (list.length) out.substances = list;
       }
     }
+    if (source === 'generic' && !out.substances && !c.errors['product.substances']) c.fail('product.substances', ERR.required);
   }
   c.text(out, src, 'form', 100, { path: 'product.form' });
   c.text(out, src, 'route', 100, { path: 'product.route' });
-  if (source === 'cbg') {
+  if (naslag) {
     const atc = readText(own(src, 'atc'), 7);
     if (atc.error || (atc.value !== '' && !ATC_RE.test(atc.value.toUpperCase()))) c.fail('product.atc', ERR.text);
     else if (atc.value !== '') out.atc = atc.value.toUpperCase();
     c.text(out, src, 'atc_name', 200, { path: 'product.atc_name' });
+    c.text(out, src, 'generic_key', 600, { required: source === 'generic', path: 'product.generic_key' });
   }
-  c.text(out, src, 'strength', 100, { path: 'product.strength' });
+  c.text(out, src, 'strength', 100, { required: source === 'generic', path: 'product.strength' });
   if (own(src, 'opium') === true) out.opium = true;
   if (own(src, 'reason_required') === true) out.reason_required = true;
   return out;
@@ -287,12 +298,12 @@ export function checkDose(input) {
 // - today (jjjj-mm-dd): afspraakdatum niet later; de ingangsdatum mag elke
 //   datum vooruit (zie startAhead voor de waarschuwing);
 // - previous: {id, data} van de voorganger als `previous_id` is ingevuld:
-//   zelfde patiënt en behandeling, niet gestaakt of vervallen, en de
+//   zelfde patiënt en behandeling, niet gestaakt of geannuleerd, en de
 //   opvolger begint niet eerder;
 // - successorOf(id): geeft true als de voorganger al een opvolger heeft die
-//   niet vervallen is (anders dan het record zelf, bij een correctie).
-// `cancelled: true`: een geplande afspraak die is vervallen voordat ze
-// inging; ze blijft bewaard, maar telt in de keten niet mee.
+//   niet geannuleerd is (anders dan het record zelf, bij een correctie).
+// `cancelled: true`: een afspraak die geannuleerd of geschrapt is
+// (`cancel_type`); ze blijft bewaard, maar telt in de keten niet mee.
 export function validateAgreement(input, ctx = {}) {
   const src = isObject(input) ? input : {};
   const c = new Collector();
@@ -315,7 +326,14 @@ export function validateAgreement(input, ctx = {}) {
   c.date(out, src, 'agreement_date', { required: true });
   c.date(out, src, 'start_date', { required: true });
   c.date(out, src, 'end_date');
-  if (own(src, 'cancelled') === true) out.cancelled = true;
+  if (own(src, 'cancelled') === true) {
+    out.cancelled = true;
+    const type = own(src, 'cancel_type');
+    if (type !== undefined && type !== null) {
+      if (CANCEL_TYPES.includes(type)) out.cancel_type = type;
+      else c.fail('cancel_type', ERR.choice);
+    }
+  }
   if (stopped) {
     out.stopped = true;
     if (out.end_date !== undefined) { c.fail('end_date', ERR.notWhenStopped); delete out.end_date; }
@@ -459,6 +477,12 @@ export function readMedication(kind, data) {
 
 // --- Corrigeren ---------------------------------------------------------------------
 
+// Is er een recept (verstrekkingsverzoek) gemaakt bij deze afspraak? Eén
+// regel voor alles wat dan niet meer mag: corrigeren, schrappen, verschuiven.
+export function hasRequest(agreementId, items) {
+  return firstRequestFor(agreementId, items) !== null;
+}
+
 // Het eerste verstrekkingsverzoek bij een afspraak, of null. Zolang er geen
 // is, mag de afspraak gecorrigeerd worden; daarna niet meer: wat de apotheek
 // kreeg, verandert niet stilletjes. Een verzoek dat niet te lezen is (zonder
@@ -468,6 +492,12 @@ export function firstRequestFor(agreementId, items) {
   if (!requests.length) return null;
   const date = (it) => it.data.request_date || '';
   return requests.slice().sort((a, b) => (date(a) && date(b) ? date(a).localeCompare(date(b)) : date(a) ? -1 : date(b) ? 1 : 0))[0];
+}
+
+// Het laatste verstrekkingsverzoek bij een afspraak (compareRequests), of null.
+export function lastRequestOf(agreementId, items) {
+  const requests = (items || []).filter((it) => it && it.kind === REQUEST_KIND && isObject(it.data) && it.data.agreement_id === agreementId);
+  return requests.length ? requests.sort(compareRequests)[requests.length - 1] : null;
 }
 
 // Volgorde van verstrekkingsverzoeken, oudste eerst: op receptdatum, dan op
@@ -632,6 +662,21 @@ export function lastUseDay(group, agreement) {
   return isObject(agreement.data) && agreement.data.end_date ? agreement.data.end_date : null;
 }
 
+export const END_REASONS = Object.freeze(['temporary', 'stop', 'change']);
+
+// Waarom een stap in haar keten eindigt: 'temporary' (de eigen einddatum),
+// 'stop' (een geplande stop erna) of 'change' (een volgende stap); null
+// zonder einde. Vallen de eigen einddatum en de dag vóór de volgende stap
+// samen, dan telt de einddatum: die heeft de voorschrijver zelf gekozen.
+export function endReason(group, entry) {
+  if (!group || group.problem || !entry || entry.stopped || entry.to === null) return null;
+  if (isObject(entry.data) && entry.data.end_date === entry.to) return 'temporary';
+  const at = group.chain.findIndex((e) => e.id === entry.id);
+  const next = at >= 0 ? group.chain[at + 1] : null;
+  if (!next) return null;
+  return next.stopped ? 'stop' : 'change';
+}
+
 // Hoeveel dagen een recept bij een afspraak hooguit mag dekken, op `today`:
 // vanaf de ingangsdatum (of vandaag als de afspraak al loopt) tot en met
 // `lastDay`, en nooit meer dan MAX_DURATION_DAYS. 0 als er geen dag over is.
@@ -754,8 +799,8 @@ export const CHAIN_PROBLEMS = Object.freeze(['invalid', 'no_start', 'two_starts'
 // Uitkomst: [{treatmentId, problem, chain: [{id, data, from, to, stopped}],
 // cancelled: [{id, data}]}], gesorteerd op de ingangsdatum van de eerste
 // afspraak. Vervallen afspraken staan alleen in `cancelled` (op
-// ingangsdatum); een afspraak die op een vervallen afspraak volgt, is een
-// probleem, want vervallen gaat altijd met alles wat erna gepland stond.
+// ingangsdatum); een afspraak die op een geannuleerde afspraak volgt, is een
+// probleem, want annuleren gaat altijd met alles wat erna gepland stond.
 // Een afspraak geldt van haar start_date tot de dag vóór de start_date van
 // haar opvolger, of tot haar end_date als die eerder is (to = null:
 // onbepaald). Een staking (stopped) geldt vanaf haar start_date. Een
@@ -819,8 +864,8 @@ function chainOf(treatmentId, list) {
 
 // Toestand van een behandeling op `today`: 'active' (een afspraak geldt),
 // 'planned' (de eerstvolgende afspraak begint later), 'stopped' (gestaakt),
-// 'ended' (einddatum voorbij), 'cancelled' (alle afspraken vervallen
-// voordat ze ingingen) of 'problem' (keten niet te volgen).
+// 'ended' (einddatum voorbij), 'cancelled' (alle afspraken geannuleerd
+// of geschrapt) of 'problem' (keten niet te volgen).
 export const TREATMENT_STATES = Object.freeze(['active', 'planned', 'stopped', 'ended', 'cancelled', 'problem']);
 
 // Een afspraak die op haar eigen ingangsdatum is vervangen, geldt geen dag.
@@ -862,17 +907,15 @@ export function focusAgreement(group, today) {
   return live.length ? live[live.length - 1] : null;
 }
 
-// Heeft de afspraak een opvolger in de keten (vervallen afspraken tellen
-// niet)?
-export function hasSuccessor(group, agreementId) {
-  return Boolean(group) && group.chain.some((e) => e.data.previous_id === agreementId);
-}
-
 // Hetzelfde middel: dezelfde velden met dezelfde waarden, in welke volgorde
-// ook.
+// ook; of een generiek middel en een product uit dezelfde groep van de
+// naslag (generic_key), want de behandeling hoort bij stof, sterkte, vorm
+// en weg, niet bij de fabrikant. Een middel in vrije tekst alleen exact.
 export function sameProduct(a, b) {
   const canon = (p) => JSON.stringify(Object.keys(p || {}).sort().map((key) => [key, p[key]]));
-  return canon(a) === canon(b);
+  if (canon(a) === canon(b)) return true;
+  const key = (p) => (p && p.source !== 'free' && typeof p.generic_key === 'string' && p.generic_key) || null;
+  return key(a) !== null && key(a) === key(b);
 }
 
 // De staking die na `today` ingaat, of null.
@@ -893,10 +936,10 @@ export function sameStop(stop, startDate, reason) {
 
 // Waar een nieuwe afspraak (wijzigen of stoppen) per `startDate` aan hangt.
 // De voorganger is de laatste afspraak die vóór `startDate` begint, of de
-// eerste als er geen eerdere is; alles wat daarna gepland staat, vervalt.
+// eerste als er geen eerdere is; alles wat daarna gepland staat, wordt geannuleerd.
 // Een afspraak die op `startDate` begint en op `today` al geldt, is de
-// voorganger: ze is ingegaan en kan niet meer vervallen. Een afspraak die op
-// `today` al is ingegaan, laat de app niet vervallen: dan `error`. Bij
+// voorganger: ze is ingegaan en kan niet meer worden geannuleerd. Een afspraak die op
+// `today` al is ingegaan, annuleert de app niet: dan `error`. Bij
 // `stopping` is een geplande staking nooit de voorganger: een nieuwe
 // stopdatum vervangt haar, ook als die later ligt. Uitkomst
 // {previous, cancel: [entries], error}.
@@ -911,6 +954,230 @@ export function planSuccessor(group, startDate, today, { stopping = false } = {}
   if (previous.stopped) return { previous: null, cancel: [], error: ERR.previousStopped };
   if (cancel.some((e) => e.from <= today)) return { previous: null, cancel: [], error: ERR.cancelStarted };
   return { previous, cancel, error: null };
+}
+
+// De geannuleerde of geschrapte afspraken die zichtbaar blijven: die met een
+// recept, zodat te zien is waar dat recept bij hoort. De rest staat alleen
+// nog in het dossier log en bij Eerdere versies.
+export function cancelledWithRequest(group, items) {
+  return group && group.cancelled ? group.cancelled.filter((c) => hasRequest(c.id, items)) : [];
+}
+
+// De knoppen om een afspraak te beëindigen (MP9): nog niet ingegaan →
+// annuleren; ingegaan met recept → stoppen; ingegaan zonder recept → stoppen
+// (de patiënt gebruikte het middel) of schrappen (een vergissing).
+export const END_ACTIONS = Object.freeze(['annul', 'stop', 'erase']);
+
+export function endActions(entry, today, withRequest) {
+  if (!entry) return [];
+  if (entry.from > today) return ['annul'];
+  return withRequest ? ['stop'] : ['stop', 'erase'];
+}
+
+// --- Kiezen in de keten -------------------------------------------------------------------
+
+// Wat er met de stappen na een gewijzigde stap gebeurt: meeschuiven (zelfde
+// afstand), laten staan (wat binnen de nieuwe stap zou beginnen, wordt
+// geannuleerd) of allemaal annuleren.
+export const LATER_CHOICES = Object.freeze(['shift', 'keep', 'annul']);
+// Bij annuleren of schrappen van een stap: alles hierna ook annuleren (de
+// behandeling stopt), de stappen hierna naar voren, of laten staan.
+export const CANCEL_CHOICES = Object.freeze(['annul', 'forward', 'keep']);
+// Wijzigen van een geplande stap met een latere ingangsdatum: de stap
+// verplaatsen, of een nieuwe stap erna invoegen.
+export const CHANGE_PLACES = Object.freeze(['replace', 'insert']);
+
+// De stappen die je in het Verloop kunt kiezen: de lopende en de geplande,
+// geen staking.
+export function selectableStep(entry, today) {
+  return Boolean(entry) && !entry.stopped && lasts(entry) && (entry.to === null || entry.to >= today);
+}
+
+function shiftData(data, delta) {
+  if (!delta) return null;
+  const out = { start_date: addDays(data.start_date, delta) };
+  if (data.end_date) out.end_date = addDays(data.end_date, delta);
+  return out;
+}
+
+// Een stap die de eerste wordt, heeft geen voorganger en dus ook geen reden
+// van wijzigen: die reden ging over een afspraak die er niet meer is.
+const AS_ROOT = Object.freeze({ previous_id: null, reason_code: null, reason_version: null, reason_text: null });
+
+// Eén plan voor alles wat een keuze in de keten verandert, zonder te schrijven.
+// `action`:
+// - {type: 'change', targetId, startDate, endDate, place, later}: wijzigen
+//   vanaf `startDate` (een nieuwe afspraak; bij `place` 'replace' wordt
+//   de gekozen stap geannuleerd, bij 'insert' komt de nieuwe erna);
+// - {type: 'cancel', targetId, later}: annuleren of schrappen van de stap.
+// `withRequest(id)` zegt of er bij een afspraak een recept is; zo'n stap
+// verschuift niet (alleen de voorganger mag veranderen).
+// Uitkomst:
+// - `previous`: de voorganger van de nieuwe afspraak (alleen bij change);
+// - `cancel`: de afspraken die geannuleerd worden, de gekozen stap voorop
+//   als die meegaat;
+// - `updates`: [{entry, changes}] nieuwe versies van latere stappen;
+//   `previous_id: NEW_STEP` staat voor de id van de nieuwe afspraak;
+// - `stopAt` en `stopAfter`: bij annuleren met alles hierna en een stap
+//   ervoor: de datum waarop de behandeling stopt, en de stap waarop de
+//   stopafspraak volgt;
+// - `places`, `choices` (beschikbare keuzes), `blocked` (de stap met recept
+//   die meeschuiven of naar voren tegenhoudt), `place`, `later` (de keuze
+//   die geldt) en `needs` ('place' of 'later' als er nog gekozen moet
+//   worden); `error` bij een datum of keten die niet kan.
+export const NEW_STEP = 'new-step';
+export const STOP_STEP = 'stop-step';
+
+export function planShift(group, action, today, { withRequest = () => false } = {}) {
+  const none = (error) => ({ previous: null, cancel: [], updates: [], stopAt: null, places: [], choices: [], blocked: null, place: null, later: null, needs: null, error });
+  if (!group || group.problem || !action) return none(ERR.previous);
+  const chain = group.chain;
+  const t = chain.findIndex((e) => e.id === action.targetId);
+  const target = chain[t];
+  if (t < 0 || !selectableStep(target, today)) return none(ERR.previous);
+  const later = chain.slice(t + 1);
+  const before = t > 0 ? chain[t - 1] : null;
+  return action.type === 'cancel'
+    ? cancelShift(target, before, later, action, today, withRequest, none)
+    : changeShift(target, before, later, action, today, withRequest, none);
+}
+
+function changeShift(target, before, later, action, today, withRequest, none) {
+  const start = action.startDate;
+  if (!start) return none(ERR.required);
+  if (start < today) return none(ERR.beforeToday);
+  const started = target.from <= today;
+  let places;
+  if (started) places = ['insert'];
+  else places = start > target.from ? ['replace', 'insert'] : ['replace'];
+  const place = places.length === 1 ? places[0] : (places.includes(action.place) ? action.place : null);
+  const base = { previous: null, cancel: [], updates: [], stopAt: null, places, choices: [], blocked: null, place, later: null, needs: null, error: null };
+  if (!place) return Object.assign(base, { needs: 'place' });
+  // Verplaatsen van de eerste stap: de nieuwe stap wordt de eerste
+  // afspraak van de behandeling, zonder voorganger (previous null).
+  const previous = place === 'replace' ? before : target;
+  if (place === 'replace' && before && start <= before.from) return none(ERR.stepAfterPrevious);
+  if (place === 'insert' && start < target.from) return none(ERR.beforePrevious);
+  base.previous = previous;
+  if (place === 'replace') base.cancel.push(target);
+  if (!later.length) return base;
+  const end = action.endDate || null;
+  let delta = null;
+  if (place === 'replace') delta = daysBetween(target.from, start);
+  else if (end) delta = daysBetween(later[0].from, addDays(end, 1));
+  const moving = delta ? later.filter((e) => withRequest(e.id)) : [];
+  const shiftOk = delta !== null && !moving.length;
+  const limit = end && end > start ? end : start;
+  const inside = later.filter((e) => e.from <= limit);
+  base.choices = (shiftOk ? ['shift'] : []).concat(['keep', 'annul']);
+  base.blocked = delta !== null && moving.length ? moving[0] : null;
+  // Alleen de dosering van een geplande stap: niets schuift en er valt
+  // niets binnen de nieuwe stap, dus er is niets te kiezen.
+  if (place === 'replace' && delta === 0 && !inside.length) {
+    base.choices = [];
+    base.updates.push({ entry: later[0], changes: { previous_id: NEW_STEP } });
+    return base;
+  }
+  // Standaard meeschuiven; kan dat niet, dan laten staan.
+  let choice = LATER_CHOICES.includes(action.later) && base.choices.includes(action.later) ? action.later : null;
+  if (!choice) choice = shiftOk ? 'shift' : 'keep';
+  base.later = choice;
+  if (choice === 'annul') {
+    base.cancel.push(...later);
+    return base;
+  }
+  const survivors = choice === 'keep' ? later.filter((e) => e.from > limit) : later;
+  if (choice === 'keep') base.cancel.push(...inside);
+  for (const e of survivors) {
+    const changes = Object.assign({}, choice === 'shift' ? shiftData(e.data, delta) : null);
+    if (e === survivors[0]) changes.previous_id = NEW_STEP;
+    if (Object.keys(changes).length) base.updates.push({ entry: e, changes });
+  }
+  return base;
+}
+
+function cancelShift(target, before, later, action, today, withRequest, none) {
+  const base = { previous: null, cancel: [target], updates: [], stopAt: null, places: [], choices: [], blocked: null, place: null, later: null, needs: null, error: null };
+  if (!later.length) return base;
+  // Alleen een geplande stop hierna en geen stap ervoor: zonder de gekozen
+  // stap zou de stop de eerste afspraak worden, en dat kan niet. Hij gaat
+  // mee, zonder keuze.
+  if (!before && later.every((e) => e.stopped)) {
+    base.cancel.push(...later);
+    return base;
+  }
+  const from = target.from > today ? target.from : today;
+  const delta = daysBetween(later[0].from, from);
+  const moving = delta ? later.filter((e) => withRequest(e.id)) : [];
+  base.choices = ['annul'].concat(moving.length ? [] : ['forward'], ['keep']);
+  base.blocked = moving.length ? moving[0] : null;
+  const choice = CANCEL_CHOICES.includes(action.later) && base.choices.includes(action.later) ? action.later : null;
+  if (!choice) return Object.assign(base, { needs: 'later' });
+  base.later = choice;
+  if (choice === 'annul') {
+    base.cancel.push(...later);
+    if (before) Object.assign(base, { stopAt: from, stopAfter: before });
+    return base;
+  }
+  later.forEach((e, i) => {
+    const changes = Object.assign({}, choice === 'forward' ? shiftData(e.data, delta) : null);
+    if (i === 0) Object.assign(changes, before ? { previous_id: before.id } : AS_ROOT);
+    if (Object.keys(changes).length) base.updates.push({ entry: e, changes });
+  });
+  return base;
+}
+
+// De data van een latere stap na het plan: de wijzigingen erin, met de id
+// van de nieuwe afspraak voor NEW_STEP; een veld met null valt weg.
+export function shiftedData(data, changes, newId) {
+  const out = Object.assign({}, data);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) delete out[key];
+    else out[key] = key === 'previous_id' && value === NEW_STEP ? newId : value;
+  }
+  return out;
+}
+
+// De keten zoals hij na `plan` wordt: geannuleerde stappen eruit, latere
+// stappen met hun nieuwe datums of voorganger, de nieuwe stap (`newData`,
+// met id NEW_STEP) en bij `stopAt` een stop. null als de keten niet klopt.
+export function chainAfterPlan(group, plan, newData = null) {
+  const cancelIds = new Set(plan.cancel.map((e) => e.id));
+  const updates = new Map(plan.updates.map((u) => [u.entry.id, u.changes]));
+  const list = group.chain.filter((e) => !cancelIds.has(e.id))
+    .map((e) => ({ id: e.id, valid: true, data: updates.has(e.id) ? shiftedData(e.data, updates.get(e.id), NEW_STEP) : e.data }));
+  if (newData) list.push({ id: NEW_STEP, valid: true, data: newData });
+  if (plan.stopAt) {
+    const prev = plan.stopAfter;
+    list.push({ id: STOP_STEP, valid: true, data: { treatment_id: prev.data.treatment_id, previous_id: prev.id, start_date: plan.stopAt, stopped: true } });
+  }
+  const [after] = effectivePeriods(list);
+  return after && !after.problem ? after : null;
+}
+
+// De laatste dag die een verstrekkingsverzoek dekt: vanaf de receptdatum, of
+// de ingangsdatum van de afspraak als die later is, `duration_days` dagen.
+export function coveredUntil(request, agreementData) {
+  const d = request && isObject(request.data) ? request.data : null;
+  if (!d || !d.request_date || !Number.isSafeInteger(d.duration_days)) return null;
+  const start = isObject(agreementData) && agreementData.start_date > d.request_date ? agreementData.start_date : d.request_date;
+  return addDays(start, d.duration_days - 1);
+}
+
+// Stappen die na een wijziging langer lopen dan voorheen én langer dan hun
+// laatste recept dekt: [{entry, until}], met `entry` uit `after`. Alleen een
+// melding voor de voorschrijver; de hoeveelheid of dosering wordt niet
+// beoordeeld. Een stap die al open liep (zonder einde), wordt niet langer.
+export function shortages(group, after, items) {
+  if (!group || !after) return [];
+  const out = [];
+  for (const entry of after.chain) {
+    const before = group.chain.find((e) => e.id === entry.id);
+    if (!before || entry.stopped || !before.to || (entry.to && entry.to <= before.to)) continue;
+    const until = coveredUntil(lastRequestOf(entry.id, items), entry.data);
+    if (until && (!entry.to || entry.to > until)) out.push({ entry, until });
+  }
+  return out;
 }
 
 // Waarschuwing bij een ingangsdatum na `today`: {date, days}, anders null.

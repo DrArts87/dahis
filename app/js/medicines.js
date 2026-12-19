@@ -4,9 +4,10 @@
 //
 // - parseCbgCsv: het bestand strikt lezen; een andere kopregel of een regel
 //   met een ander aantal velden wordt geweigerd (MedicineError).
-// - deriveProduct: sterkte uit de productnaam en de kenmerken
-//   Opiumwetrecept (art. 3) en Reden verplicht (art. 6.11) uit de werkzame
-//   stoffen (wetlijsten.js). Afgeleid, niet gegarandeerd: de arts controleert.
+// - derive: sterkte uit de productnaam, de generieke naam (stof, sterkte,
+//   vorm) en de kenmerken Opiumwetrecept (art. 3) en Reden verplicht
+//   (art. 6.11) uit de werkzame stoffen (wetlijsten.js). Afgeleid, niet
+//   gegarandeerd: de arts controleert.
 // - MedicineTable: zoeken op productnaam en werkzame stof, in het geheugen.
 // - Het document staat onder de sleutel MEDICATION_KEY in de opslag
 //   'dahis-naslag' (naslag.js), buiten de kluis en de back-up. Bevat geen
@@ -20,6 +21,9 @@ import {
 
 export const MEDICATION_KEY = 'medication';
 export const NASLAG_FORMAT_VERSION = 1;
+// Ophogen als derive() iets anders afleidt: een ingelezen bestand wordt dan
+// bij het openen opnieuw afgeleid, zonder dat de gebruiker het opnieuw kiest.
+export const DERIVE_VERSION = 4;
 export const MAX_CSV_CHARS = 64 * 1024 * 1024;
 const MAX_PRODUCTS = 100000;
 
@@ -88,17 +92,30 @@ export function statusCodes(status) {
 
 // --- Sterkte uit de productnaam --------------------------------------------------
 
-const UNIT = '(microgram|nanogram|mcg|µg|mg|mmol|ml|g|i\\.e\\.|ie|eenheden|e|%)';
+// Langere eenheden vóór kortere: "internationale eenheden" vóór "eenheden",
+// "sq-hdm" vóór een losse "e".
+const UNIT = '(internationale eenheden|microgram|nanogram|mcg|µg|mg|mmol|ml|g|i\\.e\\.|ie|iu|sq-hdm|sq-t|sq-e|eenheden|e|%)';
 // Een getal begint niet midden in een ander getal. Een punt gevolgd door
 // groepen van precies drie cijfers is een duizendtal ("10.000 eenheden"),
 // behalve na een voorloopnul ("0.125 mg" is een decimaal getal);
 // elke andere punt of komma is een decimaalteken ("0.5 mg", "0,5 mg"). Een
 // getal dat daarna nog met een punt of komma doorloopt ("10.000,5"), wordt
 // niet gelezen.
-const NUMBER = '([1-9]\\d{0,2}(?:\\.\\d{3})+|\\d+(?:[.,]\\d+)?)(?!\\d|[.,]\\d)';
-const NUM = '(?<![\\d.,])' + NUMBER;
-const PER = '(?:\\s*\\/\\s*(?:' + NUMBER + ')?\\s*(ml|g|dosis|l)(?![a-z]))?';
+const NUMBER_TEXT = '(?:[1-9]\\d{0,2}(?:\\.\\d{3})+|\\d+(?:[.,]\\d+)?)(?!\\d|[.,]\\d)';
+const NUMBER = '(' + NUMBER_TEXT + ')';
+// Bij een combinatie staat de eenheid vaak alleen achter het laatste getal
+// ("50/12,5 mg", "25 + 25 mg/g", "1 en 5 mg/ml"); volgens de conventie geldt
+// ze dan voor elk getal in de reeks.
+const SERIES = '((?:' + NUMBER_TEXT + '(?:\\s*[/+]\\s*|\\s+en\\s+))*)';
+const NUM = '(?<![\\d.,])' + SERIES + NUMBER;
+const PER_UNIT = '(ml|g|dosis|l)(?![a-z])';
+const PER = '(?:(?:\\s*\\/\\s*|\\s+per\\s+)(?:' + NUMBER + ')?\\s*' + PER_UNIT + ')?';
 const STRENGTH_RE = new RegExp(NUM + '\\s*' + UNIT + '(?![a-zµ])' + PER, 'gi');
+// Tussen twee sterktes van één reeks ("0,5 mg/2,5 mg", "60 mg + 7,5 mg",
+// "10 mg en 20 mg").
+const SERIES_GAP = /^\s*(?:[/+]|en)\s*$/i;
+// Een gedeelde noemer na een haakje: "(60 mg + 7,5 mg)/ml".
+const PER_AFTER = new RegExp('^\\s*\\)\\s*(?:\\/\\s*|per\\s+)(?:' + NUMBER + ')?\\s*' + PER_UNIT, 'i');
 
 export function numberOf(text) {
   if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(text)) return Number(text.replace(/\./g, ''));
@@ -108,30 +125,68 @@ export function numberOf(text) {
 function unitName(u) {
   const x = u.toLowerCase();
   if (x === 'mcg' || x === 'µg') return 'microgram';
-  if (x === 'i.e.' || x === 'ie') return 'IE';
+  if (x === 'i.e.' || x === 'ie' || x === 'iu' || x === 'internationale eenheden') return 'IE';
+  if (x.startsWith('sq-')) return x.toUpperCase();
   if (x === 'e') return 'E';
   return x;
 }
 
-// Sterktes in de productnaam: [{value, unit, per, perValue}] en de tekst van
-// de eerste tot en met de laatste sterkte ("500 mg/30 mg"), of null.
-export function parseStrength(name) {
-  const parts = [];
-  let first = null;
-  let last = null;
-  for (const m of String(name || '').matchAll(STRENGTH_RE)) {
-    const value = numberOf(m[1]);
-    if (!Number.isFinite(value)) continue;
-    parts.push({
-      value, unit: unitName(m[2]),
-      per: m[4] ? m[4].toLowerCase() : null,
-      perValue: m[3] ? numberOf(m[3]) : (m[4] ? 1 : null),
-    });
-    if (first === null) first = m.index;
-    last = m.index + m[0].length;
+// Sterktes in de productnaam: [{value, unit, per, perValue}], de tekst van
+// de eerste tot en met de laatste sterkte ("500 mg/30 mg"), en de reeksen
+// ([{text, parts}]): sterktes die alleen door "/" of "+" gescheiden zijn.
+// Een noemer achter de laatste sterkte van een reeks geldt voor de hele
+// reeks ("0,5 mg/2,5 mg per 2,5 ml", "250 microgram/10 microgram/dosis").
+export function parseStrength(name, { combination = false } = {}) {
+  const text = String(name || '');
+  const series = [];
+  let current = null;
+  for (const m of text.matchAll(STRENGTH_RE)) {
+    const values = m[1].split(/[/+]|\sen\s/).map((x) => x.trim()).filter(Boolean).concat(m[2]).map(numberOf);
+    if (!values.every(Number.isFinite)) continue;
+    const unit = unitName(m[3]);
+    let per = m[5] ? m[5].toLowerCase() : null;
+    let perValue = m[4] ? numberOf(m[4]) : (per ? 1 : null);
+    // "4 g/0,5 g" is geen concentratie (g per g) maar twee hoeveelheden,
+    // één per stof.
+    if (per && m[4] && per === unit.toLowerCase()) {
+      values.push(perValue);
+      per = null;
+      perValue = null;
+    }
+    const parts = values.map((value) => ({ value, unit, per, perValue }));
+    const start = m.index;
+    const end = m.index + m[0].length;
+    if (current && SERIES_GAP.test(text.slice(current.end, start))) {
+      current.parts.push(...parts);
+      current.end = end;
+    } else {
+      current = { start, end, parts };
+      series.push(current);
+    }
   }
-  if (!parts.length) return { text: null, parts };
-  return { text: String(name).slice(first, last).replace(/\s+/g, ' ').trim(), parts };
+  // Alleen bij een combinatie: bij één stof is "4000 IE/40 mg/0,4 ml"
+  // dezelfde hoeveelheid op twee manieren, met één noemer.
+  const denominators = [];
+  for (const s of combination ? series : []) {
+    const after = text.slice(s.end).match(PER_AFTER);
+    if (after) {
+      denominators.push([s.end, s.end + after[0].length]);
+      s.end += after[0].length;
+      if (text[s.start - 1] === '(') s.start -= 1;
+      for (const part of s.parts) Object.assign(part, { per: after[2].toLowerCase(), perValue: after[1] ? numberOf(after[1]) : 1 });
+    }
+    const last = s.parts[s.parts.length - 1];
+    if (last.per) for (const part of s.parts) if (!part.per) Object.assign(part, { per: last.per, perValue: last.perValue });
+  }
+  // De noemer is geen eigen sterkte: "(30 mg)/5 ml" leest "5 ml" anders ook
+  // als hoeveelheid.
+  const inDenominator = (s) => denominators.some(([from, to]) => s.start >= from && s.start < to);
+  for (let i = series.length - 1; i >= 0; i--) if (inDenominator(series[i])) series.splice(i, 1);
+  for (const s of series) s.text = text.slice(s.start, s.end).replace(/\s+/g, ' ').trim();
+  const parts = series.flatMap((s) => s.parts);
+  if (!parts.length) return { text: null, parts, series: [] };
+  const all = text.slice(series[0].start, series[series.length - 1].end).replace(/\s+/g, ' ').trim();
+  return { text: all, parts, series: series.map((s) => ({ text: s.text, parts: s.parts })) };
 }
 
 function toMg(part) {
@@ -139,6 +194,22 @@ function toMg(part) {
   if (part.unit === 'g') return part.value * 1000;
   if (part.unit === 'microgram') return part.value / 1000;
   return null;
+}
+
+// De delen van de naam vóór het eerste getal, gescheiden door "/"
+// en gevouwen (fold): "Paracetamol/codeïne Proef 500 mg/30 mg" geeft twee delen.
+function namePieces(name) {
+  const text = String(name || '');
+  const digit = text.search(/\d/);
+  return (digit < 0 ? text : text.slice(0, digit)).split('/').map((p) => fold(p));
+}
+
+// Welk deel van de naam een stof noemt: een woord dat begint met de eerste
+// zes letters van de stof (zoutvormen als "fosfaat" vallen zo weg); -1 als
+// geen deel dat doet.
+function pieceOf(pieces, substanceFolded) {
+  const stem = substanceFolded.slice(0, 6);
+  return pieces.findIndex((piece) => piece.split(' ').some((w) => w.startsWith(stem)));
 }
 
 // De sterkte van één werkzame stof per doseringseenheid in mg, of null als
@@ -149,12 +220,9 @@ export function doseMgOf(product, substanceFolded) {
   const parts = product.strengths || [];
   if (!parts.length || parts.some((p) => p.per || p.unit === '%')) return null;
   if (product.substances.length === 1 && parts.length === 1) return toMg(parts[0]);
-  const name = String(product.name || '');
-  const head = name.slice(0, name.search(/\d/));
-  const pieces = head.split('/').map((p) => fold(p));
+  const pieces = namePieces(product.name);
   if (pieces.length !== parts.length) return null;
-  const stem = substanceFolded.slice(0, 6);
-  const at = pieces.findIndex((p) => p.split(' ').some((w) => w.startsWith(stem)));
+  const at = pieceOf(pieces, substanceFolded);
   return at < 0 ? null : toMg(parts[at]);
 }
 
@@ -192,20 +260,193 @@ export function reasonAssessment(product) {
   return { reason: matches.length > 0, matches };
 }
 
+// Een getal zoals het in een Nederlandse sterkte staat: decimale komma,
+// duizendtallen met een punt vanaf 10.000.
+function strengthNumber(value) {
+  const [whole, decimals] = String(value).split('.');
+  const grouped = whole.length > 4 ? whole.replace(/\B(?=(\d{3})+$)/g, '.') : whole;
+  return decimals ? grouped + ',' + decimals : grouped;
+}
+
+// Eén schrijfwijze voor dezelfde sterkte ("0.5mg" en "0,5 mg" worden
+// "0,5 mg"), zodat producten met dezelfde sterkte één generieke regel vormen.
+export function strengthLabel(parts) {
+  return parts.map((p) => {
+    const amount = strengthNumber(p.value) + (p.unit === '%' ? '%' : ' ' + p.unit);
+    if (!p.per) return amount;
+    return amount + '/' + (p.perValue === 1 ? '' : strengthNumber(p.perValue) + ' ') + p.per;
+  }).join('/');
+}
+
+// Andere namen voor een stof, vastgesteld met de gebruiker (geen
+// uitputtende lijst; niet voor infusievloeistoffen). `substances`: de namen
+// in de stoflijst van het CBG, gevouwen en precies; `names`: hoe een
+// productnaam de stof noemt, ook als afkorting. De generieke naam en de
+// groep gebruiken `name`. Staan twee vormen van dezelfde stof in de
+// stoflijst, dan tellen ze als één stof.
+export const SUBSTANCE_SYNONYMS = Object.freeze([
+  { name: 'hydrochloorthiazide', names: ['hydrochloorthiazide', 'hct', 'hctz'], substances: ['hydrochloorthiazide'] },
+  { name: 'clavulaanzuur', names: ['clavulaanzuur'], substances: ['kaliumclavulanaat'] },
+  { name: 'alendroninezuur', names: ['alendroninezuur'], substances: ['natriumalendronaat 1-water', 'natriumalendronaat 3-water'] },
+  { name: 'vitamine C', names: ['vitamine c', 'ascorbinezuur'], substances: ['ascorbinezuur (e 300)'] },
+  { name: 'losartan', names: ['losartan', 'kaliumlosartan'], substances: ['losartan kalium'] },
+  // "Vitamine D" zonder getal is cholecalciferol (vitamine D-3); ergocalciferol (vitamine D-2) blijft apart.
+  { name: 'vitamine D', names: ['vitamine d', 'cholecalciferol', 'colecalciferol'], substances: ['cholecalciferol', 'cholecalciferol concentraat, poedervorm'] },
+  { name: 'sitagliptine', names: ['sitagliptine'], substances: ['sitagliptine', 'sitagliptinehydrochloride 1-water'] },
+  { name: 'donepezil', names: ['donepezil'], substances: ['donepezil', 'donepezilhydrochloride 1-water'] },
+  { name: 'metoclopramide', names: ['metoclopramide'], substances: ['metoclopramide', 'metoclopramidehydrochloride 1-water'] },
+  { name: 'nitrofurantoïne', names: ['nitrofurantoine'], substances: ['nitrofurantoine 0-water', 'nitrofurantoine 1-water'] },
+  { name: 'vancomycine', names: ['vancomycine'], substances: ['vancomycine', 'vancomycinehydrochloride'] },
+  { name: 'lidocaïne', names: ['lidocaine'], substances: ['lidocaine', 'lidocainehydrochloride 1-water'] },
+  { name: 'amiloride', names: ['amiloride'], substances: ['amiloride', 'amiloride hydrochloride-2-water'] },
+]);
+
+const SYNONYM_OF = new Map();
+for (const s of SUBSTANCE_SYNONYMS) for (const sub of s.substances) SYNONYM_OF.set(sub, s);
+
+// De werkzame stoffen voor de generieke naam en de groep: [{label, key,
+// synonym}], met twee vormen van dezelfde stof samengevoegd.
+function activeSubstances(product) {
+  const out = [];
+  for (const sub of product.substances || []) {
+    const synonym = SYNONYM_OF.get(fold(sub)) || null;
+    const key = synonym ? fold(synonym.name) : fold(sub);
+    if (out.some((u) => u.key === key)) continue;
+    out.push({ label: synonym ? synonym.name : sub, key, synonym });
+  }
+  return out;
+}
+
+// Noemt dit deel van de naam de stof? Een woord dat begint met de eerste
+// zes letters (zoutvormen als "fosfaat" vallen zo weg), of een andere naam
+// uit de lijst, woord voor woord ("vitamine c", "hct").
+function namesSubstance(piece, unit) {
+  const words = piece.split(' ');
+  const stems = unit.synonym ? unit.synonym.substances : [unit.key];
+  if (stems.some((sub) => words.some((w) => w.startsWith(sub.slice(0, 6))))) return true;
+  return !!unit.synonym && unit.synonym.names.some((n) => {
+    const want = n.split(' ');
+    return words.some((_, i) => want.every((x, j) => (words[i + j] || '').startsWith(x)));
+  });
+}
+
+function unitsInNameOrder(product) {
+  const units = activeSubstances(product);
+  if (units.length < 2) return units;
+  const pieces = namePieces(product.name);
+  if (pieces.length !== units.length) return null;
+  const order = units.map((u) => pieces.findIndex((piece) => namesSubstance(piece, u)));
+  if (order.some((i) => i < 0) || new Set(order).size !== order.length) return null;
+  return units.map((u, i) => [order[i], u]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+}
+
+// De stoffen in de volgorde waarin de naam ze noemt ("Paracetamol/codeïne"),
+// zodat bij een combinatie elke sterkte bij de goede stof staat. Null als de
+// naam die volgorde niet zeker geeft.
+export function substancesInNameOrder(product) {
+  const units = unitsInNameOrder(product);
+  return units ? units.map((u) => u.label) : null;
+}
+
+// De naam van het CBG in kleine letters; een andere naam zoals vastgesteld
+// ("vitamine C").
+function unitText(unit) {
+  return unit.synonym ? unit.label : unit.label.toLowerCase();
+}
+
+// De sterkte van een generiek middel. Bij een combinatie met een noemer
+// "20 mg/ml + 5 mg/ml", zoals het CBG het schrijft; "500 mg/30 mg" zou
+// daar onleesbaar worden.
+export function genericStrength(parts, combination) {
+  if (!combination || !parts.some((p) => p.per)) return strengthLabel(parts);
+  return parts.map((p) => strengthLabel([p])).join(' + ');
+}
+
+// Stof, sterkte en vorm zonder fabrikant ("Paracetamol 500 mg tablet"), of
+// null als de sterkte niet uit de naam volgt of bij een combinatie niet aan
+// de stoffen te koppelen is; zo'n product blijft een eigen regel.
+export function genericName(product) {
+  const units = substancePairs(product) && unitsInNameOrder(product);
+  if (!units) return null;
+  const subs = units.map(unitText).join('/');
+  const form = String(product.form || '').toLowerCase();
+  const strength = genericStrength(product.strengths, units.length > 1);
+  return [subs.charAt(0).toUpperCase() + subs.slice(1), strength, form].filter(Boolean).join(' ');
+}
+
+// Elke stof met haar eigen sterkte, in de volgorde van de naam:
+// [[stof, sterkte]]. Bij een combinatie hoort bij elke stof precies één
+// sterkte; anders null. Eén stof krijgt alle sterktes uit de naam.
+export function substancePairs(product) {
+  const parts = product.strengths || [];
+  if (!parts.length) return null;
+  const units = unitsInNameOrder(product);
+  if (!units || !units.length) return null;
+  if (units.length === 1) return [[units[0].key, strengthLabel(parts)]];
+  if (parts.length !== units.length) return null;
+  return units.map((u, i) => [u.key, strengthLabel([parts[i]])]);
+}
+
+// Groepssleutel: de paren van stof en sterkte op stof gesorteerd, zodat
+// "A/B 10 mg/20 mg" en "B/A 20 mg/10 mg" één groep zijn en "B/A 10 mg/20 mg"
+// een andere.
+function groupKey(product) {
+  const pairs = substancePairs(product).map(([key, label]) => key + ':' + fold(label).replace(/\s/g, ''));
+  return [pairs.sort().join('+'), fold(product.form), fold(product.route)].join('|');
+}
+
+// Noemt de naam van een combinatie ook een totale sterkte ("Atenolol/
+// chloortalidon 125 mg, tabletten 100/25 mg"), dan telt alleen de reeks met
+// één sterkte per stof, als er precies één zo'n reeks is.
+function ownStrengths(product, strength) {
+  const count = activeSubstances(product).length;
+  if (count < 2 || strength.parts.length === count) return strength;
+  const fits = strength.series.filter((s) => s.parts.length === count);
+  return fits.length === 1 ? fits[0] : strength;
+}
+
+// Groepssleutel van een product zonder generieke naam: het blijft een eigen
+// regel, ook in de lijst Generiek.
+const PRODUCT_GROUP = 'product|';
+
 // Afgeleide velden; opnieuw te berekenen uit de bewaarde velden (bij een
-// nieuwe versie van de wetlijsten).
+// nieuwe versie van de wetlijsten of van deze afleiding, DERIVE_VERSION).
 export function derive(product) {
-  const strength = parseStrength(product.name);
+  const combination = activeSubstances(product).length > 1;
+  const strength = ownStrengths(product, parseStrength(product.name, { combination }));
   const p = Object.assign({}, product, { strength: strength.text, strengths: strength.parts });
   const opium = opiumAssessment(p);
   p.opium = opium.opium;
   p.opiumExempt = opium.exempt;
   p.reason = reasonAssessment(p).reason;
   const subs = p.substances.map(fold);
-  p.group = subs.slice().sort().join('+') + '|' + fold(p.form) + '|' + fold(p.strength || '').replace(/\s/g, '');
+  p.genericName = genericName(p);
+  // De toedieningsweg hoort bij de groep: dezelfde vorm kan via een andere
+  // weg een ander middel zijn.
+  p.group = p.genericName ? groupKey(p) : PRODUCT_GROUP + p.key;
   // Ook de ATC-code en -naam, zodat zoeken op de code werkt.
   p.find = fold(p.name) + '\n' + subs.join(' ') + '\n' + fold(p.atc) + ' ' + fold(p.atcName);
   return p;
+}
+
+// Eén generiek middel uit de producten van één groep (zelfde stof, vorm,
+// weg en sterkte). Een kenmerk geldt als één product het heeft: de veilige
+// kant. De ATC-code alleen als alle producten dezelfde hebben.
+export function genericOf(products) {
+  const sorted = products.slice().sort((a, b) => (a.find < b.find ? -1 : a.find > b.find ? 1 : 0));
+  const first = sorted[0];
+  const same = (field) => (sorted.every((p) => p[field] === first[field]) ? first[field] : '');
+  const opium = sorted.some((p) => p.opium);
+  const codes = [];
+  for (const p of sorted) for (const c of p.statusCodes || []) if (!codes.includes(c)) codes.push(c);
+  return {
+    generic: true, key: first.group, name: first.genericName, substances: first.substances.slice(),
+    strength: genericStrength(first.strengths, activeSubstances(first).length > 1), form: first.form, route: first.route,
+    atc: same('atc'), atcName: same('atcName'),
+    opium, opiumExempt: !opium && sorted.some((p) => p.opiumExempt),
+    reason: sorted.some((p) => p.reason), monitoring: sorted.some((p) => p.monitoring),
+    statusCodes: codes, products: sorted,
+  };
 }
 
 // --- Het CSV-bestand ----------------------------------------------------------------
@@ -288,16 +529,19 @@ export function buildDocument(text, { loadedAt, sha256 }) {
     format: 'dahis-naslag', format_version: NASLAG_FORMAT_VERSION, kind: MEDICATION_KEY, source: 'cbg',
     stand: parsed.stand, sha256: sha256 || null, loaded_at: loadedAt, skipped: parsed.skipped,
     duplicates: parsed.duplicates,
-    lists_version: LISTS_VERSION, count: parsed.products.length,
+    lists_version: LISTS_VERSION, derive_version: DERIVE_VERSION, count: parsed.products.length,
     products: parsed.products.map(derive),
   };
 }
 
-// Een bewaard document met een oudere versie van de wetlijsten opnieuw
-// afleiden; anders ongewijzigd.
+// Een bewaard document met een oudere versie van de wetlijsten of van de
+// afleiding opnieuw afleiden; anders ongewijzigd. Een document van vóór
+// derive_version heeft het veld niet en wordt één keer opnieuw afgeleid.
 export function refreshDocument(doc) {
-  if (doc.lists_version === LISTS_VERSION) return doc;
-  return Object.assign({}, doc, { lists_version: LISTS_VERSION, products: doc.products.map(derive) });
+  if (doc.lists_version === LISTS_VERSION && doc.derive_version === DERIVE_VERSION) return doc;
+  return Object.assign({}, doc, {
+    lists_version: LISTS_VERSION, derive_version: DERIVE_VERSION, products: doc.products.map(derive),
+  });
 }
 
 export function validDocument(doc) {
@@ -316,6 +560,12 @@ export class MedicineTable {
     this.count = doc.products.length;
     this.products = doc.products;
     this.byKey = new Map(doc.products.map((p) => [p.key, p]));
+    this.byGroup = new Map();
+    for (const p of doc.products) {
+      if (!this.byGroup.has(p.group)) this.byGroup.set(p.group, []);
+      this.byGroup.get(p.group).push(p);
+    }
+    this.genericCache = new Map();
   }
 
   get(key) {
@@ -325,11 +575,11 @@ export class MedicineTable {
   // Alle woorden van de zoektekst moeten in de naam of de stoffen staan.
   // Volgorde: naam begint ermee, een woord van de naam begint ermee, een
   // stof begint ermee, elders; daarbinnen op naam.
-  search(query, limit = 30) {
+  ranked(query) {
     const words = fold(query).split(' ').filter(Boolean);
-    if (!words.length) return { total: 0, items: [] };
+    if (!words.length) return [];
     const q = words[0];
-    const ranked = [];
+    const out = [];
     for (const p of this.products) {
       const f = p.find;
       if (!words.every((w) => f.includes(w))) continue;
@@ -340,11 +590,42 @@ export class MedicineTable {
       else if (at > 0 && at < nl && /[\s/(-]/.test(f[at - 1])) rank = 1;
       else if (at > nl && /[\s\n]/.test(f[at - 1])) rank = 2;
       else if (at > 0 && at < nl) rank = 3;
-      ranked.push([rank, p]);
+      out.push([rank, p]);
     }
-    ranked.sort((a, b) => a[0] - b[0] || (a[1].find < b[1].find ? -1 : a[1].find > b[1].find ? 1 : 0));
-    return { total: ranked.length, items: ranked.slice(0, limit).map((r) => r[1]) };
+    return out;
   }
+
+  search(query, limit = 30) {
+    const ranked = this.ranked(query).map(([rank, p]) => [rank, p.find, p]);
+    return topOf(ranked, limit);
+  }
+
+  // Zoeken in de lijst Generiek: één regel per groep, op de beste plaats
+  // van een product uit die groep; een product zonder generieke naam is
+  // een eigen regel.
+  searchGeneric(query, limit = 30) {
+    const best = new Map();
+    for (const [rank, p] of this.ranked(query)) {
+      const was = best.get(p.group);
+      if (!was || rank < was[0]) best.set(p.group, [rank, p]);
+    }
+    const ranked = [...best.values()].map(([rank, p]) => [rank, p.genericName ? fold(p.genericName) : p.find, p]);
+    const top = topOf(ranked, limit);
+    return { total: top.total, items: top.items.map((p) => (p.genericName ? this.generic(p.group) : p)) };
+  }
+
+  generic(group) {
+    if (!this.genericCache.has(group)) this.genericCache.set(group, genericOf(this.byGroup.get(group)));
+    return this.genericCache.get(group);
+  }
+}
+
+// Getallen in een naam op hun waarde: 500 mg vóór 1000 mg.
+const BY_NAME = new Intl.Collator('nl', { numeric: true });
+
+function topOf(ranked, limit) {
+  ranked.sort((a, b) => a[0] - b[0] || BY_NAME.compare(a[1], b[1]));
+  return { total: ranked.length, items: ranked.slice(0, limit).map((r) => r[2]) };
 }
 
 // SHA-256 van de tekst (bronversie van het bestand), als hex.
@@ -354,20 +635,26 @@ export async function sha256Hex(text, subtle = globalThis.crypto && globalThis.c
   return hex(new Uint8Array(digest));
 }
 
-// Momentopname van een product uit de naslag voor een medicatieafspraak:
-// de afspraak blijft leesbaar als de naslag later verandert of weg is.
-// `stand` is de datum van het CBG-bestand.
+// Momentopname van een product of generiek middel (genericOf) uit de
+// naslag voor een medicatieafspraak: de afspraak blijft leesbaar als de
+// naslag later verandert of weg is. `stand` is de datum van het
+// CBG-bestand. `generic_key` (de groep) maakt een generiek middel en een
+// product uit dezelfde groep hetzelfde middel (sameProduct).
 export function productSnapshot(p, stand) {
-  const out = {
-    source: 'cbg', source_version: stand, registration: [String(p.kind || '').trim(), p.reg].filter(Boolean).join(' '),
-    name: p.name,
-  };
+  const out = p.generic
+    ? { source: 'generic', source_version: stand, name: p.name }
+    : {
+      source: 'cbg', source_version: stand, registration: [String(p.kind || '').trim(), p.reg].filter(Boolean).join(' '),
+      name: p.name,
+    };
   if (p.substances && p.substances.length) out.substances = p.substances.slice();
   if (p.form) out.form = p.form;
   if (p.route) out.route = p.route;
   if (p.atc) out.atc = p.atc;
   if (p.atcName) out.atc_name = p.atcName;
   if (p.strength) out.strength = p.strength;
+  if (p.generic) out.generic_key = p.key;
+  else if (p.genericName) out.generic_key = p.group;
   if (p.opium) out.opium = true;
   if (p.reason) out.reason_required = true;
   return out;

@@ -305,7 +305,7 @@ function versionRows(kind, d) {
 const VERSION_TYPE = {
   created: k('versions.type.created'), updated: k('versions.type.updated'), corrected: k('versions.type.corrected'),
   closed: k('versions.type.closed'), reopened: k('versions.type.reopened'), deleted: k('versions.type.deleted'),
-  cancelled: k('versions.type.cancelled'),
+  cancelled: k('versions.type.cancelled'), chain: k('versions.type.chain'),
 };
 
 function emptyText(v) {
@@ -747,7 +747,9 @@ const LOG_KIND = {
 };
 
 // Vaste codes bij een nieuwe versie (vault.putRecordsTx).
-const LOG_DETAIL = { correction: k('dossierLog.action.correction'), cancelled: k('dossierLog.action.cancelled') };
+const LOG_DETAIL = {
+  correction: k('dossierLog.action.correction'), cancelled: k('dossierLog.action.cancelled'), chain: k('dossierLog.action.chain'),
+};
 
 const LOG_ACTION = {
   create: k('dossierLog.action.create'), update: k('dossierLog.action.update'),

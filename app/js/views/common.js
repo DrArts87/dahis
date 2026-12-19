@@ -181,6 +181,16 @@ export function tabBar(tabs, current, select) {
   }, t(label))));
 }
 
+// Een keuze uit twee of drie standen naast elkaar (bijvoorbeeld Generiek |
+// Fabrikant): knoppen met aria-pressed, geen tabbladen, want de inhoud
+// eronder blijft hetzelfde scherm.
+export function segmented(options, current, select, label) {
+  return el('div', { class: 'segmented', role: 'group', 'aria-label': label }, options.map(([value, text]) => el('button', {
+    type: 'button', class: value === current ? 'on' : null, 'aria-pressed': String(value === current),
+    onclick: () => { if (value !== current) select(value); },
+  }, t(text))));
+}
+
 export function allowPrint(on) {
   document.body.classList.toggle('print-ok', on);
 }

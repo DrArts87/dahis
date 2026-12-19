@@ -128,8 +128,11 @@ export class NaslagPart {
     return true;
   }
 
-  searchMedicines(query, limit) {
-    return this.medicineTable ? this.medicineTable.search(query, limit) : { total: 0, items: [] };
+  // `mode`: 'product' (elk product) of 'generic' (één regel per stof,
+  // sterkte, vorm en weg).
+  searchMedicines(query, limit, mode = 'product') {
+    if (!this.medicineTable) return { total: 0, items: [] };
+    return mode === 'generic' ? this.medicineTable.searchGeneric(query, limit) : this.medicineTable.search(query, limit);
   }
 
   // Meting op de ingeladen naslag: openen (lezen en opbouwen) en zoeken.

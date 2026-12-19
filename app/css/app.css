@@ -489,6 +489,9 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 .list.medication li.problem .title::before { content: '! '; color: var(--warn); }
 .list.dossier.history .row-static { color: var(--text); align-items: flex-start; }
 .list.dossier.history li.cancelled .title { text-decoration: line-through; color: var(--muted); }
+.list.dossier.history li.sel { background: var(--ok-bg); box-shadow: inset 4px 0 0 var(--accent); }
+.list.dossier.history li.sel .row-btn { padding-left: 10px; }
+.list.dossier.history.preview li.new .detail { color: var(--text); font-weight: 600; }
 .dayparts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
 .card.form-group.warn { border-left: 4px solid var(--warn); }
@@ -502,6 +505,9 @@ ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
   color: var(--muted); font: inherit; cursor: pointer;
 }
 .tabs .tab.on { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 8px 0 6px; border: 1px solid var(--accent); border-radius: 10px; overflow: hidden; }
+.segmented button { min-height: 44px; padding: 8px 4px; border: 0; background: var(--card); color: var(--accent); font: inherit; cursor: pointer; }
+.segmented button.on { background: var(--accent); color: var(--accent-text); font-weight: 700; }
 .rx-list li { display: flex; align-items: center; gap: 10px; }
 .rx-list li > input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; margin: 0 0 0 4px; flex: none; }
 .rx-list li > .row-btn { flex: 1; min-width: 0; }

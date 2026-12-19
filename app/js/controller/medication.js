@@ -3,13 +3,13 @@
 // voegt ze toe aan de klasse.
 //
 // Wat bij één handeling hoort (een nieuwe episode, de afspraak en geplande
-// afspraken die vervallen), gaat in één transactie: mislukt het schrijven,
+// afspraken die geannuleerd worden), gaat in één transactie: mislukt het schrijven,
 // dan blijft er niets half achter.
 import * as V from '../vault.js';
 import { EPISODE_KIND, DOSSIER_SCHEMA, validateItem, isOpen } from '../dossier.js';
 import {
-  AGREEMENT_KIND, REQUEST_KIND, MEDICATION_SCHEMA, validateAgreement, validateRequest, effectivePeriods, focusAgreement, hasSuccessor,
-  sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, prescriptionBlockers, MED_ERR,
+  AGREEMENT_KIND, REQUEST_KIND, MEDICATION_SCHEMA, validateAgreement, validateRequest, effectivePeriods, focusAgreement,
+  sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, hasRequest, endActions, planShift, shiftedData, selectableStep, prescriptionBlockers, MED_ERR,
   lastRequestFor, repeatAgreement, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
 } from '../medication.js';
 import { readDate } from '../fields.js';
@@ -27,7 +27,7 @@ export const HYPERSENSITIVITY_REASON = '1';
 // blijven.
 const CORRECTABLE = Object.freeze(['product', 'dose', 'instructions', 'start_date', 'end_date', 'episode_id', 'reason_code', 'reason_text', 'note']);
 
-// De bevestigde id's zijn precies de afspraken die nu vervallen.
+// De bevestigde id's zijn precies de afspraken die nu geannuleerd worden.
 function sameIds(confirmed, entries) {
   if (!Array.isArray(confirmed) || confirmed.length !== entries.length) return false;
   const ids = new Set(confirmed);
@@ -78,20 +78,54 @@ export class MedicationPart {
     return firstRequestFor(agreementId, this.state.medication);
   }
 
-  // De afspraak op het scherm Med. afspraak: waar de knoppen over gaan, en
-  // anders de laatste afspraak van de behandeling.
+  // Welke knoppen de afspraak heeft om haar te beëindigen: annuleren,
+  // stoppen of schrappen (endActions).
+  endActionsFor(agreementId) {
+    const agreement = this.agreementById(agreementId);
+    if (!agreement) return [];
+    const group = this.treatmentGroup(agreement.data.treatment_id);
+    const entry = group && !group.problem ? group.chain.find((e) => e.id === agreementId) : null;
+    return endActions(entry, this.today(), hasRequest(agreementId, this.state.medication));
+  }
+
+  // De afspraak op het scherm Med. afspraak: de stap die in het Verloop is
+  // gekozen, anders die waar de knoppen over gaan, en anders de laatste
+  // afspraak van de behandeling.
   shownAgreement() {
     const group = this.openTreatment();
     if (!group || group.problem) return null;
-    return focusAgreement(group, this.today()) || group.chain[group.chain.length - 1] || null;
+    return this.chosenStep(group) || focusAgreement(group, this.today()) || group.chain[group.chain.length - 1] || null;
   }
 
-  // Kan corrigeren het middel van deze afspraak nog aanpassen? Niet als er
-  // al een opvolger is: die nam het middel over, en een mengsel van middelen
-  // in één behandeling klopt nooit. Dan stoppen en opnieuw voorschrijven.
+  chosenStep(group) {
+    const step = group && !group.problem ? group.chain.find((e) => e.id === this.state.medStepId) : null;
+    return step && selectableStep(step, this.today()) ? step : null;
+  }
+
+  // Een stap kiezen in het Verloop; een stap die niet te kiezen is (afgelopen,
+  // een staking) of dezelfde nog eens: terug naar de afspraak van vandaag.
+  chooseStep(agreementId) {
+    const group = this.openTreatment();
+    const step = group && !group.problem ? group.chain.find((e) => e.id === agreementId) : null;
+    const chosen = step && selectableStep(step, this.today()) && this.state.medStepId !== agreementId ? agreementId : null;
+    this.set({ medStepId: chosen, medEnd: null });
+    return Boolean(chosen);
+  }
+
+  // Het plan in de keten (planShift) met de recepten van de patiënt.
+  shiftPlan(group, action) {
+    return planShift(group, action, this.today(), { withRequest: (id) => hasRequest(id, this.state.medication) });
+  }
+
+  // Kan corrigeren het middel van deze afspraak nog aanpassen? Alleen
+  // zolang in de hele behandeling geen recept is gemaakt; dan gaat het
+  // middel mee in alle stappen, want een mengsel van middelen in één
+  // behandeling klopt nooit. Anders stoppen en opnieuw voorschrijven.
   canCorrectProduct(agreementId) {
     const agreement = this.agreementById(agreementId);
-    return Boolean(agreement) && !hasSuccessor(this.treatmentGroup(agreement.data.treatment_id), agreementId);
+    if (!agreement) return false;
+    const treatmentId = agreement.data.treatment_id;
+    return !this.patientAgreements().some((a) => a.data.treatment_id === treatmentId && hasRequest(a.id, this.state.medication));
   }
 
   // Open episodes van de geopende patiënt: de reden van voorschrijven.
@@ -121,16 +155,95 @@ export class MedicationPart {
       return true;
     }
     const group = this.openTreatment();
-    const target = focusAgreement(group, this.today());
-    if (!target) return false;
+    const target = mode === 'stop' ? focusAgreement(group, this.today()) : this.shownAgreement();
+    if (!target || (mode !== 'stop' && !selectableStep(target, this.today()))) return false;
     if (mode === 'correct' && !this.canCorrect(target.id)) {
       this.say('med.correctBlocked');
       return false;
     }
     this.showScreen('medication', 'med-form', Object.assign(noMedForm(), {
-      medTreatmentId: group.treatmentId, medForm: { mode, treatmentId: group.treatmentId, agreementId: target.id },
+      medTreatmentId: group.treatmentId, medStepId: this.state.medStepId, medForm: { mode, treatmentId: group.treatmentId, agreementId: target.id },
     }));
     return true;
+  }
+
+  // Annuleren of schrappen van de afspraak waar de knoppen over gaan: eerst
+  // een bevestiging op het scherm Med. afspraak, met wat er mee weggaat.
+  askCancel(type) {
+    const group = this.openTreatment();
+    const target = this.shownAgreement();
+    const action = type === 'erased' ? 'erase' : 'annul';
+    if (!target || !this.endActionsFor(target.id).includes(action)) return false;
+    const plan = this.shiftPlan(group, { type: 'cancel', targetId: target.id, later: null });
+    if (plan.error) {
+      this.say(plan.error);
+      return false;
+    }
+    const at = group.chain.findIndex((e) => e.id === target.id);
+    // Een nieuwe vraag begint zonder keuze: geen voorkeuze, ook niet de
+    // keuze of reden van een eerdere vraag over een andere stap.
+    this.dropWorkFields(['med-cancel_later', 'med-reason_code', 'med-reason_text']);
+    this.set({ medEnd: { type, agreementId: target.id, ids: group.chain.slice(at).map((e) => e.id) }, medErrors: {} });
+    this.say(null);
+    return true;
+  }
+
+  closeCancel() {
+    if (this.state.medEnd) this.set({ medEnd: null, medErrors: {} });
+  }
+
+  // Schrijft de bevestigde annulering in één transactie: de afspraak met
+  // `cancel_type`, en wat de keuze voor de stappen hierna vraagt (`later`:
+  // annuleren met een stopafspraak, naar voren schuiven of laten staan; bij
+  // een stopafspraak ook `reason_code` en `reason_text`). Klopt wat de arts
+  // bevestigde niet meer met de keten (een andere dag, een recept intussen),
+  // dan gebeurt er niets en verdwijnt de bevestiging.
+  async confirmCancel(inputs = {}) {
+    if (this.state.view !== 'ready' || !this.state.medEnd || !this.state.openPatientId) return false;
+    const src = inputs && typeof inputs === 'object' ? inputs : {};
+    const { type, agreementId, ids } = this.state.medEnd;
+    const action = type === 'erased' ? 'erase' : 'annul';
+    const agreement = this.agreementById(agreementId);
+    const group = agreement ? this.treatmentGroup(agreement.data.treatment_id) : null;
+    const at = group && !group.problem ? group.chain.findIndex((e) => e.id === agreementId) : -1;
+    const plan = at >= 0 ? this.shiftPlan(group, { type: 'cancel', targetId: agreementId, later: src.later || null }) : { error: MED_ERR.previous };
+    if (plan.error || !this.endActionsFor(agreementId).includes(action) || !sameIds(ids, group.chain.slice(at))) {
+      this.set({ medEnd: null });
+      this.say('med.cancelStale');
+      return false;
+    }
+    if (plan.needs) return this.rejectMed({ cancel_later: MED_ERR.chooseLater });
+    const today = this.today();
+    const items = plan.cancel.map((e) => ({
+      id: e.id, kind: AGREEMENT_KIND, schema: MEDICATION_SCHEMA, detail: 'cancelled',
+      data: Object.assign({}, e.data, { cancelled: true, cancel_type: e.id === agreementId ? type : 'annulled' }),
+    }));
+    for (const u of plan.updates) {
+      const r = validateAgreement(shiftedData(u.entry.data, u.changes, null));
+      if (r.errors) return this.rejectMed({ cancel_later: MED_ERR.chain });
+      items.push({ id: u.entry.id, kind: AGREEMENT_KIND, schema: MEDICATION_SCHEMA, detail: 'chain', data: r.data });
+    }
+    if (plan.stopAt) {
+      const prev = plan.stopAfter;
+      const stop = validateAgreement(Object.assign({
+        patient_id: prev.data.patient_id, treatment_id: prev.data.treatment_id, previous_id: prev.id, episode_id: prev.data.episode_id,
+        product: prev.data.product, agreement_date: today, start_date: plan.stopAt, stopped: true,
+      }, pick(src, ['reason_code', 'reason_text'])), { today, previous: { id: prev.id, data: prev.data } });
+      if (stop.errors) return this.rejectMed(stop.errors);
+      items.push({ kind: AGREEMENT_KIND, schema: MEDICATION_SCHEMA, data: stop.data });
+    }
+    if (!this.chainAfter(group.treatmentId, items)) return this.rejectMed({ cancel_later: MED_ERR.chain });
+    return this.guard(async (gen) => {
+      const tx = await this.queue.run(this.session, (store, s, now) => V.putRecordsTx(store, s, { items, now }));
+      this.alive(gen);
+      this.storeMedication(tx.putRecords.map((r, i) => ({ id: r.id, version: r.version, kind: items[i].kind, data: items[i].data })));
+      const treatmentId = group.treatmentId;
+      const left = this.treatmentGroup(treatmentId);
+      if (left && left.chain.length) this.showScreen('medication', 'med-treatment', Object.assign(noMedForm(), { medTreatmentId: treatmentId }));
+      else this.showMedication();
+      if (type === 'erased') this.say('med.erased');
+      else this.say('med.annulled');
+    });
   }
 
   clearMedErrors() {
@@ -162,7 +275,7 @@ export class MedicationPart {
   // episode_id of icpc_code (alleen bij starten), reason_code en reason_text
   // (wijzigen en stoppen), en de bevestigingen confirm_start (ingangsdatum in
   // de toekomst: de bevestigde datum) en confirm_cancel (geplande afspraken
-  // vervallen: de id's die het formulier toonde). Een bevestiging geldt alleen
+  // geannuleerd: de id's die het formulier toonde). Een bevestiging geldt alleen
   // voor wat de arts zag; na een andere datum moet ze opnieuw.
   // `prescription`: na opslaan meteen het receptscherm (starten en wijzigen).
   async saveAgreement(inputs, { prescription = false } = {}) {
@@ -179,20 +292,38 @@ export class MedicationPart {
       this.say('med.stopUnchanged');
       return true;
     }
-    const { data, id, previous, cancel, episode, detail } = draft;
-    const cancelIds = new Set(cancel.map((e) => e.id));
+    const { data, id, newId, previous, cancel, updates, confirm, episode, detail } = draft;
+    const freed = new Set(cancel.map((e) => e.id).concat(updates.filter((u) => 'previous_id' in u.changes).map((u) => u.entry.id)));
     const group = form.treatmentId ? this.treatmentGroup(form.treatmentId) : null;
-    const successorOf = (prevId) => Boolean(group) && group.chain.some((e) => e.data.previous_id === prevId && e.id !== id && !cancelIds.has(e.id));
+    const successorOf = (prevId) => Boolean(group) && group.chain.some((e) => e.data.previous_id === prevId && e.id !== id && !freed.has(e.id));
     const result = validateAgreement(data, {
       today, previous: previous ? { id: previous.id, data: previous.data } : undefined, successorOf,
     });
     if (result.errors) return this.rejectMed(result.errors);
     if (form.mode === 'correct' && !sameProduct(result.data.product, this.agreementById(id).data.product) && !this.canCorrectProduct(id)) {
-      return this.rejectMed({ product: MED_ERR.productSuccessor });
+      return this.rejectMed({ product: MED_ERR.productPrescribed });
     }
-    if (!this.chainHolds(id, result.data, cancel)) return this.rejectMed({ start_date: MED_ERR.chain });
-    if (cancel.length && !sameIds(src.confirm_cancel, cancel)) {
-      this.set({ medCancel: cancel.map((e) => e.id), medErrors: { confirm_cancel: MED_ERR.confirmCancel } });
+    const later = [];
+    for (const u of updates) {
+      const r = validateAgreement(shiftedData(u.entry.data, u.changes, newId));
+      if (r.errors) return this.rejectMed({ start_date: MED_ERR.chain });
+      later.push({ id: u.entry.id, kind: AGREEMENT_KIND, data: r.data, schema: MEDICATION_SCHEMA, detail: 'chain' });
+    }
+    if (form.mode === 'correct' && !sameProduct(result.data.product, this.agreementById(id).data.product)) {
+      for (const e of group.chain) {
+        if (e.id !== id) later.push({ id: e.id, kind: AGREEMENT_KIND, data: Object.assign({}, e.data, { product: result.data.product }), schema: MEDICATION_SCHEMA, detail: 'correction' });
+      }
+    }
+    const items = [];
+    if (episode) items.push({ id: episode.id, kind: EPISODE_KIND, data: episode.data, schema: DOSSIER_SCHEMA });
+    items.push({ id: id || newId || undefined, kind: AGREEMENT_KIND, data: result.data, schema: MEDICATION_SCHEMA, detail });
+    for (const e of cancel) {
+      items.push({ id: e.id, kind: AGREEMENT_KIND, data: Object.assign({}, e.data, { cancelled: true, cancel_type: 'annulled' }), schema: MEDICATION_SCHEMA, detail: 'cancelled' });
+    }
+    items.push(...later);
+    if (!this.chainAfter(result.data.treatment_id, items)) return this.rejectMed({ start_date: MED_ERR.chain });
+    if (confirm.length && !sameIds(src.confirm_cancel, confirm)) {
+      this.set({ medCancel: confirm.map((e) => e.id), medErrors: { confirm_cancel: MED_ERR.confirmCancel } });
       this.say('med.confirmCancel');
       return false;
     }
@@ -205,12 +336,6 @@ export class MedicationPart {
       } else if (ahead.days === 1) this.say('med.confirmStartOne');
       else this.say('med.confirmStart', { days: ahead.days });
       return false;
-    }
-    const items = [];
-    if (episode) items.push({ id: episode.id, kind: EPISODE_KIND, data: episode.data, schema: DOSSIER_SCHEMA });
-    items.push({ id: id || undefined, kind: AGREEMENT_KIND, data: result.data, schema: MEDICATION_SCHEMA, detail });
-    for (const e of cancel) {
-      items.push({ id: e.id, kind: AGREEMENT_KIND, data: Object.assign({}, e.data, { cancelled: true }), schema: MEDICATION_SCHEMA, detail: 'cancelled' });
     }
     return this.guard(async (gen) => {
       const tx = await this.queue.run(this.session, (store, s, now) => V.putRecordsTx(store, s, { items, now }));
@@ -238,7 +363,7 @@ export class MedicationPart {
   }
 
   // De afspraak zoals ze opgeslagen zou worden, nog niet gecontroleerd, met
-  // voorganger, geplande afspraken die vervallen en een nieuwe episode.
+  // voorganger, geplande afspraken die geannuleerd worden en een nieuwe episode.
   draftAgreement(form, src, patientId, today) {
     const base = { patient_id: patientId, agreement_date: today };
     if (form.mode === 'new') {
@@ -246,7 +371,7 @@ export class MedicationPart {
       const episode = this.episodeFor(src, patientId, today);
       if (episode.errors) return episode;
       data.episode_id = episode.id;
-      return { data, id: null, previous: null, cancel: [], episode: episode.created || null };
+      return { data, id: null, previous: null, cancel: [], updates: [], confirm: [], episode: episode.created || null };
     }
     const group = this.treatmentGroup(form.treatmentId);
     if (!group || group.problem) return { errors: { form: 'med.error.previous' } };
@@ -256,10 +381,11 @@ export class MedicationPart {
       if (!this.canCorrect(target.id)) return { errors: { form: MED_ERR.correctBlocked }, message: 'med.correctBlocked' };
       const data = Object.assign({}, target.data, pick(src, CORRECTABLE));
       const previous = data.previous_id ? this.agreementById(data.previous_id) : null;
-      return { data, id: target.id, previous, cancel: [], episode: null, detail: 'correction' };
+      return { data, id: target.id, previous, cancel: [], updates: [], confirm: [], episode: null, detail: 'correction' };
     }
     const start = readDate(src.start_date);
     if (start.error || !start.value) return { errors: { start_date: start.error ? 'med.error.date' : 'dossier.error.required' } };
+    if (form.mode === 'change') return this.draftChange(form, group, src, start.value, base);
     const stopping = form.mode === 'stop';
     if (stopping && sameStop(plannedStop(group, today), start.value, src)) return { unchanged: true };
     const plan = planSuccessor(group, start.value, today, { stopping });
@@ -271,7 +397,31 @@ export class MedicationPart {
     }, pick(src, ['reason_code', 'reason_text', 'note']));
     if (form.mode === 'stop') data.stopped = true;
     else Object.assign(data, pick(src, ['dose', 'instructions', 'end_date']));
-    return { data, id: null, previous: plan.previous, cancel: plan.cancel, episode: null };
+    return { data, id: null, previous: plan.previous, cancel: plan.cancel, updates: [], confirm: plan.cancel, episode: null };
+  }
+
+  // Wijzigen vanaf de gekozen stap (planShift): een nieuwe afspraak, en wat er
+  // met de gekozen stap en de stappen erna gebeurt. Alleen de stappen hierna
+  // die geannuleerd worden, vragen een bevestiging; de gekozen stap die
+  // vervangen wordt, is de wijziging zelf.
+  draftChange(form, group, src, startDate, base) {
+    const end = readDate(src.end_date);
+    const plan = this.shiftPlan(group, {
+      type: 'change', targetId: form.agreementId, startDate, endDate: end.error ? null : end.value, place: src.place || null, later: src.later || null,
+    });
+    if (plan.error) return { errors: { start_date: plan.error } };
+    if (plan.needs === 'place') return { errors: { place: MED_ERR.choosePlace } };
+    if (plan.needs === 'later') return { errors: { later: MED_ERR.chooseLater } };
+    // Zonder voorganger wordt de nieuwe stap de eerste afspraak: middel en
+    // episode van de verplaatste stap, en geen reden van wijzigen.
+    const first = !plan.previous;
+    const prev = first ? group.chain.find((e) => e.id === form.agreementId).data : plan.previous.data;
+    const data = Object.assign(base, {
+      treatment_id: group.treatmentId, episode_id: prev.episode_id, product: prev.product, start_date: startDate,
+    }, first ? null : { previous_id: plan.previous.id },
+    pick(src, (first ? [] : ['reason_code', 'reason_text']).concat(['note', 'dose', 'instructions', 'end_date'])));
+    const confirm = plan.cancel.filter((e) => e.id !== form.agreementId || plan.place !== 'replace');
+    return { data, id: null, newId: V.uuid(), previous: plan.previous, cancel: plan.cancel, updates: plan.updates, confirm, episode: null };
   }
 
   // De episode bij een nieuwe afspraak: een open episode van de patiënt, of
@@ -291,14 +441,16 @@ export class MedicationPart {
     return { id, created: { id, data: r.data } };
   }
 
-  // Blijft de keten van de behandeling te volgen met deze afspraak en de
-  // afspraken die vervallen?
-  chainHolds(id, data, cancel) {
-    const cancelIds = new Set(cancel.map((e) => e.id));
+  // Blijft de keten van de behandeling te volgen na deze schrijfactie
+  // (`items` zoals putRecordsTx ze krijgt; zonder id een nieuwe afspraak)?
+  chainAfter(treatmentId, items) {
+    const written = new Map(items.filter((it) => it.kind === AGREEMENT_KIND && it.id).map((it) => [it.id, it.data]));
     const list = this.patientAgreements()
-      .filter((a) => a.data.treatment_id === data.treatment_id && a.id !== id)
-      .map((a) => (cancelIds.has(a.id) ? { id: a.id, valid: a.valid, data: Object.assign({}, a.data, { cancelled: true }) } : a));
-    list.push({ id: id || 'nieuw', valid: true, data });
+      .filter((a) => a.data.treatment_id === treatmentId)
+      .map((a) => (written.has(a.id) ? { id: a.id, valid: true, data: written.get(a.id) } : a));
+    items.forEach((it, i) => {
+      if (it.kind === AGREEMENT_KIND && (!it.id || !list.some((a) => a.id === it.id))) list.push({ id: it.id || 'nieuw-' + i, valid: true, data: it.data });
+    });
     const [group] = effectivePeriods(list);
     return Boolean(group) && group.problem === null;
   }
@@ -329,7 +481,7 @@ export class MedicationPart {
   }
 
   // Afspraken waar een recept bij kan: geldig, van de geopende patiënt, met
-  // een dosering (niet gestopt of vervallen).
+  // een dosering (niet gestopt of geannuleerd).
   prescribable(agreementIds) {
     const patientId = this.state.openPatientId;
     const list = (Array.isArray(agreementIds) ? agreementIds : []).map((id) => this.agreementById(id));

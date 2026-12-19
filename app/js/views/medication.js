@@ -7,13 +7,14 @@ import { formatDate } from '../patient.js';
 import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import {
   DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, checkDose, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
-  startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement, lastRequestFor,
+  startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement, cancelledWithRequest,
+  selectableStep, chainAfterPlan, shortages, NEW_STEP, STOP_STEP, endReason, lastRequestOf, coveredUntil,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
 import {
   backLink, button, count, editForm, focusFirstError, formInput, hintFor, knownError, kv, openPatient, page, rowButton,
-  sinceOrFrom, tabBar, workValue,
+  segmented, sinceOrFrom, tabBar, workValue,
 } from './common.js';
 import { closePatientBack, itemRow, patientHeader, versionsButton } from './dossier.js';
 import { standText } from './naslag.js';
@@ -30,6 +31,9 @@ const medError = knownError(MED_ERRORS.concat([k('dossier.error.icpcUnknown'), k
 
 // De teksten bij de datum: dezelfde regels, maar het stopformulier spreekt
 // van de stopdatum.
+const END_WORDS = Object.freeze({
+  temporary: k('med.endReason.temporary'), stop: k('med.endReason.stop'), change: k('med.endReason.change'),
+});
 const START_WORDS = Object.freeze({ ahead: k('med.ahead'), aheadOne: k('med.aheadOne'), confirm: k('med.confirmAhead') });
 const STOP_WORDS = Object.freeze({
   ahead: k('med.stopAhead'), aheadOne: k('med.stopAheadOne'), confirm: k('med.confirmStopAhead'),
@@ -50,13 +54,16 @@ function medicineFlags(p) {
 }
 
 // Een product uit de zoekresultaten: tik = de details uit de naslag, met
-// de knop om het middel te kiezen.
+// de knop om het middel te kiezen. In de lijst Generiek heeft een product
+// zonder generieke naam het label "product".
 function medicineRow(p, onpick) {
+  if (p.generic) return genericRow(p, onpick);
   const open = ui.medicineOpen === p.key;
+  const own = ui.medicineMode === 'generic';
   return el('li', { class: open ? 'open' : null },
     rowButton(() => { ui.medicineOpen = open ? null : p.key; render(); },
       el('span', { class: 'label stack' },
-        el('span', { class: 'name' }, p.name),
+        el('span', { class: 'name' }, p.name, own ? [' ', el('span', { class: 'pill muted-pill' }, t('medicines.productLabel'))] : null),
         el('span', { class: 'value' }, p.substances.join(' + ').toLowerCase()),
         el('span', { class: 'value' }, [p.form, p.strength ? t('medicines.strength', { strength: p.strength }) : null].filter(Boolean).join(' · ')),
         el('span', { class: 'flags' }, medicineFlags(p))), open),
@@ -72,10 +79,30 @@ function medicineRow(p, onpick) {
     ] : null);
 }
 
+// Een generiek middel (genericOf): stof, sterkte en vorm; open = de
+// producten in de groep.
+function genericRow(g, onpick) {
+  const open = ui.medicineOpen === g.key;
+  const n = g.products.length;
+  return el('li', { class: open ? 'open' : null },
+    rowButton(() => { ui.medicineOpen = open ? null : g.key; render(); },
+      el('span', { class: 'label stack' },
+        el('span', { class: 'name' }, g.name),
+        el('span', { class: 'value' }, g.substances.join(' + ').toLowerCase()),
+        el('span', { class: 'value' }, [g.form, g.route, t(n === 1 ? k('medicines.productsOne') : k('medicines.products'), { n: count(n) })].filter(Boolean).join(' · ')),
+        el('span', { class: 'flags' }, medicineFlags(g))), open),
+    open ? [
+      el('dl', { class: 'kv-list medicine-detail' },
+        kv(t('medicines.field.atc'), g.atc ? g.atc + (g.atcName ? ' – ' + g.atcName : '') : '–'),
+        kv(t('medicines.field.products'), g.products.map((p) => p.name).join('; '))),
+      button(t('med.pickProduct'), () => onpick(g), 'primary small'),
+    ] : null);
+}
+
 function medicineResults(onpick) {
   const q = ui.medicineQuery;
   if (!q.trim()) return el('p', { class: 'hint' }, t('medicines.searchHint'));
-  const r = app.searchMedicines(q, MEDICINE_LIMIT);
+  const r = app.searchMedicines(q, MEDICINE_LIMIT, ui.medicineMode);
   return [
     el('p', { class: 'muted count', role: 'status' }, r.total > r.items.length
       ? t('medicines.foundMore', { n: count(r.total), shown: r.items.length })
@@ -84,6 +111,8 @@ function medicineResults(onpick) {
       r.items.map((p) => medicineRow(p, onpick)))) : null,
   ];
 }
+
+const MEDICINE_MODES = Object.freeze([['generic', k('medicines.mode.generic')], ['product', k('medicines.mode.product')]]);
 
 // --- Teksten van afspraken ---------------------------------------------------------------
 
@@ -142,6 +171,28 @@ function treatmentRow(group, today, lines, cls = '') {
     ]));
 }
 
+// Een zelf gekozen einddatum; een einde door een stop of wijziging staat al
+// als geplande regel eronder.
+function temporaryEnd(group, entry) {
+  return endReason(group, entry) === 'temporary' ? t('med.untilReason', { date: formatDate(entry.to), reason: t(END_WORDS.temporary) }) : null;
+}
+
+// De einddatum van een stap met de reden ervan, of onbepaald.
+function endValue(group, entry) {
+  const reason = endReason(group, entry);
+  if (entry.to === null) return t('med.endOpen');
+  return [formatDate(entry.to), reason ? [' ', el('span', { class: 'pill' }, t(END_WORDS[reason]))] : null];
+}
+
+// "recept 05-01-2027, dekt t/m 14-01-2027" bij een stap met een recept.
+function requestLine(entry) {
+  const request = lastRequestOf(entry.id, app.state.medication);
+  if (!request) return '';
+  const until = coveredUntil(request, entry.data);
+  return until ? t('med.requestLine', { date: formatDate(request.data.request_date), until: formatDate(until) })
+    : t('med.requestLineOpen', { date: formatDate(request.data.request_date) });
+}
+
 function currentRow(group, today) {
   const state = treatmentState(group, today);
   if (state === 'planned') {
@@ -151,9 +202,15 @@ function currentRow(group, today) {
   const cur = currentAgreement(group, today);
   const next = nextPlanned(group, today);
   return treatmentRow(group, today, [
-    doseText(cur.data.dose) + ' · ' + sinceOrFrom(cur.from, today),
+    [doseText(cur.data.dose), sinceOrFrom(cur.from, today), temporaryEnd(group, cur)].filter(Boolean).join(' · '),
     next ? plannedText(next) : null,
   ]);
+}
+
+// Een behandeling die helemaal geannuleerd of geschrapt is zonder recept,
+// staat in geen enkele lijst meer.
+function hiddenCancelled(group, today) {
+  return treatmentState(group, today) === 'cancelled' && !cancelledWithRequest(group, app.state.medication).length;
 }
 
 function closedRow(group, today) {
@@ -238,7 +295,7 @@ export function medicationScreen() {
   const groups = app.medicationGroups();
   const problems = groups.filter((g) => g.problem);
   const current = groups.filter((g) => !g.problem && ['active', 'planned'].includes(treatmentState(g, today)));
-  const closed = groups.filter((g) => !g.problem && !['active', 'planned'].includes(treatmentState(g, today)));
+  const closed = groups.filter((g) => !g.problem && !['active', 'planned'].includes(treatmentState(g, today)) && !hiddenCancelled(g, today));
   const closedOpen = ui.medClosedOpen === true;
   const tab = ui.medOverviewTab === 'requests' ? 'requests' : 'medication';
   const tabs = tabBar([['medication', k('nav.medication')], ['requests', k('rx.requests')]], tab, (value) => {
@@ -316,20 +373,26 @@ function periodText(entry) {
   return formatDate(entry.from) + ' – ' + formatDate(entry.to);
 }
 
-// Verloop: de keten en de vervallen afspraken, de nieuwste bovenaan.
+// Verloop: de keten en de geannuleerde afspraken met een recept, de nieuwste
+// bovenaan.
 function historyList(group, today) {
   const rows = group.chain.map((e, i) => ({ entry: e, first: i === 0, cancelled: false }))
-    .concat(group.cancelled.map((c) => ({
+    .concat(cancelledWithRequest(group, app.state.medication).map((c) => ({
       entry: { id: c.id, data: c.data, from: c.data.start_date, to: null, stopped: c.data.stopped === true }, first: false, cancelled: true,
     })));
   rows.sort((a, b) => b.entry.from.localeCompare(a.entry.from) || (a.cancelled ? -1 : 1));
+  const chosen = app.state.medStepId;
   return el('ul', { class: 'list dossier history' }, rows.map(({ entry, first, cancelled }) => {
     const status = entryStatus(entry, today, cancelled);
-    return el('li', { class: cancelled ? 'row-static cancelled' : 'row-static' },
-      el('span', { class: 'stack' },
-        el('span', { class: 'title' }, entryText(entry)),
-        el('span', { class: 'detail' }, [periodText(entry), status].filter(Boolean).join(' · ')),
-        el('span', { class: 'detail' }, entry.data.reason_code ? t('med.reasonLine', { reason: reasonOf(entry.data) }) : (first ? t('med.started') : ''))));
+    const text = el('span', { class: 'stack' },
+      el('span', { class: 'title' }, entryText(entry)),
+      el('span', { class: 'detail' }, [periodText(entry), status].filter(Boolean).join(' · ')),
+      el('span', { class: 'detail' }, entry.data.reason_code ? t('med.reasonLine', { reason: reasonOf(entry.data) }) : (first ? t('med.started') : '')),
+      !cancelled && endReason(group, entry) === 'temporary' ? el('span', { class: 'detail' }, t('med.endLine', { reason: t(END_WORDS.temporary) })) : null,
+      el('span', { class: 'detail' }, requestLine(entry)));
+    if (cancelled || !selectableStep(entry, today)) return el('li', { class: cancelled ? 'row-static cancelled' : 'row-static' }, text);
+    return el('li', { class: chosen === entry.id ? 'sel' : null },
+      rowButton(() => { app.say(null); app.chooseStep(entry.id); }, [text, symbol('i-chev', 'chev')], null, { pressed: chosen === entry.id }));
   }));
 }
 
@@ -354,13 +417,15 @@ export function treatmentScreen() {
   const shown = app.shownAgreement();
   const isCurrent = shown && currentAgreement(group, today) && currentAgreement(group, today).id === shown.id;
   const d = shown ? shown.data : null;
-  const canAct = shown && (state === 'active' || state === 'planned');
+  const canAct = shown && (state === 'active' || state === 'planned') && selectableStep(shown, today);
+  const chosen = app.chosenStep(group);
+  const stepIndex = chosen ? group.chain.findIndex((e) => e.id === chosen.id) : -1;
   const correctable = shown && app.canCorrect(shown.id);
   const tab = ui.medTreatmentTab === 'requests' ? 'requests' : 'agreements';
   const tabs = tabBar([['agreements', k('med.agreements')], ['requests', k('rx.requests')]], tab, (value) => {
     ui.medTreatmentTab = value; app.say(null); render();
   });
-  const last = lastRequestFor(group.treatmentId, app.state.medication);
+  const last = shown ? lastRequestOf(shown.id, app.state.medication) : null;
   if (tab === 'requests') {
     return page({
       head: patientHeader(t('med.treatment'), backLink(t('nav.medication'), toOverview)),
@@ -375,33 +440,92 @@ export function treatmentScreen() {
       group.problem ? el('p', { class: 'note warn' }, t(PROBLEM_TEXT[group.problem] || k('med.problem.invalid'))) : null,
       plannedSummary(group, today),
       d ? [
-        el('h3', {}, t(isCurrent ? k('med.currentAgreement') : k('med.agreement'))),
+        chosen ? el('p', { class: 'hint' }, t('med.stepChosen', { n: stepIndex + 1, total: group.chain.length })) : null,
+        el('h3', {}, t(isCurrent ? k('med.currentAgreement') : shown.from > today ? k('med.plannedStep') : k('med.agreement'))),
         el('section', { class: 'card' }, el('dl', { class: 'kv-list kv-stack' },
           kv(t('med.field.product'), productName(d)),
           d.stopped ? null : kv(t('med.field.dose'), doseText(d.dose)),
           d.instructions ? kv(t('med.field.instructions'), d.instructions) : null,
           kv(t('med.field.start'), formatDate(d.start_date)),
-          d.stopped ? null : kv(t('med.field.end'), d.end_date ? formatDate(d.end_date) : t('med.endOpen')),
+          d.stopped ? null : kv(t('med.field.end'), endValue(group, shown)),
           kv(t('med.field.episode'), episodeText(d.episode_id)),
           kv(t('med.field.agreementDate'), formatDate(d.agreement_date)),
-          last ? kv(t('rx.last'), lastRequestText(last)) : null)),
+          d.stopped ? null : kv(t('rx.last'), last ? lastRequestText(last) : t('rx.noRequest')))),
       ] : null,
       canAct ? [
         el('div', { class: 'pair' },
           button(t('med.change'), () => startForm('change'), 'primary'),
           button(t('med.correct'), () => startForm('correct'), 'secondary', { disabled: app.state.busy || !correctable })),
         el('p', { class: 'hint' }, correctable ? t('med.changeOrCorrect') : correctBlockedText(shown.id)),
-        button(t(plannedStop(group, today) ? k('med.changeStopDate') : k('med.stop')), () => startForm('stop'), 'warn-outline'),
+        app.state.medEnd ? cancelConfirm(group, today) : endButtons(group, shown, today),
         d.stopped ? null : button(t('rx.title'), () => { app.say(null); app.openPrescription([shown.id]); }, 'secondary'),
       ] : null,
       el('h3', {}, t('med.history')),
       group.problem ? el('p', { class: 'muted' }, t('med.problemOpen'))
         : el('section', { class: 'card' }, historyList(group, today)),
       el('p', { class: 'hint' }, t('med.historyHint')),
+      chosen ? button(t('med.backToCurrent'), () => { app.say(null); app.chooseStep(chosen.id); }, 'link') : null,
       shown ? versionsButton(shown.id, 'agreement') : null,
     ],
     navbar: true,
   });
+}
+
+// Stoppen, annuleren of schrappen, zoals endActions het zegt. Een geplande
+// staking kan ook bij een behandeling die nog niet begonnen is: dan alleen
+// de stopdatum wijzigen.
+function endButtons(group, shown, today) {
+  const actions = app.endActionsFor(shown.id);
+  const stopLabel = t(plannedStop(group, today) ? k('med.changeStopDate') : k('med.stop'));
+  const stop = () => button(stopLabel, () => startForm('stop'), 'warn-outline');
+  const cancel = (type, label) => button(t(label), () => { app.askCancel(type); }, 'warn-outline', { disabled: app.state.busy });
+  if (actions.includes('annul')) return [cancel('annulled', k('med.annul')), plannedStop(group, today) ? stop() : null];
+  if (actions.includes('erase')) {
+    return [el('div', { class: 'pair' }, stop(), cancel('erased', k('med.erase'))), el('p', { class: 'hint' }, t('med.stopOrErase'))];
+  }
+  return stop();
+}
+
+// De bevestiging van annuleren of schrappen: welke afspraak, wat er met de
+// stappen hierna gebeurt (geen voorkeuze), bij alles annuleren de reden van
+// stoppen, en hoe de keten wordt.
+function cancelConfirm(group, today) {
+  const { type, agreementId } = app.state.medEnd;
+  const target = group.chain.find((e) => e.id === agreementId);
+  if (!target) return null;
+  const erase = type === 'erased';
+  const at = group.chain.indexOf(target);
+  const stopDate = target.from > today ? target.from : today;
+  const later = medField('cancel_later', {});
+  const plan = app.shiftPlan(group, { type: 'cancel', targetId: agreementId, later: later || null });
+  const blocked = plan.blocked ? t('med.shiftBlockedBy', { step: entryText(plan.blocked), date: formatDate(plan.blocked.from) }) : null;
+  const choices = plan.choices.length ? choiceGroup('cancel_later', t('med.laterTitle'), [
+    ['annul', k('med.cancelLater.annul'), at > 0
+      ? t('med.cancelLater.annulStopHint', { date: formatDate(stopDate), dose: entryText(group.chain[at - 1]) })
+      : t('med.cancelLater.annulHint')],
+    ['forward', k('med.cancelLater.forward'), blocked || t('med.cancelLater.forwardHint'), !plan.choices.includes('forward')],
+    ['keep', k('med.cancelLater.keep'), t('med.cancelLater.keepHint')],
+  ], later) : null;
+  const confirm = async () => {
+    const inputs = { later: radioValue('cancel_later') || undefined };
+    if (document.getElementById('med-reason_code')) {
+      inputs.reason_code = fieldValue('med-reason_code');
+      inputs.reason_text = fieldValue('med-reason_text');
+    }
+    if (!(await app.confirmCancel(inputs))) focusFirstError();
+  };
+  return el('section', { class: 'card form-group warn', role: 'alertdialog', 'aria-labelledby': 'med-cancel-title' },
+    el('h3', { id: 'med-cancel-title' }, t(erase ? k('med.eraseTitle') : k('med.annulTitle'), { dose: entryText(target) })),
+    el('p', {}, t(erase ? k('med.eraseHint') : k('med.annulHint'), { from: formatDate(target.from) })),
+    choices,
+    plan.cancel.length > 1 && !plan.choices.length
+      ? el('p', { class: 'note' }, t('med.cancelStopToo', { date: formatDate(plan.cancel[plan.cancel.length - 1].from) })) : null,
+    plan.stopAt ? reasonField({}) : null,
+    plan.needs ? null : plan.choices.length ? previewChain(group, plan, null) : shortageNotes(group, chainAfterPlan(group, plan)),
+    el('p', { class: 'hint' }, t('med.cancelKept')),
+    el('div', { class: 'pair' },
+      button(t(erase ? k('med.erase') : k('med.annul')), confirm, 'danger', { disabled: app.state.busy }),
+      button(t('common.back'), () => { app.closeCancel(); }, 'secondary')));
 }
 
 // --- Formulieren ---------------------------------------------------------------------
@@ -465,7 +589,7 @@ function medCheck(name, label, start, errorKey = name) {
 }
 
 // Een bevestiging hoort bij wat de arts zag (`key`: de datum of de id's van
-// de vervallende afspraken). Een andere datum geeft een andere sleutel; het
+// de afspraken die geannuleerd worden). Een andere datum geeft een andere sleutel; het
 // vakje staat dan weer uit.
 function confirmCheck(name, label, key) {
   const id = 'med-' + name;
@@ -494,6 +618,8 @@ function startValues(d, mode, today) {
   });
   for (const part of DAYPARTS) out[part] = dose[part];
   if (mode === 'correct') { out.start_date = d.start_date; out.reason_code = d.reason_code; out.reason_text = d.reason_text; }
+  // Een geplande stap wijzigen begint bij haar eigen datum.
+  if (mode === 'change' && d.start_date > today) out.start_date = d.start_date;
   return out;
 }
 
@@ -551,6 +677,12 @@ function doseGroup(start) {
     el('p', { class: 'hint', id: 'med-preview', 'aria-live': 'polite' }));
 }
 
+function chosenText(product) {
+  if (product.source === 'cbg') return t('med.chosenCbg', { stand: standText(product.source_version) });
+  if (product.source === 'generic') return t('med.chosenGeneric', { stand: standText(product.source_version) });
+  return t('med.chosenFree');
+}
+
 function productGroup(saved) {
   const chosen = ui.medProduct || (saved ? saved.product : null);
   const err = errorOf('product') || errorOf('product.name');
@@ -573,7 +705,9 @@ function productGroup(saved) {
           'aria-label': t('medicines.searchLabel'), autocomplete: 'off', spellcheck: 'false', 'aria-invalid': err ? 'true' : null,
           oninput: (event) => { ui.medicineQuery = event.target.value; ui.medicineOpen = null; render(); },
         })),
+      segmented(MEDICINE_MODES, ui.medicineMode, (mode) => { ui.medicineMode = mode; ui.medicineOpen = null; render(); }, t('medicines.mode.label')),
       medicineResults(pick),
+      ui.medicineMode === 'generic' && ui.medicineQuery.trim() ? el('p', { class: 'hint' }, t('medicines.genericHint')) : null,
       el('p', { class: 'hint' }, t('medicines.derived', { stand: standText(app.state.medicines.stand) })),
     ];
   } else {
@@ -582,7 +716,7 @@ function productGroup(saved) {
   return el('section', { class: 'card form-group' },
     el('h3', {}, t('med.field.product')),
     chosen ? el('div', { class: 'chosen' },
-      el('span', { class: 'small' }, chosen.source === 'cbg' ? t('med.chosenCbg', { stand: standText(chosen.source_version) }) : t('med.chosenFree')),
+      el('span', { class: 'small' }, chosenText(chosen)),
       el('span', { class: 'big' }, chosen.name)) : null,
     search,
     err ? el('p', { class: 'hint error' }, err) : null,
@@ -621,11 +755,11 @@ function episodeGroup(start, allowNew) {
     ] : null);
 }
 
-// Geplande afspraken die bij opslaan vervallen, bij de gekozen datum.
-function cancelPart(group, start, stopping = false) {
+// Geplande afspraken die bij een stop geannuleerd worden, bij de gekozen datum.
+function cancelPart(group, start) {
   const date = medField('start_date', start);
   if (!group || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const plan = planSuccessor(group, date, app.today(), { stopping });
+  const plan = planSuccessor(group, date, app.today(), { stopping: true });
   if (plan.error || !plan.cancel.length) return null;
   return el('section', { class: 'card form-group warn' },
     el('h3', {}, t('med.cancelTitle')),
@@ -683,6 +817,99 @@ function fieldValue(id) {
 
 const FORM_TITLE = { new: k('med.form.new'), change: k('med.form.change'), correct: k('med.form.correct') };
 
+function radioValue(name) {
+  const node = document.querySelector('input[name="med-' + name + '"]:checked');
+  return node ? node.value : '';
+}
+
+// Een keuze met rondjes; `options`: [waarde, tekstsleutel, toelichting,
+// uit]. Kiezen tekent het scherm opnieuw, want het plan hangt ervan af.
+function choiceGroup(name, legend, options, current) {
+  const id = 'med-' + name;
+  const err = errorOf(name);
+  return el('fieldset', { class: 'radios' },
+    el('legend', {}, legend),
+    options.map(([value, label, hint, disabled]) => el('label', { class: 'check' },
+      el('input', {
+        type: 'radio', name: id, id: id + '-' + value, value, checked: current === value, disabled: Boolean(disabled),
+        'aria-invalid': err ? 'true' : null, onchange: () => { app.setWorkField(id, value); render(); },
+      }),
+      el('span', {}, t(label), hint ? el('span', { class: 'detail' }, hint) : null))),
+    err ? el('p', { class: 'hint error' }, err) : null);
+}
+
+// De keten zoals ze na het plan wordt, voor "Zo wordt het": de nieuwe stap
+// (`newData`) en een stopafspraak doen mee; null als de keten niet te volgen
+// is.
+// Melding "mogelijk tekort" per stap die langer gaat lopen dan haar recept dekt.
+function shortageNotes(group, after) {
+  return shortages(group, after, app.state.medication).map(({ entry, until }) => el('p', { class: 'note warn', role: 'status' },
+    t('med.shortage', { step: entryText(entry), until: formatDate(until), to: entry.to ? formatDate(entry.to) : t('med.endOpen') })));
+}
+
+function previewChain(group, plan, newData) {
+  const after = chainAfterPlan(group, plan, newData);
+  if (!after) return null;
+  const changed = new Set(plan.updates.map((u) => u.entry.id).concat(NEW_STEP, STOP_STEP));
+  const rows = after.chain.slice().reverse().map((e) => el('li', { class: changed.has(e.id) ? 'row-static new' : 'row-static' },
+    el('span', { class: 'stack' },
+      el('span', { class: 'title' }, e.id === NEW_STEP ? t('med.newStep') : entryText(e)),
+      el('span', { class: 'detail' }, periodText(e)))));
+  const gone = plan.cancel.map((e) => el('li', { class: 'row-static cancelled' },
+    el('span', { class: 'stack' }, el('span', { class: 'title' }, entryText(e)), el('span', { class: 'detail' }, t('med.status.cancelled')))));
+  return [el('h3', {}, t('med.previewTitle')), shortageNotes(group, after), el('section', { class: 'card' }, el('ul', { class: 'list dossier history preview' }, rows, gone))];
+}
+
+// Wordt de gekozen eerste stap verplaatst? Dan wordt de nieuwe stap de
+// eerste afspraak van de behandeling, en die heeft geen reden van wijzigen.
+function movesFirstStep(group, form, start) {
+  const date = medField('start_date', start);
+  if (!group || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const plan = app.shiftPlan(group, { type: 'change', targetId: form.agreementId, startDate: date, place: medField('place', {}) || null });
+  return !plan.error && plan.place === 'replace' && !plan.previous;
+}
+
+// Wijzigen in de keten: verplaatsen of invoegen, wat er met de stappen
+// hierna gebeurt, hoe het wordt, en de bevestiging van wat geannuleerd wordt.
+function chainPart(group, form, start) {
+  const date = medField('start_date', start);
+  if (!group || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const end = medField('end_date', start);
+  const plan = app.shiftPlan(group, {
+    type: 'change', targetId: form.agreementId, startDate: date, endDate: /^\d{4}-\d{2}-\d{2}$/.test(end) ? end : null,
+    place: medField('place', {}) || null, later: medField('later', {}) || null,
+  });
+  if (plan.error) return null;
+  const target = group.chain.find((e) => e.id === form.agreementId);
+  const parts = [];
+  if (plan.places.length > 1) {
+    parts.push(choiceGroup('place', t('med.placeTitle'), [
+      ['replace', k('med.place.replace'), target === group.chain[0] ? t('med.place.replaceFirstHint', { date: formatDate(target.from) }) : t('med.place.replaceHint', { date: formatDate(target.from) })],
+      ['insert', k('med.place.insert'), t('med.place.insertHint', { dose: entryText(target) })],
+    ], medField('place', {})));
+  }
+  if (plan.choices.length) {
+    const blocked = plan.blocked ? t('med.shiftBlockedBy', { step: entryText(plan.blocked), date: formatDate(plan.blocked.from) }) : null;
+    parts.push(choiceGroup('later', t('med.laterTitle'), [
+      ['shift', k('med.later.shift'), blocked || t('med.later.shiftHint'), !plan.choices.includes('shift')],
+      ['keep', k('med.later.keep'), t('med.later.keepHint')],
+      ['annul', k('med.later.annul'), t('med.later.annulHint')],
+    ], plan.later));
+  }
+  if (plan.needs) return el('section', { class: 'card form-group' }, parts);
+  const confirm = plan.cancel.filter((e) => e.id !== form.agreementId || plan.place !== 'replace');
+  const newData = { treatment_id: group.treatmentId, previous_id: plan.previous ? plan.previous.id : undefined, start_date: date, end_date: /^\d{4}-\d{2}-\d{2}$/.test(end) ? end : undefined };
+  return [
+    parts.length ? el('section', { class: 'card form-group' }, parts) : null,
+    group.chain.length > 1 || plan.cancel.length ? previewChain(group, plan, newData) : null,
+    confirm.length ? el('section', { class: 'card form-group warn' },
+      el('h3', {}, t('med.cancelTitle')),
+      el('ul', { class: 'plain' }, confirm.map((e) => el('li', {}, plannedText(e)))),
+      confirmCheck('confirm_cancel', t(confirm.length === 1 ? k('med.confirmCancelOne') : k('med.confirmCancelMany')), confirm.map((e) => e.id).join(',')),
+      el('p', { class: 'hint' }, t('med.cancelHint'))) : null,
+  ];
+}
+
 export function agreementFormScreen() {
   const form = app.state.medForm;
   const today = app.today();
@@ -707,6 +934,10 @@ export function agreementFormScreen() {
       inputs.reason_text = fieldValue('med-reason_text');
     }
     if (form.mode === 'correct' && !ui.medProduct && !ui.medFree) delete inputs.product;
+    if (form.mode === 'change') {
+      inputs.place = radioValue('place') || undefined;
+      inputs.later = radioValue('later') || undefined;
+    }
     if (!(await app.saveAgreement(inputs, { prescription }))) focusFirstError();
   };
   const withPrescription = form.mode === 'new' || form.mode === 'change' ? [t('med.saveWithRx'), () => save(true)] : null;
@@ -716,15 +947,21 @@ export function agreementFormScreen() {
       ? el('section', { class: 'card form-group' }, el('h3', {}, t('med.field.product')), el('p', { class: 'big-text' }, productName(saved.data)),
         form.mode === 'correct' ? el('p', { class: 'hint' }, t('med.productLocked')) : null)
       : productGroup(saved ? saved.data : null),
+    form.mode === 'correct' && group && group.chain.length > 1 && app.canCorrectProduct(saved.id) ? el('p', { class: 'hint' }, t('med.productAllSteps')) : null,
     doseGroup(start),
     el('section', { class: 'card form-group' },
       el('h3', {}, t('med.dates')),
       dateField(start, t('med.field.start')),
       aheadPart(start),
-      medInput('end_date', t('med.field.end'), start, { type: 'date', hint: t('med.endHint') })),
+      medInput('end_date', t('med.field.end'), start, {
+        type: 'date', hint: t('med.endHint'),
+        extra: form.mode === 'change' ? { onchange: (event) => { app.setWorkField('med-end_date', event.target.value); render(); } } : {},
+      }),
+      form.mode === 'change' && saved.data.start_date > today ? el('p', { class: 'hint' }, t('med.stepWas', { date: formatDate(saved.data.start_date) })) : null),
     form.mode === 'change' ? null : episodeGroup(start, form.mode === 'new'),
-    form.mode === 'change' || (saved && saved.data.previous_id) ? el('section', { class: 'card form-group' }, el('h3', {}, t('med.field.reason')), reasonField(start)) : null,
-    form.mode === 'change' ? cancelPart(group, start) : null,
+    form.mode === 'change' && movesFirstStep(group, form, start) ? el('p', { class: 'note' }, t('med.firstStepMoved'))
+      : form.mode === 'change' || (saved && saved.data.previous_id) ? el('section', { class: 'card form-group' }, el('h3', {}, t('med.field.reason')), reasonField(start)) : null,
+    form.mode === 'change' ? chainPart(group, form, start) : null,
   ];
   // Na het tekenen: de zin bij de dosering.
   queueMicrotask(updatePreview);
@@ -746,11 +983,11 @@ export function stopFormScreen() {
   const start = stop ? { start_date: stop.from, reason_code: stop.data.reason_code, reason_text: stop.data.reason_text } : { start_date: today };
   const next = group ? nextPlanned(group, today) : null;
   // Zolang datum en reden die van de geplande staking zijn, verandert
-  // opslaan niets: dan geen waarschuwing en niets dat vervalt.
+  // opslaan niets: dan geen waarschuwing en niets dat geannuleerd wordt.
   const isUnchanged = () => sameStop(stop, medField('start_date', start), { reason_code: medField('reason_code', start), reason_text: medField('reason_text', start) });
   let unchanged = isUnchanged();
   const ahead = () => (unchanged ? null : aheadPart(start, STOP_WORDS));
-  const cancel = () => (unchanged ? null : cancelPart(group, start, true));
+  const cancel = () => (unchanged ? null : cancelPart(group, start));
   const aheadBox = el('div', {}, ahead());
   const cancelBox = el('div', {}, cancel());
   // Typen in de toelichting kan 'ongewijzigd' omzetten; dan alleen deze

@@ -477,6 +477,16 @@ export class AppController {
     this.state.work = Object.assign({}, cur, { form: { fields } });
   }
 
+  // Werkvelden die bij een nieuwe vraag leeg moeten beginnen; geen
+  // opnieuw tekenen, de aanroeper doet dat met zijn eigen set().
+  dropWorkFields(ids) {
+    const cur = this.state.work;
+    if (!cur.form) return;
+    const fields = Object.assign({}, cur.form.fields);
+    for (const id of ids) delete fields[id];
+    this.state.work = Object.assign({}, cur, { form: { fields } });
+  }
+
   // Geladen werkstand (de inhoud van §5.4, of null); de aanroeper past hem
   // pas toe na alive(gen).
   async loadWork(session) {

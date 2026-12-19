@@ -167,7 +167,10 @@ function formKey() {
 // Invoer bewaren bij opnieuw tekenen (bijvoorbeeld een melding van de
 // service worker tijdens het typen), behalve direct na versturen.
 function render() {
-  if (app.state.view === 'locked') quietUpdateCheck();
+  if (app.state.view === 'locked') {
+    quietUpdateCheck();
+    ui.medicineMode = 'generic';   // de keuze Generiek | Fabrikant geldt tot vergrendelen
+  }
   if (!printAllowed()) allowPrint(false);
   const focused = document.activeElement && document.activeElement.id;
   const caret = collectCaret(document.activeElement);   // cursor in het veld met focus
