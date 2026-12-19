@@ -13,7 +13,7 @@ van elke taak. Wat er eerder is gebouwd, staat in de
 | 1 Fundament ([plan](plans/2026-11-25-fase-1-fundament.md)) | Klaar: **alpha geaccepteerd** (2026-11-26, 0.3.1) |
 | Vervolgstappen A–D2 ([vervolgplan](plans/2026-11-26-vervolgplan.md)) | Klaar |
 | 2 Patiëntenbestand (E0–E6, [plan](plans/2026-11-26-fase-2-patientenbestand.md)) | Klaar; formaat 1 **vastgesteld** (2026-12-12) |
-| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), drie refactorstappen (0.9.2–0.9.4), F3 medicatieoverzicht en afspraken (0.9.5) en F3b kleine punten uit de proef (0.9.6) klaar, uitgebracht en getest. F4 recept (0.9.7) klaar en uitgebracht. F4b gegevens en keten gemerged (PR #146, zonder release). F4c sneller voorschrijven gebouwd op `feat/f4c-voorschrijven-sneller` (T0–T5). Volgende: F4c afronden en de PR, daarna F4b en F4c samen in 0.9.8 met één volledige testronde |
+| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), drie refactorstappen (0.9.2–0.9.4), F3 medicatieoverzicht en afspraken (0.9.5) en F3b kleine punten uit de proef (0.9.6) klaar, uitgebracht en getest. F4 recept (0.9.7) klaar en uitgebracht. F4b gegevens en keten gemerged (PR #146, zonder release). F4c sneller voorschrijven gemerged (PR #149). Volgende: release 0.9.8 (F4b en F4c) met één volledige proefronde op de telefoon |
 
 **Live**: release `v0.9.7` op `https://drarts87.github.io/dahis/` (de codehash
 staat in de release op GitHub). Uit proef 0.9.7 kwam #142 (*Visiteprint* en
@@ -156,9 +156,9 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
    `prescribe_count` (één per installatie, tellingen per groep in
    *Generiek*) en logdetail `cleared` (*Tellingen wissen*). Formulier
    variant A: knoppen 1–4·n voor aantal keer en per keer, daags · per week ·
-   anders, de eenheid voorgevuld uit de vorm (`unitForForm`). Nog te doen:
-   canvas gelijk aan de code, de PR. Daarna één release **0.9.8** met F4b
-   en F4c en een volledige testronde.
+   anders, de eenheid voorgevuld uit de vorm (`unitForForm`). Gemerged
+   (PR #149, review Codex akkoord). Nu: release **0.9.8** met F4b en F4c
+   en een volledige proefronde op de telefoon (*Dahis proeflijst*).
 3. Daarna F5 (proef met een apotheker; U10 door de gebruiker), F5b
    **faseafsluiting fase 3** (0.9.9, [faseafsluiting](faseafsluiting.md))
    en F6 afronden (0.9.10, `Closes #54`). Los daarvan #144: het
@@ -184,7 +184,6 @@ Terugkerend en buiten fase 3:
 Open issues (2026-12-19):
 - #18 (biometrie, later), #30 (delen via het deelmenu), #33 (Recente apps,
   restrisico geaccepteerd);
-- F4c (sluiten bij de merge): #127, #129, #130;
 - uit de proeven, later: #122, #126, #132, #137 (adresboek apotheken), #138
   (tabbladen als vast onderdeel), #141 (receptblad: middelen verdelen op wat
   past), #142 (Visiteprint, medicatie op het scherm Dossier), #143
