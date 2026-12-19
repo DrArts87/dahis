@@ -206,6 +206,8 @@ export class UnlockPart {
       this.alive(gen);
       const prescriber = await this.readPrescriber(session);
       this.alive(gen);
+      const prescribeCounts = await this.readPrescribeCounts(session);
+      this.alive(gen);
       const signature = await this.readSignature(session);
       this.alive(gen);
       const patients = await this.readPatients(session);
@@ -255,6 +257,7 @@ export class UnlockPart {
         this.alive(gen);
       }
       this.applySettings(settings);
+      this.applyPrescribeCounts(prescribeCounts);
       this.applyPrescriber(prescriber);
       this.applySignature(signature);
       this.applyPatients(patients);

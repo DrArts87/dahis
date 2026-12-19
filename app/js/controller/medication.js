@@ -11,9 +11,11 @@ import {
   AGREEMENT_KIND, REQUEST_KIND, MEDICATION_SCHEMA, validateAgreement, validateRequest, effectivePeriods, focusAgreement,
   sameProduct, planSuccessor, plannedStop, sameStop, startAhead, firstRequestFor, hasRequest, endActions, planShift, shiftedData, selectableStep, prescriptionBlockers, MED_ERR,
   lastRequestFor, repeatAgreement, lastUseDay, durationLimit, compareRequests, nextRequestSeq,
+  PRESCRIBE_COUNT_KIND, PRESCRIBE_COUNT_SCHEMA, readPrescribeCounts, withPrescribed,
 } from '../medication.js';
+import { countKeyOf, countOf } from '../medicines.js';
 import { readDate } from '../fields.js';
-import { noMedForm } from './shared.js';
+import { noMedForm, readSingle } from './shared.js';
 
 // Starten, wijzigen (nieuwe afspraak met reden), stoppen, of corrigeren (een
 // fout herstellen in dezelfde afspraak; logboek detail `correction`).
@@ -42,6 +44,42 @@ function pick(src, fields) {
 
 export class MedicationPart {
   // --- Lezen ----------------------------------------------------------------
+
+  // Leest en ontsleutelt; verandert niets aan de toestand.
+  async readPrescribeCounts(session) {
+    const { id, data } = await readSingle(this.backend.store, session, PRESCRIBE_COUNT_KIND);
+    return { id, counts: readPrescribeCounts(data) };
+  }
+
+  applyPrescribeCounts({ id, counts }) {
+    this.prescribeCountId = id;
+    this.set({ prescribeCounts: counts });
+  }
+
+  // Tellingen wissen: een nieuwe versie met lege groepen, zodat de logregel
+  // laat zien wanneer de voorkeuren verdwenen. Zonder tellingen geen regel.
+  async clearPrescribeCounts() {
+    if (!this.prescribeCountId || !Object.keys(this.state.prescribeCounts).length) return false;
+    const items = [{ id: this.prescribeCountId, kind: PRESCRIBE_COUNT_KIND, data: { groups: {} }, schema: PRESCRIBE_COUNT_SCHEMA, detail: 'cleared' }];
+    return this.guard(async (gen) => {
+      await this.queue.run(this.session, (store, s, now) => V.putRecordsTx(store, s, { items, now }));
+      this.alive(gen);
+      this.set({ prescribeCounts: {} });
+      this.say('counts.cleared');
+    });
+  }
+
+  // Hoe vaak de voorschrijver een middel uit deze groep voorschreef (0: nooit).
+  prescribedCount(key) {
+    return countOf(this.state.prescribeCounts, key);
+  }
+
+  // De producten van een generiek middel uit de ingeladen naslag, voor
+  // Achtergrondinformatie bij het gekozen middel; leeg zonder naslag.
+  productsOfGroup(key) {
+    const list = this.medicineTable && typeof key === 'string' ? this.medicineTable.byGroup.get(key) : null;
+    return list ? list.map((p) => p.name).sort() : [];
+  }
 
   // Afspraken van de geopende patiënt, zoals effectivePeriods ze leest.
   patientAgreements() {
@@ -322,6 +360,12 @@ export class MedicationPart {
     }
     items.push(...later);
     if (!this.chainAfter(result.data.treatment_id, items)) return this.rejectMed({ start_date: MED_ERR.chain });
+    // Alleen een nieuwe behandeling telt; in dezelfde transactie, zodat een
+    // mislukte opslag ook niet telt.
+    const counts = form.mode === 'new' ? withPrescribed(this.state.prescribeCounts, countKeyOf(result.data.product), today) : null;
+    if (counts) {
+      items.push({ id: this.prescribeCountId || undefined, kind: PRESCRIBE_COUNT_KIND, data: { groups: counts }, schema: PRESCRIBE_COUNT_SCHEMA });
+    }
     if (confirm.length && !sameIds(src.confirm_cancel, confirm)) {
       this.set({ medCancel: confirm.map((e) => e.id), medErrors: { confirm_cancel: MED_ERR.confirmCancel } });
       this.say('med.confirmCancel');
@@ -343,6 +387,10 @@ export class MedicationPart {
       const saved = tx.putRecords.map((r, i) => ({ id: r.id, version: r.version, kind: items[i].kind, data: items[i].data }));
       if (episode) this.storeItems(saved.filter((it) => it.kind === EPISODE_KIND));
       this.storeMedication(saved.filter((it) => it.kind === AGREEMENT_KIND));
+      if (counts) {
+        this.prescribeCountId = saved[saved.length - 1].id;
+        this.set({ prescribeCounts: counts });
+      }
       const treatmentId = result.data.treatment_id;
       if (prescription && (form.mode === 'new' || form.mode === 'change')) {
         this.say(form.mode === 'change' ? 'med.changed' : 'med.saved');

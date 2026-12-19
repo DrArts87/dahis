@@ -4,7 +4,7 @@ import { el, symbol } from '../dom.js';
 import { t } from '../i18n.js';
 import { ERASE_WORD, MEASURE_ITERATIONS, MEASURE_CHECK_SIZES, MEASURE_BACKUP_MIB, MEASURE_PATIENTS } from '../controller.js';
 import { SETTINGS, PRESETS, isPreset } from '../settings.js';
-import { app, render, ui } from './context.js';
+import { app, k, render, ui } from './context.js';
 import { auditLabel, backLink, button, count, dateTime, field, fileSize, form, goSub, header, installCard, lastCheckText, lawListsCard, leaveBackup, listItem, logList, megabytes, newPasswordFields, page, passwordInput, seconds, secretModeToggle, submit, textInput, value } from './common.js';
 import { medicinesCard, naslagCard } from './naslag.js';
 import { checkForUpdate, registration, sw } from '../update.js';
@@ -87,7 +87,27 @@ function generalBody() {
     el('h3', {}, t('naslag.title')),
     naslagCard(),
     medicinesCard(),
+    el('h3', {}, t('counts.title')),
+    countsCard(),
   ];
+}
+
+function countsCard() {
+  const n = Object.keys(app.state.prescribeCounts).length;
+  if (ui.countsConfirm && n) {
+    return el('section', { class: 'card confirm-panel', role: 'group', 'aria-labelledby': 'counts-confirm-title' },
+      el('p', { class: 'strong', id: 'counts-confirm-title' }, t('counts.confirmTitle')),
+      el('p', { class: 'muted' }, t('counts.confirmText')),
+      button(t('counts.clear'), async () => {
+        if (await app.clearPrescribeCounts()) ui.countsConfirm = false;
+        render();
+      }, 'danger'),
+      button(t('common.back'), () => { ui.countsConfirm = false; render(); }, 'secondary'));
+  }
+  return el('section', { class: 'card' },
+    el('p', {}, n ? t(n === 1 ? k('counts.textOne') : k('counts.text'), { n: count(n) }) : t('counts.none')),
+    n ? button(t('counts.start'), () => { ui.countsConfirm = true; render(); }, 'danger') : null,
+    el('p', { class: 'hint' }, t('counts.hint')));
 }
 
 function toSub(name) {

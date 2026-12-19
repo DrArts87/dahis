@@ -144,6 +144,7 @@ export function emptyUnlocked() {
   const out = Object.assign({
     recoveryKey: null,
     prescriber: {}, prescriberErrors: {}, signature: null, patients: [], openPatientId: null,
+    prescribeCounts: {},
     destroyedNumber: null, recentPatients: [],
     backup: null, work: defaultWork(),
   }, patientFormClear(), noItem(), noMedForm(), emptyLoaded());
@@ -232,6 +233,7 @@ export class AppController {
       openPatientId: null,        // geopende patiënt
       dossier: [],                // [{id, version, kind, data}] van alle patiënten
       medication: [],             // [{id, version, kind, data, valid}]: afspraken en verzoeken van alle patiënten
+      prescribeCounts: {},        // groepssleutel -> {n, last}: vaak voorgeschreven (medication.js)
       openItemId: null,           // geopend dossiergegeven
       itemForm: null,             // {kind, id, mode} van het formulier
       itemErrors: {},             // veld -> tekstsleutel van de fout bij opslaan
@@ -255,6 +257,7 @@ export class AppController {
     this.medicinesLoading = null; // Promise van het inlezen bij het opstarten
     this.prescriberId = null;
     this.signatureId = null;
+    this.prescribeCountId = null;
     this.highestNumber = 0;       // hoogste bestaande patiëntnummer (vangnet)
     this.pendingCheck = null;     // vingerafdruk van de getoonde waarschuwing
   }
@@ -565,6 +568,7 @@ export class AppController {
     this.backupFile = null;
     this.prescriberId = null;
     this.signatureId = null;
+    this.prescribeCountId = null;
     this.highestNumber = 0;
     this.pendingCheck = null;
     this.loadToken += 1;

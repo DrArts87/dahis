@@ -48,6 +48,9 @@ test('fold: zonder accenten, hoofdletters en dubbele witruimte', () => {
 test('datums: kalender, 1900, vandaag, dd-mm-jjjj', () => {
   assert.equal(F.isCalendarDate('2024-02-29'), true);
   assert.equal(F.isCalendarDate('2023-02-29'), false);
+  assert.equal(F.isCalendarDate(['2024-02-29']), false, 'een lijst met één datum is geen datum');
+  assert.equal(F.isCalendarDate({ toString: null }), false, 'een object zonder tekstvorm geeft geen fout');
+  assert.equal(F.isDateInRange({ toString: null }), false);
   assert.equal(F.isoDate('1-2-2020'), '2020-02-01');
   assert.equal(F.formatDate('2020-02-01'), '01-02-2020');
   assert.equal(F.formatDate('geen'), '');

@@ -602,14 +602,20 @@ export class MedicineTable {
 
   // Zoeken in de lijst Generiek: één regel per groep, op de beste plaats
   // van een product uit die groep; een product zonder generieke naam is
-  // een eigen regel.
-  searchGeneric(query, limit = 30) {
+  // een eigen regel. Groepen met een telling (`counts`, groepssleutel ->
+  // {n}) komen eerst: vaakst voorgeschreven bovenaan, bij gelijk aantal op
+  // naam; daaronder de rest in de gewone volgorde.
+  searchGeneric(query, limit = 30, counts = {}) {
     const best = new Map();
     for (const [rank, p] of this.ranked(query)) {
       const was = best.get(p.group);
       if (!was || rank < was[0]) best.set(p.group, [rank, p]);
     }
-    const ranked = [...best.values()].map(([rank, p]) => [rank, p.genericName ? fold(p.genericName) : p.find, p]);
+    const ranked = [...best.values()].map(([rank, p]) => {
+      const name = p.genericName ? fold(p.genericName) : p.find;
+      const n = countOf(counts, p.group);
+      return n ? [-n, name, p] : [rank, name, p];
+    });
     const top = topOf(ranked, limit);
     return { total: top.total, items: top.items.map((p) => (p.genericName ? this.generic(p.group) : p)) };
   }
@@ -618,6 +624,13 @@ export class MedicineTable {
     if (!this.genericCache.has(group)) this.genericCache.set(group, genericOf(this.byGroup.get(group)));
     return this.genericCache.get(group);
   }
+}
+
+// Aantal keer voorgeschreven uit de tellingen (medication.js
+// readPrescribeCounts); 0 als de groep er niet in staat.
+export function countOf(counts, group) {
+  const c = counts && Object.prototype.hasOwnProperty.call(counts, group) ? counts[group] : null;
+  return c && Number.isSafeInteger(c.n) && c.n > 0 ? c.n : 0;
 }
 
 // Getallen in een naam op hun waarde: 500 mg vóór 1000 mg.
@@ -658,4 +671,18 @@ export function productSnapshot(p, stand) {
   if (p.opium) out.opium = true;
   if (p.reason) out.reason_required = true;
   return out;
+}
+
+// Sleutel van de telling "vaak voorgeschreven" van een momentopname: de
+// groep uit de lijst Generiek (dezelfde als `group` van de regel in de
+// naslag), of null voor een middel in vrije tekst. Een product zonder
+// generieke naam heeft geen generic_key; de registratie in de momentopname
+// begint met de soort ("RVG 12345"), de sleutel in de naslag niet.
+export function countKeyOf(product) {
+  if (!product || typeof product !== 'object') return null;
+  if (typeof product.generic_key === 'string' && product.generic_key) return product.generic_key;
+  if (product.source !== 'cbg' || typeof product.registration !== 'string' || typeof product.name !== 'string') return null;
+  const space = product.registration.indexOf(' ');
+  const reg = space >= 0 ? product.registration.slice(space + 1) : product.registration;
+  return reg && product.name ? PRODUCT_GROUP + reg + '|' + product.name : null;
 }

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   parseCbgCsv, buildDocument, refreshDocument, validDocument, MedicineTable, MedicineError, parseStrength,
   doseMgOf, opiumAssessment, cbgDate, statusCodes, sha256Hex, CBG_COLUMNS, derive,
-  strengthLabel, genericName, substancesInNameOrder, SUBSTANCE_SYNONYMS, DERIVE_VERSION, genericOf, productSnapshot,
+  strengthLabel, genericName, substancesInNameOrder, SUBSTANCE_SYNONYMS, DERIVE_VERSION, genericOf, productSnapshot, countKeyOf,
 } from '../app/js/medicines.js';
 import { LISTS_VERSION } from '../app/js/wetlijsten.js';
 import { sameProduct } from '../app/js/medication.js';
@@ -386,7 +386,7 @@ test('generiek zoeken: één regel per stof, sterkte, vorm en weg; begint met v�
   assert.equal(vaginaal.route, 'Vaginaal gebruik', 'andere weg: andere regel');
   assert.equal(r.items[3].generic, undefined, 'zonder sterkte: het product zelf');
   assert.equal(r.items[4].name, 'Valproefstof 500 mg tablet', 'bevat de zoektekst: na de regels die ermee beginnen');
-  assert.equal(t.search('proefstof').total, 7, 'Fabrikant: elk product');
+  assert.equal(t.search('proefstof').total, 7, 'Product: elk product');
   assert.equal(t.searchGeneric('').total, 0);
 });
 
@@ -402,6 +402,20 @@ test('generiek middel: kenmerk als één product het heeft, ATC alleen als die g
   assert.equal(mixed.opium, true);
   assert.equal(mixed.reason, true);
   assert.equal(mixed.opiumExempt, false);
+});
+
+test('sleutel van de telling: uit de momentopname dezelfde groep als de regel in Generiek', () => {
+  const t = groupTable();
+  const rows = t.searchGeneric('proefstof').items;
+  for (const row of rows) {
+    const key = row.generic ? row.key : row.group;
+    assert.equal(countKeyOf(productSnapshot(row, '2026-12-08')), key, row.name);
+  }
+  for (const p of t.search('proefstof').items) {
+    assert.equal(countKeyOf(productSnapshot(p, '2026-12-08')), p.group, 'ook gekozen onder Product: ' + p.name);
+  }
+  assert.equal(countKeyOf({ source: 'free', name: 'Proefmiddel in vrije tekst' }), null);
+  assert.equal(countKeyOf(null), null);
 });
 
 test('momentopname: generiek zonder fabrikant, product met groepssleutel', () => {

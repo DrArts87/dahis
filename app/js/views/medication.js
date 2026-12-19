@@ -8,7 +8,7 @@ import { HYPERSENSITIVITY_KINDS, itemsOf } from '../dossier.js';
 import {
   DAYPARTS, DOSE_PERIODS, MED_ERR, MED_ERRORS, STOP_REASON_OTHER, checkDose, doseText, planSuccessor, plannedStop, reasonCodes, sameStop, reasonText,
   startAhead, treatmentState, unitCodes, unitText, currentAgreement, focusAgreement, cancelledWithRequest,
-  selectableStep, chainAfterPlan, shortages, NEW_STEP, STOP_STEP, endReason, lastRequestOf, coveredUntil,
+  selectableStep, chainAfterPlan, shortages, NEW_STEP, STOP_STEP, endReason, lastRequestOf, coveredUntil, unitForForm,
 } from '../medication.js';
 import { productSnapshot } from '../medicines.js';
 import { app, k, render, ui } from './context.js';
@@ -43,60 +43,89 @@ const STOP_WORDS = Object.freeze({
 // --- Naslag geneesmiddelen --------------------------------------------------------------
 
 // Kenmerken van een product uit de naslag (afgeleid; de arts controleert).
+// Op de regel alleen wat de keuze raakt (Opiumwet, reden op het recept);
+// de rest staat bij Achtergrondinformatie.
 function medicineFlags(p) {
   return [
     p.opium ? el('span', { class: 'pill warn' }, t('medicines.flag.opium')) : null,
     p.reason ? el('span', { class: 'pill warn' }, t('medicines.flag.reason')) : null,
+  ];
+}
+
+function moreFlags(p) {
+  return [
     p.opiumExempt ? el('span', { class: 'pill' }, t('medicines.flag.exempt')) : null,
     p.monitoring ? el('span', { class: 'pill' }, t('medicines.flag.monitoring')) : null,
     p.statusCodes && p.statusCodes.length ? el('span', { class: 'pill muted-pill' }, p.statusCodes.join(' / ')) : null,
   ];
 }
 
-// Een product uit de zoekresultaten: tik = de details uit de naslag, met
-// de knop om het middel te kiezen. In de lijst Generiek heeft een product
-// zonder generieke naam het label "product".
-function medicineRow(p, onpick) {
-  if (p.generic) return genericRow(p, onpick);
-  const open = ui.medicineOpen === p.key;
-  const own = ui.medicineMode === 'generic';
-  return el('li', { class: open ? 'open' : null },
-    rowButton(() => { ui.medicineOpen = open ? null : p.key; render(); },
-      el('span', { class: 'label stack' },
-        el('span', { class: 'name' }, p.name, own ? [' ', el('span', { class: 'pill muted-pill' }, t('medicines.productLabel'))] : null),
-        el('span', { class: 'value' }, p.substances.join(' + ').toLowerCase()),
-        el('span', { class: 'value' }, [p.form, p.strength ? t('medicines.strength', { strength: p.strength }) : null].filter(Boolean).join(' · ')),
-        el('span', { class: 'flags' }, medicineFlags(p))), open),
-    open ? [
-      el('dl', { class: 'kv-list medicine-detail' },
-        kv(t('medicines.field.reg'), p.reg + (p.kind ? ' (' + p.kind + ')' : '')),
-        kv(t('medicines.field.route'), p.route || '–'),
-        kv(t('medicines.field.atc'), p.atc ? p.atc + (p.atcName ? ' – ' + p.atcName : '') : '–'),
-        kv(t('medicines.field.status'), p.status || '–'),
-        kv(t('medicines.field.holder'), p.holder || '–'),
-        kv(t('medicines.field.excipients'), p.excipients.length ? p.excipients.join(', ').toLowerCase() : '–')),
-      button(t('med.pickProduct'), () => onpick(p), 'primary small'),
-    ] : null);
+function atcText(p) {
+  return p.atc ? p.atc + (p.atcName ? ' – ' + p.atcName : '') : '–';
 }
 
-// Een generiek middel (genericOf): stof, sterkte en vorm; open = de
-// producten in de groep.
-function genericRow(g, onpick) {
-  const open = ui.medicineOpen === g.key;
-  const n = g.products.length;
+function substancesText(substances) {
+  return substances && substances.length ? substances.join(', ').toLowerCase() : '–';
+}
+
+// Gegevens uit de naslag bij een regel in de zoekresultaten: generiek
+// middel (genericOf) of product.
+function medicineDetail(p) {
+  const flags = moreFlags(p).filter(Boolean);
+  const rows = p.generic
+    ? [
+      kv(t('medicines.field.substances'), substancesText(p.substances)),
+      kv(t('medicines.field.formRoute'), [p.form, p.route].filter(Boolean).join(' · ') || '–'),
+      kv(t('medicines.field.atc'), atcText(p)),
+      kv(t('medicines.field.products') + ' (' + count(p.products.length) + ')', p.products.map((x) => x.name).join('; ')),
+    ]
+    : [
+      kv(t('medicines.field.substances'), substancesText(p.substances)),
+      kv(t('medicines.field.formRoute'), [p.form, p.route].filter(Boolean).join(' · ') || '–'),
+      p.strength ? kv(t('medicines.field.strength'), p.strength) : null,
+      kv(t('medicines.field.reg'), p.reg + (p.kind ? ' (' + p.kind + ')' : '')),
+      kv(t('medicines.field.atc'), atcText(p)),
+      kv(t('medicines.field.status'), p.status || '–'),
+      kv(t('medicines.field.holder'), p.holder || '–'),
+      kv(t('medicines.field.excipients'), p.excipients.length ? p.excipients.join(', ').toLowerCase() : '–'),
+    ];
+  return backgroundInfo(rows, flags);
+}
+
+// Uitklapper Achtergrondinformatie, dicht tot de voorschrijver hem opent.
+function backgroundInfo(rows, flags = []) {
+  return el('details', { class: 'background-info' },
+    el('summary', {}, t('med.background')),
+    el('dl', { class: 'kv-list medicine-detail' }, rows),
+    flags.length ? el('p', { class: 'flags' }, flags) : null);
+}
+
+// Eén regel per middel: een tik op de naam kiest het; de knop ⌄ klapt de
+// regel open met de hele naam, Achtergrondinformatie en Kiezen. In
+// Generiek staat een ster vóór een middel dat de voorschrijver eerder
+// voorschreef, en heeft een product zonder generieke naam het label
+// "product".
+function medicineRow(p, onpick) {
+  const generic = ui.medicineMode === 'generic';
+  // Uitklappen per regel (p.key is uniek); de ster telt per groep, zoals
+  // countKeyOf de sleutel uit de momentopname haalt.
+  const open = ui.medicineOpen === p.key;
+  const star = generic && app.prescribedCount(p.generic ? p.key : p.group) > 0;
+  const toggle = () => { ui.medicineOpen = open ? null : p.key; render(); };
   return el('li', { class: open ? 'open' : null },
-    rowButton(() => { ui.medicineOpen = open ? null : g.key; render(); },
-      el('span', { class: 'label stack' },
-        el('span', { class: 'name' }, g.name),
-        el('span', { class: 'value' }, g.substances.join(' + ').toLowerCase()),
-        el('span', { class: 'value' }, [g.form, g.route, t(n === 1 ? k('medicines.productsOne') : k('medicines.products'), { n: count(n) })].filter(Boolean).join(' · ')),
-        el('span', { class: 'flags' }, medicineFlags(g))), open),
-    open ? [
-      el('dl', { class: 'kv-list medicine-detail' },
-        kv(t('medicines.field.atc'), g.atc ? g.atc + (g.atcName ? ' – ' + g.atcName : '') : '–'),
-        kv(t('medicines.field.products'), g.products.map((p) => p.name).join('; '))),
-      button(t('med.pickProduct'), () => onpick(g), 'primary small'),
-    ] : null);
+    el('div', { class: 'med-line' },
+      el('button', { type: 'button', class: 'med-pick', onclick: () => onpick(p), disabled: app.state.busy },
+        generic ? el('span', { class: 'star' }, star ? el('span', { role: 'img', 'aria-label': t('medicines.often') }, '☆') : null) : null,
+        el('span', { class: 'name' }, p.name),
+        generic && !p.generic ? el('span', { class: 'pill muted-pill' }, t('medicines.productLabel')) : null,
+        medicineFlags(p)),
+      el('button', {
+        type: 'button', class: 'med-more', 'aria-expanded': String(open),
+        'aria-label': t(open ? k('medicines.less') : k('medicines.more'), { name: p.name }), onclick: toggle,
+      }, open ? '⌃' : '⌄')),
+    open ? el('div', { class: 'med-open' },
+      medicineDetail(p),
+      button(t('med.pickProduct'), () => onpick(p), 'primary small')) : null);
 }
 
 function medicineResults(onpick) {
@@ -533,7 +562,11 @@ function cancelConfirm(group, today) {
 function startForm(mode) {
   ui.medicineQuery = '';
   ui.medProduct = null;
+  ui.medChange = false;
   ui.medFree = false;
+  ui.medOther = {};
+  ui.medPerOther = false;
+  ui.medUnitTouched = false;
   ui.icpcQuery = '';
   ui.icpcChoice = null;
   ui.icpcPicked = false;
@@ -607,11 +640,11 @@ function confirmCheck(name, label, key) {
 
 // Beginwaarden van het formulier uit een afspraak (wijzigen, corrigeren).
 function startValues(d, mode, today) {
-  const out = { per: 'day', unit: 'T', start_date: today, episode_id: '' };
+  const out = { per: 'day', unit: '', start_date: today, episode_id: '' };
   if (!d) return out;
   const dose = d.dose || {};
   Object.assign(out, {
-    per: dose.type === 'dayparts' ? 'dayparts' : (dose.per || 'day'), unit: dose.unit || 'T',
+    per: dose.type === 'dayparts' ? 'dayparts' : (dose.per || 'day'), unit: dose.unit || '',
     times: dose.times, amount: dose.amount, as_needed: dose.as_needed === true, show_max: dose.show_max === true,
     instructions: d.instructions, end_date: mode === 'correct' ? d.end_date : '',
     episode_id: d.episode_id,
@@ -639,42 +672,112 @@ function doseInput() {
   return dose;
 }
 
-// De zin zoals op het overzicht, bij elke wijziging in de dosering.
+// De dosering zoals op het overzicht, met de opmerking erachter; leeg tot
+// de dosering volledig is.
 function updatePreview() {
   const node = document.getElementById('med-preview');
   if (!node) return;
   const dose = checkDose(doseInput());
-  const text = dose ? doseText(dose) : '';
-  node.textContent = text ? t('med.preview', { text }) : '';
+  const remark = fieldValue('med-instructions').trim();
+  node.textContent = dose ? doseText(dose) + (remark ? ', ' + remark : '') : '';
 }
 
+// Daags en per week als knop; de andere perioden en dagdelen onder anders.
+const PER_BUTTONS = Object.freeze(['day', 'week']);
 const PER_LABEL = {
-  day: k('med.per.day'), other_day: k('med.per.other_day'), week: k('med.per.week'), two_weeks: k('med.per.two_weeks'),
-  month: k('med.per.month'), three_months: k('med.per.three_months'), year: k('med.per.year'),
+  other_day: k('med.per.other_day'), two_weeks: k('med.per.two_weeks'), month: k('med.per.month'),
+  three_months: k('med.per.three_months'), year: k('med.per.year'),
 };
-const PER_OPTIONS = DOSE_PERIODS.map((per) => [per, PER_LABEL[per]]).concat([['dayparts', k('med.per.dayparts')]]);
+const PER_MORE = DOSE_PERIODS.filter((per) => !PER_BUTTONS.includes(per)).map((per) => [per, PER_LABEL[per]]).concat([['dayparts', k('med.per.dayparts')]]);
+const PER_OTHER = 'other';
 const DAYPART_LABEL = { morning: k('med.daypart.morning'), noon: k('med.daypart.noon'), evening: k('med.daypart.evening'), night: k('med.daypart.night') };
+const QUICK_NUMBERS = Object.freeze(['1', '2', '3', '4']);
+const OTHER_NUMBER = 'n';
+
+// Een getal kiezen met 1–4 of n; n geeft een invoerveld voor een ander
+// getal (ook 1,5). Zonder invoerveld leest doseInput het verborgen veld.
+function numberChoice(name, label, otherLabel, start, decimal) {
+  const id = 'med-' + name;
+  const cur = medField(name, start);
+  const other = ui.medOther[name] || (cur !== '' && !QUICK_NUMBERS.includes(cur));
+  const err = errorOf('dose.' + name);
+  const errId = err ? id + '-choice-error' : null;
+  const choose = (value) => {
+    if (value === OTHER_NUMBER) {
+      ui.medOther = Object.assign({}, ui.medOther, { [name]: true });
+      app.setWorkField(id, '');
+      render();
+      const input = document.getElementById(id);
+      if (input) input.focus();
+      return;
+    }
+    ui.medOther = Object.assign({}, ui.medOther, { [name]: false });
+    app.setWorkField(id, value);
+    render();
+  };
+  return [
+    segmented(QUICK_NUMBERS.map((n) => [n, n]).concat([[OTHER_NUMBER, OTHER_NUMBER, otherLabel]]), other ? OTHER_NUMBER : cur, choose, label,
+      { plain: true, error: other ? null : errId }),
+    other
+      ? medInput(name, otherLabel, start, {
+        errorKey: 'dose.' + name,
+        extra: { inputmode: decimal ? 'decimal' : 'numeric', oninput: (event) => { app.setWorkField(id, event.target.value); updatePreview(); } },
+      })
+      : [el('input', { type: 'hidden', id, value: cur }), err ? el('p', { class: 'hint error', id: errId }, err) : null],
+  ];
+}
+
+function periodChoice(start) {
+  const per = medField('per', start) || 'day';
+  const other = ui.medPerOther || !PER_BUTTONS.includes(per);
+  const choose = (value) => {
+    ui.medPerOther = value === PER_OTHER;
+    app.setWorkField('med-per', value === PER_OTHER ? '' : value);
+    render();
+  };
+  return [
+    segmented([['day', k('med.per.short.day')], ['week', k('med.per.short.week')], [PER_OTHER, k('med.per.other')]],
+      other ? PER_OTHER : per, choose, t('med.field.per')),
+    other ? medSelect('per', null, start, [['', t('med.per.choose')]].concat(PER_MORE.map(([v, key]) => [v, t(key)])),
+      { errorKey: 'dose.per', onchange: render, aria: t('med.field.perOther') }) : el('input', { type: 'hidden', id: 'med-per', value: per }),
+  ];
+}
 
 function doseGroup(start) {
   const per = medField('per', start) || 'day';
-  const units = unitCodes().map((c) => [c, unitText(c)]);
+  const dayparts = per === 'dayparts';
+  const units = [['', t('med.unitChoose')]].concat(unitCodes().map((c) => [c, unitText(c)]));
   const watch = { oninput: (event) => { app.setWorkField(event.target.id, event.target.value); updatePreview(); } };
-  return el('section', { class: 'card form-group' },
+  return el('section', { class: 'card form-group dose' },
     el('h3', {}, t('med.field.dose')),
-    per === 'dayparts'
-      ? el('div', { class: 'dayparts' }, DAYPARTS.map((part) => medInput(part, t(DAYPART_LABEL[part]), start, {
-        errorKey: 'dose.' + part, extra: Object.assign({ inputmode: 'decimal' }, watch),
-      })))
-      : medInput('times', t('med.field.times'), start, { errorKey: 'dose.times', extra: Object.assign({ inputmode: 'numeric' }, watch) }),
-    medSelect('per', null, start, PER_OPTIONS.map(([v, key]) => [v, t(key)]), { errorKey: 'dose.per', onchange: render, aria: t('med.field.per') }),
-    per === 'dayparts' ? null
-      : medInput('amount', t('med.field.amount'), start, { errorKey: 'dose.amount', extra: Object.assign({ inputmode: 'decimal' }, watch) }),
-    medSelect('unit', null, start, units, { errorKey: 'dose.unit', onchange: updatePreview, aria: t('med.field.unit') }),
-    app.state.medErrors['dose.dayparts'] ? el('p', { class: 'hint error' }, medError(app.state.medErrors['dose.dayparts'])) : null,
-    medCheck('as_needed', t('med.field.asNeeded'), start),
-    medField('as_needed', start) === 'true' ? medCheck('show_max', t('med.field.showMax'), start) : null,
-    medInput('instructions', t('med.field.instructions'), start, { errorKey: 'instructions' }),
-    el('p', { class: 'hint', id: 'med-preview', 'aria-live': 'polite' }));
+    el('div', { class: 'dose-part' },
+      el('p', { class: 'field-label' }, t('med.field.frequency')),
+      dayparts ? null : numberChoice('times', t('med.field.times'), t('med.field.timesOther'), start, false),
+      periodChoice(start)),
+    el('div', { class: 'dose-part' },
+      el('p', { class: 'field-label' }, t('med.field.quantity')),
+      dayparts
+        ? el('div', { class: 'dayparts' }, DAYPARTS.map((part) => medInput(part, t(DAYPART_LABEL[part]), start, {
+          errorKey: 'dose.' + part, extra: Object.assign({ inputmode: 'decimal' }, watch),
+        })))
+        : numberChoice('amount', t('med.field.amount'), t('med.field.amountOther'), start, true),
+      medSelect('unit', null, start, units, {
+        errorKey: 'dose.unit', aria: t('med.field.unit'),
+        onchange: () => { ui.medUnitTouched = true; updatePreview(); },
+      }),
+      app.state.medErrors['dose.dayparts'] ? el('p', { class: 'hint error' }, medError(app.state.medErrors['dose.dayparts'])) : null),
+    el('div', { class: 'dose-part' },
+      el('div', { class: 'as-needed' },
+        medCheck('as_needed', t('med.field.asNeeded'), start),
+        formInput('med-instructions', null, {
+          value: medField('instructions', start),
+          error: errorOf('instructions'),
+          props: { placeholder: t('med.field.instructions'), 'aria-label': t('med.field.instructions'), oninput: (event) => { app.setWorkField('med-instructions', event.target.value); updatePreview(); } },
+        })),
+      medField('as_needed', start) === 'true' ? medCheck('show_max', t('med.field.showMax'), start) : null),
+    el('div', { class: 'dose-part' },
+      el('p', { class: 'field-label' }, t('med.field.display')),
+      el('p', { class: 'dose-preview', id: 'med-preview', 'aria-live': 'polite' })));
 }
 
 function chosenText(product) {
@@ -683,16 +786,58 @@ function chosenText(product) {
   return t('med.chosenFree');
 }
 
+// Achtergrondinformatie bij het gekozen middel, uit de momentopname; bij
+// een generiek middel ook de producten uit de ingeladen naslag.
+function chosenInfo(product) {
+  const products = product.source === 'generic' ? app.productsOfGroup(product.generic_key) : [];
+  return backgroundInfo([
+    kv(t('medicines.field.substances'), substancesText(product.substances)),
+    kv(t('medicines.field.formRoute'), [product.form, product.route].filter(Boolean).join(' · ') || '–'),
+    product.strength ? kv(t('medicines.field.strength'), product.strength) : null,
+    product.registration ? kv(t('medicines.field.reg'), product.registration) : null,
+    kv(t('medicines.field.atc'), atcText({ atc: product.atc, atcName: product.atc_name })),
+    products.length ? kv(t('medicines.field.products') + ' (' + count(products.length) + ')', products.join('; ')) : null,
+    kv(t('medicines.field.source'), chosenText(product)),
+  ]);
+}
+
+function focusSearch() {
+  const input = document.getElementById('medicine-search');
+  if (input) input.focus();
+}
+
+// Vrije tekst vervangt het gekozen middel; een voorgevulde eenheid hoorde
+// bij dat middel en gaat mee weg, een zelf gekozen eenheid blijft.
+function startFree() {
+  ui.medFree = true;
+  ui.medProduct = null;
+  if (app.state.medForm.mode === 'new' && !ui.medUnitTouched) app.setWorkField('med-unit', '');
+  render();
+}
+
 function productGroup(saved) {
   const chosen = ui.medProduct || (saved ? saved.product : null);
   const err = errorOf('product') || errorOf('product.name');
   const pick = (p) => {
     ui.medProduct = productSnapshot(p, app.state.medicines.stand);
+    if (app.state.medForm.mode === 'new' && !ui.medUnitTouched) app.setWorkField('med-unit', unitForForm(p.form) || '');
     ui.medFree = false;
+    ui.medChange = false;
     ui.medicineQuery = '';
     ui.medicineOpen = null;
     render();
   };
+  if (chosen && !ui.medChange && !ui.medFree) {
+    return el('section', { class: 'card form-group' },
+      el('h3', {}, t('med.field.product')),
+      el('div', { class: 'chosen' }, el('span', { class: 'big' }, chosen.name),
+        chosen.opium || chosen.reason_required ? el('span', { class: 'flags' },
+          chosen.opium ? el('span', { class: 'pill warn' }, t('medicines.flag.opium')) : null,
+          chosen.reason_required ? el('span', { class: 'pill warn' }, t('medicines.flag.reason')) : null) : null),
+      chosen.source === 'free' ? null : chosenInfo(chosen),
+      err ? el('p', { class: 'hint error' }, err) : null,
+      button(t('med.changeProduct'), () => { ui.medChange = true; render(); focusSearch(); }, 'secondary small'));
+  }
   let search;
   if (ui.medFree) {
     search = medInput('free', t('med.field.freeName'), {}, { required: true, errorKey: 'product.name', hint: t('med.freeHint') });
@@ -708,7 +853,6 @@ function productGroup(saved) {
       segmented(MEDICINE_MODES, ui.medicineMode, (mode) => { ui.medicineMode = mode; ui.medicineOpen = null; render(); }, t('medicines.mode.label')),
       medicineResults(pick),
       ui.medicineMode === 'generic' && ui.medicineQuery.trim() ? el('p', { class: 'hint' }, t('medicines.genericHint')) : null,
-      el('p', { class: 'hint' }, t('medicines.derived', { stand: standText(app.state.medicines.stand) })),
     ];
   } else {
     search = el('p', { class: 'hint' }, app.state.medicinesStatus === 'loading' ? t('common.busy') : t('medicines.noneHere'));
@@ -720,7 +864,7 @@ function productGroup(saved) {
       el('span', { class: 'big' }, chosen.name)) : null,
     search,
     err ? el('p', { class: 'hint error' }, err) : null,
-    ui.medFree ? null : button(t('med.freeStart'), () => { ui.medFree = true; render(); }, 'link'));
+    ui.medFree ? null : button(t('med.freeStart'), startFree, 'link'));
 }
 
 function episodeGroup(start, allowNew) {
@@ -732,9 +876,9 @@ function episodeGroup(start, allowNew) {
   const icpcErr = errorOf('icpc_code');
   return el('section', { class: 'card form-group' },
     el('h3', {}, t('med.field.episodeTitle')),
-    medSelect('episode_id', t('med.field.episode') + ' ' + t('patient.required'), start,
+    medSelect('episode_id', null, start,
       [['', t('med.episodeChoose')]].concat(eps.map((it) => [it.id, it.data.icpc_code + ' · ' + it.data.name]), allowNew ? [['icpc', t('med.episodeIcpc')]] : []),
-      { onchange: render }),
+      { onchange: render, aria: t('med.field.episode') + ' ' + t('patient.required') }),
     choice === 'icpc' ? [
       table ? [
         el('label', { for: 'med-icpc-q' }, t('med.icpcSearch')),
@@ -949,6 +1093,7 @@ export function agreementFormScreen() {
       : productGroup(saved ? saved.data : null),
     form.mode === 'correct' && group && group.chain.length > 1 && app.canCorrectProduct(saved.id) ? el('p', { class: 'hint' }, t('med.productAllSteps')) : null,
     doseGroup(start),
+    form.mode === 'change' ? null : episodeGroup(start, form.mode === 'new'),
     el('section', { class: 'card form-group' },
       el('h3', {}, t('med.dates')),
       dateField(start, t('med.field.start')),
@@ -958,7 +1103,6 @@ export function agreementFormScreen() {
         extra: form.mode === 'change' ? { onchange: (event) => { app.setWorkField('med-end_date', event.target.value); render(); } } : {},
       }),
       form.mode === 'change' && saved.data.start_date > today ? el('p', { class: 'hint' }, t('med.stepWas', { date: formatDate(saved.data.start_date) })) : null),
-    form.mode === 'change' ? null : episodeGroup(start, form.mode === 'new'),
     form.mode === 'change' && movesFirstStep(group, form, start) ? el('p', { class: 'note' }, t('med.firstStepMoved'))
       : form.mode === 'change' || (saved && saved.data.previous_id) ? el('section', { class: 'card form-group' }, el('h3', {}, t('med.field.reason')), reasonField(start)) : null,
     form.mode === 'change' ? chainPart(group, form, start) : null,
@@ -967,7 +1111,11 @@ export function agreementFormScreen() {
   queueMicrotask(updatePreview);
   return page({
     head: patientHeader(t(FORM_TITLE[form.mode]), backLink(form.treatmentId ? t('med.treatment') : t('nav.medication'), toTreatment)),
-    body: editForm(() => save(), groups, toTreatment, withPrescription),
+    body: [
+      editForm(() => save(), groups, toTreatment, withPrescription),
+      form.mode !== 'change' && app.state.medicines && !ui.medFree
+        ? el('p', { class: 'hint source-note' }, t('medicines.derived', { stand: standText(app.state.medicines.stand) })) : null,
+    ],
     navbar: true,
   });
 }

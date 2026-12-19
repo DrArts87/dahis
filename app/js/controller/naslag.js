@@ -129,10 +129,13 @@ export class NaslagPart {
   }
 
   // `mode`: 'product' (elk product) of 'generic' (één regel per stof,
-  // sterkte, vorm en weg).
+  // sterkte, vorm en weg, de vaakst voorgeschreven eerst). Alleen in
+  // Generiek telt de voorkeur van de voorschrijver mee.
   searchMedicines(query, limit, mode = 'product') {
     if (!this.medicineTable) return { total: 0, items: [] };
-    return mode === 'generic' ? this.medicineTable.searchGeneric(query, limit) : this.medicineTable.search(query, limit);
+    return mode === 'generic'
+      ? this.medicineTable.searchGeneric(query, limit, this.state.prescribeCounts)
+      : this.medicineTable.search(query, limit);
   }
 
   // Meting op de ingeladen naslag: openen (lezen en opbouwen) en zoeken.

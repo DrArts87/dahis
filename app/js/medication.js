@@ -22,6 +22,7 @@ import { t } from './i18n.js';
 import { CURRENT, codes, entry, text as naslagText } from './naslag.js';
 import {
   own, isDataObject as isObject, readText, readDate, readRef, readAmount, readWhole, readVersion, addDays, daysBetween, formatAmount,
+  isDateInRange,
 } from './fields.js';
 import { PATIENT_FIELDS, surname, initialsOf } from './patient.js';
 import { PRESCRIBER_KEYS } from './prescriber.js';
@@ -75,6 +76,30 @@ export function unitText(code, version, many = false) {
 export function unitCountable(code, version) {
   const u = entry('unit', code, version);
   return Boolean(u && u.gstd && u.factor);
+}
+
+// Voorgevulde doseereenheid uit de farmaceutische vorm van de naslag. Alleen
+// vormen met één voor de hand liggende eenheid; bij inhalatie, injectie of
+// poeder hangt de eenheid van het middel af, ook als de vorm een ander woord
+// uit de lijst bevat (inhalatiepoeder in capsule, gel voor injectie): dan
+// blijft het vak leeg. Strooipoeder is de afgesproken uitzondering. De
+// eerste treffer wint: een bruistablet is geen tablet, een oogdruppel geen
+// druppel.
+export const FORM_NO_UNIT = Object.freeze(['inhalat', 'injectie', 'poeder']);
+export const FORM_UNITS = Object.freeze([
+  ['strooipoeder', 'CS'], ['bruistablet', 'BR'], ['oogdruppel', 'OG'], ['druppel', 'DR'], ['tablet', 'T'], ['capsule', 'C'],
+  ['dragee', 'D'], ['zetpil', 'S'], ['ovule', 'OV'], ['klysma', 'KL'], ['pleister', 'PL'], ['kauwgom', 'KW'],
+  ['zalf', 'ZA'], ['crème', 'CR'], ['creme', 'CR'], ['gel', 'GE'], ['lotion', 'LO'], ['shampoo', 'SH'],
+  ['drank', 'ML'], ['stroop', 'ML'], ['neusspray', 'VU'],
+]);
+
+export function unitForForm(form, version = UNIT_VERSION) {
+  if (typeof form !== 'string') return null;
+  const lower = form.toLowerCase();
+  const first = FORM_UNITS.find(([word]) => lower.includes(word));
+  const hit = first && first[0] === 'strooipoeder' ? first
+    : FORM_NO_UNIT.some((word) => lower.includes(word)) ? null : first;
+  return hit && unitText(hit[1], version) ? hit[1] : null;
 }
 
 // --- Velden ---------------------------------------------------------------------------
@@ -1185,4 +1210,43 @@ export function shortages(group, after, items) {
 export function startAhead(startDate, today) {
   const days = daysBetween(today, startDate);
   return days > 0 ? { date: startDate, days } : null;
+}
+
+// --- Vaak voorgeschreven ----------------------------------------------------------------
+
+// Eén record per installatie, zoals de teller van de patiëntnummers:
+// {groups: {sleutel: {n, last}}}. De sleutel komt uit countKeyOf
+// (medicines.js); er staat niets van een patiënt in. Bijgewerkt in dezelfde
+// transactie als een nieuwe behandeling; gaat mee in de back-up.
+export const PRESCRIBE_COUNT_KIND = 'prescribe_count';
+export const PRESCRIBE_COUNT_SCHEMA = 1;
+const COUNT_KEY_MAX = 1200;
+const COUNT_MAX = 1000000;
+
+// "__proto__" als gewone sleutel zou bij toewijzen het prototype zetten.
+function isCountKey(key) {
+  return typeof key === 'string' && key.length > 0 && key.length <= COUNT_KEY_MAX && key !== '__proto__';
+}
+
+function isCount(v) {
+  return isObject(v) && Number.isSafeInteger(v.n) && v.n >= 1 && v.n <= COUNT_MAX && isDateInRange(v.last);
+}
+
+// De geldige tellingen uit de opslag; een ongeldige of onbekende waarde
+// valt weg, een ontbrekend record geeft geen tellingen.
+export function readPrescribeCounts(data) {
+  const out = {};
+  const groups = isObject(data) && isObject(data.groups) ? data.groups : {};
+  for (const key of Object.keys(groups)) {
+    if (isCountKey(key) && isCount(groups[key])) out[key] = { n: groups[key].n, last: groups[key].last };
+  }
+  return out;
+}
+
+// Nieuwe tellingen met één voorschrift erbij; zonder sleutel (vrije tekst)
+// null: er verandert niets.
+export function withPrescribed(counts, key, date) {
+  if (!isCountKey(key)) return null;
+  const was = own(counts, key);
+  return Object.assign({}, counts, { [key]: { n: Math.min(COUNT_MAX, (was ? was.n : 0) + 1), last: date } });
 }

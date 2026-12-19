@@ -169,7 +169,8 @@ function formKey() {
 function render() {
   if (app.state.view === 'locked') {
     quietUpdateCheck();
-    ui.medicineMode = 'generic';   // de keuze Generiek | Fabrikant geldt tot vergrendelen
+    ui.medicineMode = 'generic';   // de keuze Generiek | Product geldt tot vergrendelen
+    ui.countsConfirm = false;
   }
   if (!printAllowed()) allowPrint(false);
   const focused = document.activeElement && document.activeElement.id;

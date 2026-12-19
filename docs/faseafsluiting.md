@@ -47,6 +47,9 @@ ziet. De eerste refactorstap was het
 | De einddatum van een stap en waarom | `app/js/medication.js` (`lastUseDay`, `endReason`: *tijdelijk*, *stopdatum* of *wijziging*) |
 | Generieke middelen in de naslag: naam, groep en momentopname | `app/js/medicines.js` (`genericName`, `substancePairs`, `genericStrength`, `genericOf`, `productSnapshot`; de groep uit paren van stof en sterkte; andere namen in `SUBSTANCE_SYNONYMS`); hetzelfde middel in een behandeling met `sameProduct` (`medication.js`) |
 | Een dosering keuren zoals opslaan dat doet (ook voor de voorvertoning) | `app/js/medication.js` (`checkDose`) |
+| Vaak voorgeschreven: sleutel, telling en volgorde | `countKeyOf` en `countOf` in `app/js/medicines.js` (de sleutel is de groep van de regel in *Generiek*; `searchGeneric` sorteert erop); `readPrescribeCounts` en `withPrescribed` in `app/js/medication.js` |
+| Voorgevulde doseereenheid uit de vorm | `FORM_UNITS` en `unitForForm` in `app/js/medication.js` |
+| Een keuze uit een paar knoppen (Generiek of Product, 1–4 of n, daags of per week) | `segmented` in `app/js/views/common.js` (`plain` voor getallen, `error` voor een foutmelding) |
 | Tekst binnen het vak | één regel `overflow-wrap: anywhere` op `body` in `app/css/app.css`; keuzelijsten korten af met "…" |
 | Grenzen in teksten | constanten als parameter in de tekst (`TEXT_LIMITS` in `views/common.js`) |
 | Regels in Python én JavaScript | gedeelde testgevallen in `tests/fixtures/regels.json` |

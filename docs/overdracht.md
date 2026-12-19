@@ -13,7 +13,7 @@ van elke taak. Wat er eerder is gebouwd, staat in de
 | 1 Fundament ([plan](plans/2026-11-25-fase-1-fundament.md)) | Klaar: **alpha geaccepteerd** (2026-11-26, 0.3.1) |
 | Vervolgstappen A–D2 ([vervolgplan](plans/2026-11-26-vervolgplan.md)) | Klaar |
 | 2 Patiëntenbestand (E0–E6, [plan](plans/2026-11-26-fase-2-patientenbestand.md)) | Klaar; formaat 1 **vastgesteld** (2026-12-12) |
-| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), drie refactorstappen (0.9.2–0.9.4), F3 medicatieoverzicht en afspraken (0.9.5) en F3b kleine punten uit de proef (0.9.6) klaar, uitgebracht en getest. F4 recept (0.9.7) klaar en uitgebracht. F4b gegevens en keten gebouwd op `feat/f4b-gegevens-keten` (T0–T6; nog geen PR). Volgende: F4b afronden (T8, zonder release), daarna F4c; F4b en F4c samen in 0.9.8 met één volledige testronde |
+| 3 Medicatie en recepten ([plan](plans/2026-12-12-fase-3-medicatie.md), #54) | **Bezig**: F0, F1 (0.9.0), F2 (0.9.1), drie refactorstappen (0.9.2–0.9.4), F3 medicatieoverzicht en afspraken (0.9.5) en F3b kleine punten uit de proef (0.9.6) klaar, uitgebracht en getest. F4 recept (0.9.7) klaar en uitgebracht. F4b gegevens en keten gemerged (PR #146, zonder release). F4c sneller voorschrijven gebouwd op `feat/f4c-voorschrijven-sneller` (T0–T5). Volgende: F4c afronden en de PR, daarna F4b en F4c samen in 0.9.8 met één volledige testronde |
 
 **Live**: release `v0.9.7` op `https://drarts87.github.io/dahis/` (de codehash
 staat in de release op GitHub). Uit proef 0.9.7 kwam #142 (*Visiteprint* en
@@ -146,20 +146,19 @@ De afspraken staan in `CLAUDE.md`. Wat daar niet staat:
 
 ## Volgende stap
 
-1. **F4b** (gegevens en keten): gebouwd volgens plan
-   `docs/plans/2026-12-18-f4b-gegevens-en-keten.md`, T0–T6 op
-   `feat/f4b-gegevens-keten`. Nieuw in het formaat: `cancel_type`
-   (*geannuleerd* of *geschrapt*, MP9), `source: 'generic'` en
-   `generic_key`, en logdetail `chain` (formaat §6.3 en §8). Termen volgens
-   MP9: *Annuleren* (nog niet ingegaan), *Stoppen* (ingegaan), *Schrappen*
-   (ingegaan, zonder recept). Een stap in het Verloop is te kiezen; wijzigen
-   en annuleren vragen wat er met de stappen erna gebeurt. Nog te doen: T8
-   (controles, proefstappen zelf, canvas gelijk aan de code), daarna de PR.
-   **Geen release en geen proef op de telefoon na F4b** (wens gebruiker).
+1. **F4b** (gegevens en keten) is gemerged (PR #146): `cancel_type`,
+   `source: 'generic'` en `generic_key`, logdetail `chain`. Termen volgens
+   MP9: *Annuleren*, *Stoppen*, *Schrappen*. Geen eigen release.
 2. **F4c** (#127 ster, #129 één regel en het scherm na het kiezen, #130
-   compacter formulier): eerst de verwachtingen van de gebruiker, dan het
-   plan. Daarna één release **0.9.8** met F4b en F4c en een volledige
-   testronde (de conceptproef in het plan F4b gaat daarin op).
+   compacter formulier): gebouwd volgens plan
+   `docs/plans/2026-12-19-f4c-voorschrijven-sneller.md` op
+   `feat/f4c-voorschrijven-sneller`. Nieuw in het formaat: kind
+   `prescribe_count` (één per installatie, tellingen per groep in
+   *Generiek*) en logdetail `cleared` (*Tellingen wissen*). Formulier
+   variant A: knoppen 1–4·n voor aantal keer en per keer, daags · per week ·
+   anders, de eenheid voorgevuld uit de vorm (`unitForForm`). Nog te doen:
+   canvas gelijk aan de code, de PR. Daarna één release **0.9.8** met F4b
+   en F4c en een volledige testronde.
 3. Daarna F5 (proef met een apotheker; U10 door de gebruiker), F5b
    **faseafsluiting fase 3** (0.9.9, [faseafsluiting](faseafsluiting.md))
    en F6 afronden (0.9.10, `Closes #54`). Los daarvan #144: het
@@ -182,10 +181,10 @@ Terugkerend en buiten fase 3:
   eerder; in de agenda), en de aanvulling op het DPIA-besluit voor #25
   (concept buiten de repository) invullen en ondertekenen.
 
-Open issues (2026-12-18):
+Open issues (2026-12-19):
 - #18 (biometrie, later), #30 (delen via het deelmenu), #33 (Recente apps,
   restrisico geaccepteerd);
-- F4b (sluiten bij de merge): #120, #128, #134, #136; F4c: #127, #129, #130;
+- F4c (sluiten bij de merge): #127, #129, #130;
 - uit de proeven, later: #122, #126, #132, #137 (adresboek apotheken), #138
   (tabbladen als vast onderdeel), #141 (receptblad: middelen verdelen op wat
   past), #142 (Visiteprint, medicatie op het scherm Dossier), #143

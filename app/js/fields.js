@@ -67,6 +67,9 @@ export const EARLIEST_DATE = '1900-01-01';
 
 // Bestaat de datum jjjj-mm-dd in de kalender?
 export function isCalendarDate(v) {
+  // Geen omzetting naar tekst: een object uit de opslag kan daarbij een fout
+  // geven, en een lijst met één datum zou als datum doorgaan.
+  if (typeof v !== 'string') return false;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (!m) return false;
   const y = Number(m[1]);
