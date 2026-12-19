@@ -158,6 +158,21 @@ test('sterkte bij een combinatie: een gedeelde noemer geldt voor de hele reeks',
   assert.deepEqual(een, [[4000, 'IE', null], [40, 'mg', 'ml']], 'bij één stof geen gedeelde noemer');
 });
 
+test('sterkte bij een combinatie: de noemer telt niet als eigen sterkte, en "en" verbindt ook uitgeschreven sterktes', () => {
+  const parts = (name) => parseStrength(name, { combination: true }).parts.map((p) => [p.value, p.unit, p.per, p.perValue]);
+  assert.deepEqual(parts('Alfastof/Betastof Proef (30 mg)/5 ml drank'), [[30, 'mg', 'ml', 5]]);
+  assert.deepEqual(parts('Alfastof/Betastof Proef (10 mg + 20 mg)/5 ml drank'), [[10, 'mg', 'ml', 5], [20, 'mg', 'ml', 5]]);
+  assert.deepEqual(parts('Alfastof/Betastof Proef (10 mg en 20 mg)/ml drank'), [[10, 'mg', 'ml', 1], [20, 'mg', 'ml', 1]]);
+  const p = (name) => derive({ key: name, name, form: 'Drank', route: 'Oraal gebruik', substances: ['ALFASTOF', 'BETASTOF'], excipients: [] });
+  assert.equal(p('Alfastof/Betastof Proef (30 mg)/5 ml drank').genericName, null, 'één sterkte voor twee stoffen: eigen regel');
+  const plus = p('Alfastof/Betastof Proef (10 mg + 20 mg)/ml drank');
+  const en = p('Alfastof/Betastof Test (10 mg en 20 mg)/ml drank');
+  assert.equal(plus.genericName, 'Alfastof/betastof 10 mg/ml + 20 mg/ml drank');
+  const snap = (x) => { const out = productSnapshot(genericOf([x]), 'proef'); return [out.generic_key, out.name, out.strength]; };
+  assert.deepEqual(snap(en), snap(plus), 'dezelfde groep, naam en sterkte in de momentopname');
+  assert.equal(snap(plus)[2], '10 mg/ml + 20 mg/ml');
+});
+
 test('combinatie met een totale sterkte in de naam: alleen de sterkte per stof telt', () => {
   const p = (name) => derive({ key: name, name, form: 'Tablet', route: 'Oraal gebruik', substances: ['ALFASTOF', 'BETASTOF'], excipients: [] });
   const met = p('Alfastof/Betastof Proef 125 mg, tabletten 100/25 mg');

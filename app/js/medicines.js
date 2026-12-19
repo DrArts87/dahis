@@ -23,7 +23,7 @@ export const MEDICATION_KEY = 'medication';
 export const NASLAG_FORMAT_VERSION = 1;
 // Ophogen als derive() iets anders afleidt: een ingelezen bestand wordt dan
 // bij het openen opnieuw afgeleid, zonder dat de gebruiker het opnieuw kiest.
-export const DERIVE_VERSION = 3;
+export const DERIVE_VERSION = 4;
 export const MAX_CSV_CHARS = 64 * 1024 * 1024;
 const MAX_PRODUCTS = 100000;
 
@@ -111,8 +111,9 @@ const NUM = '(?<![\\d.,])' + SERIES + NUMBER;
 const PER_UNIT = '(ml|g|dosis|l)(?![a-z])';
 const PER = '(?:(?:\\s*\\/\\s*|\\s+per\\s+)(?:' + NUMBER + ')?\\s*' + PER_UNIT + ')?';
 const STRENGTH_RE = new RegExp(NUM + '\\s*' + UNIT + '(?![a-zµ])' + PER, 'gi');
-// Tussen twee sterktes van één reeks ("0,5 mg/2,5 mg", "60 mg + 7,5 mg").
-const SERIES_GAP = /^\s*[/+]\s*$/;
+// Tussen twee sterktes van één reeks ("0,5 mg/2,5 mg", "60 mg + 7,5 mg",
+// "10 mg en 20 mg").
+const SERIES_GAP = /^\s*(?:[/+]|en)\s*$/i;
 // Een gedeelde noemer na een haakje: "(60 mg + 7,5 mg)/ml".
 const PER_AFTER = new RegExp('^\\s*\\)\\s*(?:\\/\\s*|per\\s+)(?:' + NUMBER + ')?\\s*' + PER_UNIT, 'i');
 
@@ -165,9 +166,11 @@ export function parseStrength(name, { combination = false } = {}) {
   }
   // Alleen bij een combinatie: bij één stof is "4000 IE/40 mg/0,4 ml"
   // dezelfde hoeveelheid op twee manieren, met één noemer.
+  const denominators = [];
   for (const s of combination ? series : []) {
     const after = text.slice(s.end).match(PER_AFTER);
     if (after) {
+      denominators.push([s.end, s.end + after[0].length]);
       s.end += after[0].length;
       if (text[s.start - 1] === '(') s.start -= 1;
       for (const part of s.parts) Object.assign(part, { per: after[2].toLowerCase(), perValue: after[1] ? numberOf(after[1]) : 1 });
@@ -175,6 +178,10 @@ export function parseStrength(name, { combination = false } = {}) {
     const last = s.parts[s.parts.length - 1];
     if (last.per) for (const part of s.parts) if (!part.per) Object.assign(part, { per: last.per, perValue: last.perValue });
   }
+  // De noemer is geen eigen sterkte: "(30 mg)/5 ml" leest "5 ml" anders ook
+  // als hoeveelheid.
+  const inDenominator = (s) => denominators.some(([from, to]) => s.start >= from && s.start < to);
+  for (let i = series.length - 1; i >= 0; i--) if (inDenominator(series[i])) series.splice(i, 1);
   for (const s of series) s.text = text.slice(s.start, s.end).replace(/\s+/g, ' ').trim();
   const parts = series.flatMap((s) => s.parts);
   if (!parts.length) return { text: null, parts, series: [] };

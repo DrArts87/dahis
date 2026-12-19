@@ -431,13 +431,17 @@ generieke naam: een eigen regel onder de productnaam. Gemeten op het
 CBG-bestand van 2026-12-19: vóór de aanpassing 218 combinatieproducten met
 een generieke naam waarin een sterkte ontbrak, erna 0; de beoordeling
 Opiumwet en reden verplicht verandert bij geen enkel product.
-`DERIVE_VERSION` 3.
+`DERIVE_VERSION` 3 (na de herreview 4).
 
 Ook bij een combinatie (alleen daar):
 - een noemer achter de laatste sterkte geldt voor de hele reeks
   ("0,5/2,5 mg per 2,5 ml", "(60 mg + 7,5 mg)/ml", "1 en 5 mg/ml",
   "250 microgram / 10 microgram / dosis"); de generieke sterkte wordt dan
   "20 mg/ml + 5 mg/ml";
+- de noemer na een haakje is geen eigen sterkte ("(30 mg)/5 ml" is één
+  sterkte), en "en" verbindt ook uitgeschreven sterktes ("(10 mg en 20 mg)/ml"
+  is gelijk aan "(10 mg + 20 mg)/ml"). Na de herreview (R6, R7);
+  `DERIVE_VERSION` 4, geen verschil op het CBG-bestand van 2026-12-19;
 - noemt de naam ook een totale sterkte ("125 mg, tabletten 100/25 mg"),
   dan telt de reeks met één sterkte per stof; staat alleen de totale
   sterkte in de naam, dan een eigen regel.
