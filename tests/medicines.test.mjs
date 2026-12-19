@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import {
   parseCbgCsv, buildDocument, refreshDocument, validDocument, MedicineTable, MedicineError, parseStrength,
   doseMgOf, opiumAssessment, cbgDate, statusCodes, sha256Hex, CBG_COLUMNS, derive,
-  strengthLabel, genericName, substancesInNameOrder, DERIVE_VERSION, genericOf, productSnapshot,
+  strengthLabel, genericName, substancesInNameOrder, SUBSTANCE_SYNONYMS, DERIVE_VERSION, genericOf, productSnapshot,
 } from '../app/js/medicines.js';
 import { LISTS_VERSION } from '../app/js/wetlijsten.js';
+import { sameProduct } from '../app/js/medication.js';
 import { TEST_PRODUCTS, testCsv, testCsvRow } from './helpers/geneesmiddelen.mjs';
 
 function doc() {
@@ -133,6 +134,63 @@ test('sterkte in één schrijfwijze', () => {
   assert.equal(label('Proef 100 internationale eenheden/ml'), '100 IE/ml');
 });
 
+test('sterkte bij een combinatie: de eenheid achter het laatste getal geldt voor elk getal', () => {
+  const parts = (name) => parseStrength(name).parts.map((p) => [p.value, p.unit, p.per]);
+  assert.deepEqual(parts('Alfastof/Betastof Proef 50/12,5 mg, tabletten'), [[50, 'mg', null], [12.5, 'mg', null]]);
+  assert.deepEqual(parts('Alfastof/Betastof Proef 0,02/0,075 mg'), [[0.02, 'mg', null], [0.075, 'mg', null]]);
+  assert.deepEqual(parts('Alfastof/Betastof Proef 20/5 mg/ml oogdruppels'), [[20, 'mg', 'ml'], [5, 'mg', 'ml']], 'ook per ml');
+  assert.deepEqual(parts('Alfastof/Betastof Proef 25 + 25 mg/g crème'), [[25, 'mg', 'g'], [25, 'mg', 'g']]);
+  assert.deepEqual(parts('Alfastof/Betastof Proef 4 g/0,5 g poeder'), [[4, 'g', null], [0.5, 'g', null]], 'g per g is geen concentratie');
+  assert.equal(parseStrength('Alfastof/Betastof Proef 50/12,5 mg, tabletten').text, '50/12,5 mg');
+  assert.deepEqual(parts('Proefstof 0,5 mg/2 ml injectie'), [[0.5, 'mg', 'ml']], 'een concentratie blijft één sterkte');
+  assert.deepEqual(parts('Proefstof Proef 3 mg 24+4 tabletten'), [[3, 'mg', null]], 'getallen zonder eenheid erna tellen niet');
+});
+
+test('sterkte bij een combinatie: een gedeelde noemer geldt voor de hele reeks', () => {
+  const parts = (name) => parseStrength(name, { combination: true }).parts.map((p) => [p.value, p.unit, p.per, p.perValue]);
+  assert.deepEqual(parts('Alfastof/Betastof Proef 0,5/2,5 mg per 2,5 ml, verneveloplossing'), [[0.5, 'mg', 'ml', 2.5], [2.5, 'mg', 'ml', 2.5]]);
+  assert.deepEqual(parts('Alfastof/Betastof Proef 0,5 mg/2,5 mg per 2,5 ml'), [[0.5, 'mg', 'ml', 2.5], [2.5, 'mg', 'ml', 2.5]]);
+  assert.deepEqual(parts('Proefcombi (60 mg + 7,5 mg)/ml oplossing'), [[60, 'mg', 'ml', 1], [7.5, 'mg', 'ml', 1]]);
+  assert.equal(parseStrength('Proefcombi (60 mg + 7,5 mg)/ml oplossing', { combination: true }).text, '(60 mg + 7,5 mg)/ml');
+  assert.deepEqual(parts('Proefcombi 1 en 5 mg/ml oogdruppels'), [[1, 'mg', 'ml', 1], [5, 'mg', 'ml', 1]]);
+  assert.deepEqual(parts('Proefcombi 250 microgram / 10 microgram / dosis aërosol'), [[250, 'microgram', 'dosis', 1], [10, 'microgram', 'dosis', 1]]);
+  const een = parseStrength('Proefstof 4000 IE/40 mg/0,4 ml oplossing').parts.map((p) => [p.value, p.unit, p.per]);
+  assert.deepEqual(een, [[4000, 'IE', null], [40, 'mg', 'ml']], 'bij één stof geen gedeelde noemer');
+});
+
+test('combinatie met een totale sterkte in de naam: alleen de sterkte per stof telt', () => {
+  const p = (name) => derive({ key: name, name, form: 'Tablet', route: 'Oraal gebruik', substances: ['ALFASTOF', 'BETASTOF'], excipients: [] });
+  const met = p('Alfastof/Betastof Proef 125 mg, tabletten 100/25 mg');
+  assert.equal(met.genericName, 'Alfastof/betastof 100 mg/25 mg tablet');
+  assert.equal(met.strength, '100/25 mg');
+  assert.equal(met.group, p('Alfastof/Betastof Test 100 mg/25 mg, tabletten').group);
+  assert.equal(p('Alfastof/Betastof Proef 125 mg, tabletten').genericName, null, 'alleen de totale sterkte: eigen regel');
+});
+
+test('andere namen voor een stof: in de productnaam en in de stoflijst', () => {
+  const p = (name, subs) => derive({ key: name, name, form: 'Tablet', route: 'Oraal gebruik', substances: subs, excipients: [] });
+  const hct = p('Proefsartan/HCT Proef 40/12,5 mg, tabletten', ['HYDROCHLOORTHIAZIDE', 'PROEFSARTAN']);
+  assert.equal(hct.genericName, 'Proefsartan/hydrochloorthiazide 40 mg/12,5 mg tablet');
+  assert.equal(hct.group, p('Proefsartan/Hydrochloorthiazide Test 40 mg/12,5 mg, tabletten', ['HYDROCHLOORTHIAZIDE', 'PROEFSARTAN']).group);
+  const clav = p('Proefcilline/Clavulaanzuur Proef 500 mg/125 mg, tabletten', ['PROEFCILLINE 3-WATER', 'KALIUMCLAVULANAAT']);
+  assert.equal(clav.genericName, 'Proefcilline 3-water/clavulaanzuur 500 mg/125 mg tablet');
+  const vitc = p('Proefstof/Vitamine C Proef 500/50 mg, tabletten', ['ASCORBINEZUUR (E 300)', 'PROEFSTOF']);
+  assert.equal(vitc.genericName, 'Proefstof/vitamine C 500 mg/50 mg tablet', 'de andere naam houdt haar hoofdletter');
+  const alen = (form) => p('Alendroninezuur Proef 70 mg, tabletten', [form]);
+  assert.equal(alen('NATRIUMALENDRONAAT 3-WATER').genericName, 'Alendroninezuur 70 mg tablet');
+  assert.equal(alen('NATRIUMALENDRONAAT 3-WATER').group, alen('NATRIUMALENDRONAAT 1-WATER').group, 'twee vormen, één groep');
+  assert.equal(p('Kaliumlosartan/HCT Proef 50/12,5 mg', ['HYDROCHLOORTHIAZIDE', 'LOSARTAN KALIUM']).genericName, 'Losartan/hydrochloorthiazide 50 mg/12,5 mg tablet', 'kalium noemt een voorschrijver niet');
+  const vitD = p('Proefvit Vitamine D3 Proef 800 IE, tabletten', ['CHOLECALCIFEROL', 'CHOLECALCIFEROL CONCENTRAAT, POEDERVORM']);
+  assert.equal(vitD.genericName, 'Vitamine D 800 IE tablet', 'twee vormen van dezelfde stof: één stof');
+  assert.equal(vitD.group, p('Cholecalciferol Proef 800 IE, tabletten', ['CHOLECALCIFEROL']).group);
+  assert.equal(p('Calcium/Vitamine D3 Proef 1000 mg/880 IE, kauwtabletten', ['CALCIUMCARBONAAT (E 170)', 'CHOLECALCIFEROL', 'CHOLECALCIFEROL CONCENTRAAT, POEDERVORM']).genericName,
+    'Calciumcarbonaat (e 170)/vitamine D 1000 mg/880 IE tablet');
+  assert.equal(p('Ergocalciferol Proef 400 IE, tabletten', ['ERGOCALCIFEROL']).genericName, 'Ergocalciferol 400 IE tablet', 'D2 blijft apart');
+  assert.equal(p('Proefmix 30 100 E/ml', ['INSULINE HUMAAN', 'INSULINE ISOFAAN, HUMAAN']).genericName, null, 'een mengsel is geen tweede vorm van één stof');
+  assert.equal(hct.opium, false);
+  for (const s of SUBSTANCE_SYNONYMS) assert.equal(s.substances.every((x) => x === x.toLowerCase()), true, s.name);
+});
+
 test('generieke naam: stof, sterkte en vorm zonder fabrikant', () => {
   const p = (name, subs, form = 'Tablet') => derive({ key: name, name, form, substances: subs, excipients: [] });
   assert.equal(p('Proefstof Alfa 500 mg, tabletten', ['PROEFSTOF']).genericName, 'Proefstof 500 mg tablet');
@@ -146,6 +204,29 @@ test('generieke naam: stof, sterkte en vorm zonder fabrikant', () => {
   const lang = p('Proefstof/anderestof/derdestof Lang 100 mg/200 mg/300 mg', ['PROEFSTOFHYDROCHLORIDEMONOHYDRAAT', 'ANDERESTOFNATRIUM', 'DERDESTOFDIHYDRAAT']);
   assert.equal(lang.genericName, 'Proefstofhydrochloridemonohydraat/anderestofnatrium/derdestofdihydraat 100 mg/200 mg/300 mg tablet');
   assert.equal(genericName({ name: 'Proef 5 mg', substances: [], strengths: [{ value: 5, unit: 'mg' }] }), null, 'zonder stof');
+});
+
+test('combinatie: elke stof met haar eigen sterkte, in de naam en in de groep', () => {
+  const p = (key, name, subs) => derive({ key, name, form: 'Tablet', route: 'Oraal gebruik', substances: subs, excipients: [] });
+  const a = p('1', 'Alfastof/Betastof Proef 10 mg/20 mg, tabletten', ['BETASTOF', 'ALFASTOF']);
+  const b = p('2', 'Betastof/Alfastof Proef 10 mg/20 mg, tabletten', ['ALFASTOF', 'BETASTOF']);
+  const c = p('3', 'Betastof/Alfastof Test 20 mg/10 mg, tabletten', ['ALFASTOF', 'BETASTOF']);
+  const d = p('4', 'Alfastof/Betastof Test 10/20 mg, tabletten', ['ALFASTOF', 'BETASTOF']);
+  assert.notEqual(a.group, b.group, 'alleen de stoffen omgedraaid: een ander middel');
+  assert.equal(a.group, c.group, 'stof en sterkte samen omgedraaid: hetzelfde middel');
+  assert.equal(a.group, d.group, '10/20 mg is 10 mg/20 mg');
+  assert.equal(d.genericName, 'Alfastof/betastof 10 mg/20 mg tablet');
+  const t = new MedicineTable({ products: [a, b, c, d] });
+  assert.equal(t.searchGeneric('betastof').items.length, 2);
+  const snap = (x) => productSnapshot(x, '2026-12-08');
+  assert.equal(sameProduct(snap(a), snap(c)), true);
+  assert.equal(sameProduct(snap(a), snap(b)), false);
+  assert.equal(snap(d).name, 'Alfastof/Betastof Test 10/20 mg, tabletten');
+  assert.equal(snap(t.generic(a.group)).name, 'Alfastof/betastof 10 mg/20 mg tablet');
+  assert.equal(snap(t.generic(a.group)).strength, '10 mg/20 mg');
+  const kort = p('5', 'Alfastof/Betastof Proef 20 mg, tabletten', ['ALFASTOF', 'BETASTOF']);
+  assert.equal(kort.genericName, null, 'niet voor elke stof een sterkte: eigen regel onder de productnaam');
+  assert.equal(kort.group.startsWith('product|'), true);
 });
 
 test('groepen: dezelfde stof, vorm en sterkte samen; zonder sterkte per product', () => {

@@ -518,6 +518,8 @@ function cancelConfirm(group, today) {
     el('h3', { id: 'med-cancel-title' }, t(erase ? k('med.eraseTitle') : k('med.annulTitle'), { dose: entryText(target) })),
     el('p', {}, t(erase ? k('med.eraseHint') : k('med.annulHint'), { from: formatDate(target.from) })),
     choices,
+    plan.cancel.length > 1 && !plan.choices.length
+      ? el('p', { class: 'note' }, t('med.cancelStopToo', { date: formatDate(plan.cancel[plan.cancel.length - 1].from) })) : null,
     plan.stopAt ? reasonField({}) : null,
     plan.needs ? null : plan.choices.length ? previewChain(group, plan, null) : shortageNotes(group, chainAfterPlan(group, plan)),
     el('p', { class: 'hint' }, t('med.cancelKept')),
@@ -858,6 +860,15 @@ function previewChain(group, plan, newData) {
   return [el('h3', {}, t('med.previewTitle')), shortageNotes(group, after), el('section', { class: 'card' }, el('ul', { class: 'list dossier history preview' }, rows, gone))];
 }
 
+// Wordt de gekozen eerste stap verplaatst? Dan wordt de nieuwe stap de
+// eerste afspraak van de behandeling, en die heeft geen reden van wijzigen.
+function movesFirstStep(group, form, start) {
+  const date = medField('start_date', start);
+  if (!group || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const plan = app.shiftPlan(group, { type: 'change', targetId: form.agreementId, startDate: date, place: medField('place', {}) || null });
+  return !plan.error && plan.place === 'replace' && !plan.previous;
+}
+
 // Wijzigen in de keten: verplaatsen of invoegen, wat er met de stappen
 // hierna gebeurt, hoe het wordt, en de bevestiging van wat geannuleerd wordt.
 function chainPart(group, form, start) {
@@ -873,7 +884,7 @@ function chainPart(group, form, start) {
   const parts = [];
   if (plan.places.length > 1) {
     parts.push(choiceGroup('place', t('med.placeTitle'), [
-      ['replace', k('med.place.replace'), t('med.place.replaceHint', { date: formatDate(target.from) })],
+      ['replace', k('med.place.replace'), target === group.chain[0] ? t('med.place.replaceFirstHint', { date: formatDate(target.from) }) : t('med.place.replaceHint', { date: formatDate(target.from) })],
       ['insert', k('med.place.insert'), t('med.place.insertHint', { dose: entryText(target) })],
     ], medField('place', {})));
   }
@@ -887,7 +898,7 @@ function chainPart(group, form, start) {
   }
   if (plan.needs) return el('section', { class: 'card form-group' }, parts);
   const confirm = plan.cancel.filter((e) => e.id !== form.agreementId || plan.place !== 'replace');
-  const newData = { treatment_id: group.treatmentId, previous_id: plan.previous.id, start_date: date, end_date: /^\d{4}-\d{2}-\d{2}$/.test(end) ? end : undefined };
+  const newData = { treatment_id: group.treatmentId, previous_id: plan.previous ? plan.previous.id : undefined, start_date: date, end_date: /^\d{4}-\d{2}-\d{2}$/.test(end) ? end : undefined };
   return [
     parts.length ? el('section', { class: 'card form-group' }, parts) : null,
     group.chain.length > 1 || plan.cancel.length ? previewChain(group, plan, newData) : null,
@@ -948,7 +959,8 @@ export function agreementFormScreen() {
       }),
       form.mode === 'change' && saved.data.start_date > today ? el('p', { class: 'hint' }, t('med.stepWas', { date: formatDate(saved.data.start_date) })) : null),
     form.mode === 'change' ? null : episodeGroup(start, form.mode === 'new'),
-    form.mode === 'change' || (saved && saved.data.previous_id) ? el('section', { class: 'card form-group' }, el('h3', {}, t('med.field.reason')), reasonField(start)) : null,
+    form.mode === 'change' && movesFirstStep(group, form, start) ? el('p', { class: 'note' }, t('med.firstStepMoved'))
+      : form.mode === 'change' || (saved && saved.data.previous_id) ? el('section', { class: 'card form-group' }, el('h3', {}, t('med.field.reason')), reasonField(start)) : null,
     form.mode === 'change' ? chainPart(group, form, start) : null,
   ];
   // Na het tekenen: de zin bij de dosering.

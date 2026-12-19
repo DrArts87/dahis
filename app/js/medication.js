@@ -1048,13 +1048,15 @@ function changeShift(target, before, later, action, today, withRequest, none) {
   if (start < today) return none(ERR.beforeToday);
   const started = target.from <= today;
   let places;
-  if (started || !before) places = ['insert'];
+  if (started) places = ['insert'];
   else places = start > target.from ? ['replace', 'insert'] : ['replace'];
   const place = places.length === 1 ? places[0] : (places.includes(action.place) ? action.place : null);
   const base = { previous: null, cancel: [], updates: [], stopAt: null, places, choices: [], blocked: null, place, later: null, needs: null, error: null };
   if (!place) return Object.assign(base, { needs: 'place' });
+  // Verplaatsen van de eerste stap: de nieuwe stap wordt de eerste
+  // afspraak van de behandeling, zonder voorganger (previous null).
   const previous = place === 'replace' ? before : target;
-  if (place === 'replace' && start <= before.from) return none(ERR.stepAfterPrevious);
+  if (place === 'replace' && before && start <= before.from) return none(ERR.stepAfterPrevious);
   if (place === 'insert' && start < target.from) return none(ERR.beforePrevious);
   base.previous = previous;
   if (place === 'replace') base.cancel.push(target);
@@ -1097,6 +1099,13 @@ function changeShift(target, before, later, action, today, withRequest, none) {
 function cancelShift(target, before, later, action, today, withRequest, none) {
   const base = { previous: null, cancel: [target], updates: [], stopAt: null, places: [], choices: [], blocked: null, place: null, later: null, needs: null, error: null };
   if (!later.length) return base;
+  // Alleen een geplande stop hierna en geen stap ervoor: zonder de gekozen
+  // stap zou de stop de eerste afspraak worden, en dat kan niet. Hij gaat
+  // mee, zonder keuze.
+  if (!before && later.every((e) => e.stopped)) {
+    base.cancel.push(...later);
+    return base;
+  }
   const from = target.from > today ? target.from : today;
   const delta = daysBetween(later[0].from, from);
   const moving = delta ? later.filter((e) => withRequest(e.id)) : [];

@@ -815,9 +815,9 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
 
     // Wijzigen vóór een geplande wijziging.
     app.showMedication();
-    assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: '2027-04-01', reason_code: '5', confirm_start: '2027-04-01' }), 'wijziging gepland');
+    assert(await changeMed(app, b, 'change', { dose: doseTimes(2), start_date: '2027-04-01', reason_code: '5', place: 'insert', confirm_start: '2027-04-01' }), 'wijziging gepland');
     const plannedB = app.treatmentGroup(b).chain[app.treatmentGroup(b).chain.length - 1].id;
-    assert(await changeMed(app, b, 'change', { dose: doseTimes(3), start_date: '2027-03-20', reason_code: '5', confirm_start: '2027-03-20', later: 'annul', confirm_cancel: [plannedB] }), 'wijzigen ervoor');
+    assert(await changeMed(app, b, 'change', { dose: doseTimes(3), start_date: '2027-03-20', reason_code: '5', place: 'insert', confirm_start: '2027-03-20', later: 'annul', confirm_cancel: [plannedB] }), 'wijzigen ervoor');
     dev.setToday('2027-03-20');
     app.showTreatment(b);
     s = screenOf();
@@ -1340,7 +1340,7 @@ test('medicatie op het scherm: bevestigen hoort bij de datum, middel mee in alle
     // Nog niet begonnen, twee geplande afspraken: overzicht en scherm tonen de eerstvolgende.
     assert(await startMed(app, { product: MED_C, episode_id: episodeId, start_date: '2027-03-15', confirm_start: '2027-03-15' }), 'later starten');
     const c = treatmentIdOf(app, MED_C.name);
-    assert(await changeMed(app, c, 'change', { dose: doseTimes(3), start_date: '2027-03-25', reason_code: '5', confirm_start: '2027-03-25' }), 'wijziging later');
+    assert(await changeMed(app, c, 'change', { dose: doseTimes(3), start_date: '2027-03-25', reason_code: '5', place: 'insert', confirm_start: '2027-03-25' }), 'wijziging later');
     app.showMedication();
     has(shown(), MED_C.name + 'Gepland vanaf 15-03-2027' + doseText(doseTimes(1)), 'overzicht: de eerstvolgende');
     app.showTreatment(c);

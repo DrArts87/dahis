@@ -180,6 +180,9 @@ export class MedicationPart {
       return false;
     }
     const at = group.chain.findIndex((e) => e.id === target.id);
+    // Een nieuwe vraag begint zonder keuze: geen voorkeuze, ook niet de
+    // keuze of reden van een eerdere vraag over een andere stap.
+    this.dropWorkFields(['med-cancel_later', 'med-reason_code', 'med-reason_text']);
     this.set({ medEnd: { type, agreementId: target.id, ids: group.chain.slice(at).map((e) => e.id) }, medErrors: {} });
     this.say(null);
     return true;
@@ -409,10 +412,14 @@ export class MedicationPart {
     if (plan.error) return { errors: { start_date: plan.error } };
     if (plan.needs === 'place') return { errors: { place: MED_ERR.choosePlace } };
     if (plan.needs === 'later') return { errors: { later: MED_ERR.chooseLater } };
-    const prev = plan.previous.data;
+    // Zonder voorganger wordt de nieuwe stap de eerste afspraak: middel en
+    // episode van de verplaatste stap, en geen reden van wijzigen.
+    const first = !plan.previous;
+    const prev = first ? group.chain.find((e) => e.id === form.agreementId).data : plan.previous.data;
     const data = Object.assign(base, {
-      treatment_id: group.treatmentId, previous_id: plan.previous.id, episode_id: prev.episode_id, product: prev.product, start_date: startDate,
-    }, pick(src, ['reason_code', 'reason_text', 'note', 'dose', 'instructions', 'end_date']));
+      treatment_id: group.treatmentId, episode_id: prev.episode_id, product: prev.product, start_date: startDate,
+    }, first ? null : { previous_id: plan.previous.id },
+    pick(src, (first ? [] : ['reason_code', 'reason_text']).concat(['note', 'dose', 'instructions', 'end_date'])));
     const confirm = plan.cancel.filter((e) => e.id !== form.agreementId || plan.place !== 'replace');
     return { data, id: null, newId: V.uuid(), previous: plan.previous, cancel: plan.cancel, updates: plan.updates, confirm, episode: null };
   }

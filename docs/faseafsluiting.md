@@ -45,7 +45,7 @@ ziet. De eerste refactorstap was het
 | Een stap in de keten kiezen, wijzigen of annuleren en wat er met de stappen erna gebeurt | `app/js/medication.js` (`selectableStep`, `endActions` voor de knoppen *Annuleren*, *Stoppen* en *Schrappen*, `planShift` voor alle keuzes, `shiftedData` om een plan toe te passen, `chainAfterPlan` voor de keten na een plan, ook in de voorvertoning) |
 | Een recept bij een stap: is er een, welk, wat dekt het | `app/js/medication.js` (`hasRequest` voor alles wat met een recept niet meer mag, `firstRequestFor`, `lastRequestOf` per stap, `lastRequestFor` per behandeling, `compareRequests` voor de volgorde, `coveredUntil`, `shortages` voor de melding *mogelijk tekort*, `cancelledWithRequest` voor wat geannuleerd zichtbaar blijft) |
 | De einddatum van een stap en waarom | `app/js/medication.js` (`lastUseDay`, `endReason`: *tijdelijk*, *stopdatum* of *wijziging*) |
-| Generieke middelen in de naslag: naam, groep en momentopname | `app/js/medicines.js` (`genericName`, `genericOf`, `productSnapshot`); hetzelfde middel in een behandeling met `sameProduct` (`medication.js`) |
+| Generieke middelen in de naslag: naam, groep en momentopname | `app/js/medicines.js` (`genericName`, `substancePairs`, `genericStrength`, `genericOf`, `productSnapshot`; de groep uit paren van stof en sterkte; andere namen in `SUBSTANCE_SYNONYMS`); hetzelfde middel in een behandeling met `sameProduct` (`medication.js`) |
 | Een dosering keuren zoals opslaan dat doet (ook voor de voorvertoning) | `app/js/medication.js` (`checkDose`) |
 | Tekst binnen het vak | één regel `overflow-wrap: anywhere` op `body` in `app/css/app.css`; keuzelijsten korten af met "…" |
 | Grenzen in teksten | constanten als parameter in de tekst (`TEXT_LIMITS` in `views/common.js`) |

@@ -259,6 +259,17 @@ Grenzen:
 - De actuele stap A werkt zoals nu: wijzigen gaat in vanaf een datum; voor de
   stappen erna geldt dezelfde vraag.
 
+*Na de review (R3–R5).*
+- De eerste stap van een behandeling die nog niet is ingegaan, later laten
+  ingaan: de app vraagt ook hier *verplaatsen* of *invoegen*. Bij
+  verplaatsen wordt de nieuwe stap de eerste afspraak, zonder voorganger en
+  zonder reden van wijzigen.
+- Een nieuwe vraag over annuleren of schrappen begint leeg: geen keuze of
+  reden van een eerdere vraag over een andere stap.
+- De eerste stap annuleren of schrappen terwijl erna alleen een geplande
+  stop staat: de stop gaat mee, zonder vraag; zonder de stap valt er niets
+  te stoppen. Staat er een doseerstap tussen, dan blijft de vraag.
+
 ## 6. Hoe de app weet bij welke keten een recept hoort
 Uitleg aan de gebruiker (2026-12-18), vastgelegd voor de review:
 - Alle stappen van één middel delen `treatment_id`; elke stap wijst met
@@ -408,6 +419,46 @@ wordt het bij het openen opnieuw afgeleid.
 De app leidt de groepen af bij het inlezen. Een ingelezen bestand krijgt de
 nieuwe herkenning door bij het openen opnieuw af te leiden (zoals nu bij een
 nieuwe `LISTS_VERSION`), zonder dat de gebruiker het bestand opnieuw kiest.
+
+*Na de review (R1, R2).* Bij een combinatie staat de eenheid vaak alleen
+achter het laatste getal ("50/12,5 mg", "25 + 25 mg/g"); volgens de
+conventie geldt ze dan voor elk getal. `parseStrength` leest zo'n reeks als
+één sterkte per getal, en "4 g/0,5 g" als twee hoeveelheden (geen g per g).
+De groep bestaat uit paren van stof en sterkte, op stof gesorteerd
+(`substancePairs`), zodat alleen omgedraaide stoffen een ander middel zijn.
+Heeft een combinatie niet voor elke stof precies één sterkte, dan geen
+generieke naam: een eigen regel onder de productnaam. Gemeten op het
+CBG-bestand van 2026-12-19: vóór de aanpassing 218 combinatieproducten met
+een generieke naam waarin een sterkte ontbrak, erna 0; de beoordeling
+Opiumwet en reden verplicht verandert bij geen enkel product.
+`DERIVE_VERSION` 3.
+
+Ook bij een combinatie (alleen daar):
+- een noemer achter de laatste sterkte geldt voor de hele reeks
+  ("0,5/2,5 mg per 2,5 ml", "(60 mg + 7,5 mg)/ml", "1 en 5 mg/ml",
+  "250 microgram / 10 microgram / dosis"); de generieke sterkte wordt dan
+  "20 mg/ml + 5 mg/ml";
+- noemt de naam ook een totale sterkte ("125 mg, tabletten 100/25 mg"),
+  dan telt de reeks met één sterkte per stof; staat alleen de totale
+  sterkte in de naam, dan een eigen regel.
+
+Andere namen voor een stof (`SUBSTANCE_SYNONYMS`), vastgesteld met de
+gebruiker, geen uitputtende lijst en niet voor infusievloeistoffen:
+hydrochloorthiazide (HCT, HCTZ), clavulaanzuur (kaliumclavulanaat),
+alendroninezuur (natriumalendronaat), vitamine C (ascorbinezuur), losartan
+(losartan kalium, kaliumlosartan: kalium is voor een voorschrijver
+overbodig) en vitamine D (cholecalciferol en cholecalciferol concentraat;
+"vitamine D" zonder getal is cholecalciferol, vitamine D3;
+ergocalciferol, vitamine D2, blijft apart). Twee
+vormen in de stoflijst worden één stof bij sitagliptine, donepezil,
+metoclopramide, nitrofurantoïne, vancomycine, lidocaïne en amiloride.
+Geen synoniem: mengsels van insuline, natriumvalproaat met valproïnezuur,
+lisdexamfetamine met dexamfetamine (echt twee onderdelen), en een
+typfout in een productnaam (die verbeteren we niet zelf). De
+generieke naam en de groep gebruiken de herkenbare naam; twee vormen van
+dezelfde stof in de stoflijst tellen als één stof. De afleiding gebeurt
+eenmalig bij het inlezen van het CBG-bestand (en bij een nieuwe
+`DERIVE_VERSION`).
 
 **P8. Generiek of Fabrikant.** Een keuze **Generiek | Fabrikant** direct onder
 het zoekvak, standaard *Generiek*. De keuze blijft staan tot vergrendelen, en
