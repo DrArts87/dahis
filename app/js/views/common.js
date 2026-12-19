@@ -154,7 +154,7 @@ export function hintFor(id, error, hint) {
 export function formInput(id, label, { value, error = null, hint = null, props = {} } = {}) {
   const h = hintFor(id, error, hint);
   return [
-    el('label', { for: id }, label),
+    label ? el('label', { for: id }, label) : null,
     el('input', Object.assign({
       id, name: id, type: 'text', 'data-work': '', spellcheck: 'false', value,
       'aria-invalid': error ? 'true' : null, 'aria-describedby': h.described,
@@ -181,14 +181,19 @@ export function tabBar(tabs, current, select) {
   }, t(label))));
 }
 
-// Een keuze uit twee of drie standen naast elkaar (bijvoorbeeld Generiek |
-// Fabrikant): knoppen met aria-pressed, geen tabbladen, want de inhoud
-// eronder blijft hetzelfde scherm.
-export function segmented(options, current, select, label) {
-  return el('div', { class: 'segmented', role: 'group', 'aria-label': label }, options.map(([value, text]) => el('button', {
-    type: 'button', class: value === current ? 'on' : null, 'aria-pressed': String(value === current),
-    onclick: () => { if (value !== current) select(value); },
-  }, t(text))));
+// Een keuze uit een paar standen naast elkaar (Generiek | Product, 1–4 of
+// n): knoppen met aria-pressed, geen tabbladen, want de inhoud eronder
+// blijft hetzelfde scherm.
+// `plain`: de teksten staan er al (getallen), niet via t(). Een derde
+// element per keuze is de naam voor de schermlezer als de tekst kort is (n).
+// `error`: de id van de foutmelding; de eerste knop krijgt dan de focus.
+export function segmented(options, current, select, label, { plain = false, error = null } = {}) {
+  return el('div', { class: 'segmented', role: 'group', 'aria-label': label, 'aria-describedby': error },
+    options.map(([value, text, aria], i) => el('button', {
+      type: 'button', class: value === current ? 'on' : null, 'aria-pressed': String(value === current), 'aria-label': aria || null,
+      'aria-invalid': error && i === 0 ? 'true' : null,
+      onclick: () => { if (value !== current) select(value); },
+    }, plain ? text : t(text))));
 }
 
 export function allowPrint(on) {

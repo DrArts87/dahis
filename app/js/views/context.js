@@ -38,6 +38,11 @@ export const ui = {
   medClosedOpen: false,     // gestopte en afgelopen behandelingen uitgeklapt
   medProduct: null,         // gekozen product (momentopname) in het formulier
   medFree: false,           // middel als vrije tekst in het formulier
+  medChange: false,         // zoeken naar een ander middel na het kiezen (Wijzigen)
+  medOther: {},             // dosering: n gekozen bij aantal keer (times) of per keer (amount)
+  medPerOther: false,       // dosering: anders gekozen bij de periode
+  countsConfirm: false,     // Instellingen: bevestigen van Tellingen wissen
+  medUnitTouched: false,    // eenheid zelf gekozen; dan niet meer voorvullen bij een ander middel
   medOverviewTab: 'medication',  // medicatieoverzicht: medication | requests
   medTreatmentTab: 'agreements', // behandeling: agreements | requests
   rxPick: null,             // gekozen recept (verzoek-id) om opnieuw af te drukken

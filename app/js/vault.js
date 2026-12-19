@@ -769,7 +769,7 @@ export async function lastConfirmedBackup(store, session) {
 export const RECORD_SCHEMAS = Object.freeze({
   settings: 1, prescriber: 1, signature: 1, patient: 1, patient_counter: 1,
   med_hypersensitivity: 1, other_hypersensitivity: 1, episode: 1,
-  med_agreement: 1, dispense_request: 1,
+  med_agreement: 1, dispense_request: 1, prescribe_count: 1,
 });
 
 export class NewerSchemaError extends Error {

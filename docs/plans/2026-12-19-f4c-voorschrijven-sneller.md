@@ -178,6 +178,15 @@ het vak leeg. De koppeling vorm → eenheid staat in één tabel met tests; de
 lijst met vormen legt Claude voor (geen medische kennis, alleen
 eenheden).
 
+*Besloten (gebruiker, 2026-12-19):* de lijst in `FORM_UNITS`
+(`app/js/medication.js`); de eerste treffer in de vorm wint. Bruistablet →
+bruistablet, oogdruppel → oogdruppel, druppel → druppel, tablet → tablet,
+capsule → capsule, dragee → dragee, zetpil → zetpil, ovule → ovule, klysma
+→ klysma, pleister → pleister, kauwgom → kauwgom, zalf → zalf, crème →
+creme, gel → gel, lotion → lotion, shampoo → shampoo, strooipoeder →
+strooipoeder, drank en stroop → milliliter, neusspray → verstuiving. Bij
+een injectie, inhalatie of poeder blijft het vak leeg.
+
 **P5. Volgorde en opbouw van het formulier.** Besloten op het canvas
 (variant A): het gekozen middel zonder label, met *Achtergrondinformatie*
 en *Wijzigen*; het vak *Dosering* met de kopjes *Frequentie*,

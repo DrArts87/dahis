@@ -71,8 +71,9 @@ export function restoreInputs(saved, inputs, formKey = null) {
   for (const input of inputs) {
     const s = saved.get(input.id);
     // Bij een vinkje of keuzerondje is de waarde geen invoer van de gebruiker
-    // maar wat het scherm eraan hangt; aan of uit komt uit de toestand.
-    if (!s || input.type === 'search' || input.type === 'file' || input.type === 'checkbox' || input.type === 'radio') continue;
+    // maar wat het scherm eraan hangt; aan of uit komt uit de toestand. Een
+    // verborgen veld draagt een knopkeuze uit de toestand (1–4 in de dosering).
+    if (!s || input.type === 'search' || input.type === 'file' || input.type === 'checkbox' || input.type === 'radio' || input.type === 'hidden') continue;
     if (s.type !== input.type || s.secret !== isSecretInput(input)) continue;
     input.value = s.value;
   }

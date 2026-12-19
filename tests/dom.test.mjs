@@ -31,11 +31,11 @@ test('wisselen van wachtwoord naar herstelsleutel: het wachtwoord komt niet in h
   assert.equal(pwField.value, '');
 });
 
-test('opnieuw tekenen: een vinkje houdt de waarde die het scherm eraan hangt', () => {
-  const saved = collectInputs([input('bevestig', 'checkbox', '2027-03-20'), input('keuze', 'radio', 'a')]);
-  const fields = [input('bevestig', 'checkbox', '2027-03-05'), input('keuze', 'radio', 'b')];
+test('opnieuw tekenen: een vinkje of verborgen veld houdt de waarde die het scherm eraan hangt', () => {
+  const saved = collectInputs([input('bevestig', 'checkbox', '2027-03-20'), input('keuze', 'radio', 'a'), input('med-times', 'hidden', '2')]);
+  const fields = [input('bevestig', 'checkbox', '2027-03-05'), input('keuze', 'radio', 'b'), input('med-times', 'hidden', '3')];
   restoreInputs(saved, fields);
-  assert.deepEqual(fields.map((f) => f.value), ['2027-03-05', 'b']);
+  assert.deepEqual(fields.map((f) => f.value), ['2027-03-05', 'b', '3']);
 });
 
 test('opnieuw tekenen van hetzelfde formulier: waarden blijven', () => {

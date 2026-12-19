@@ -24,7 +24,7 @@ import {
 } from './helpers/kluis.mjs';
 import { icpcDocument, ICPC_KEY } from '../app/js/icpc.js';
 import { MED_KIND, OTHER_KIND, EPISODE_KIND } from '../app/js/dossier.js';
-import { AGREEMENT_KIND, REQUEST_KIND, validateAgreement, validateRequest } from '../app/js/medication.js';
+import { AGREEMENT_KIND, PRESCRIBE_COUNT_KIND, REQUEST_KIND, validateAgreement, validateRequest } from '../app/js/medication.js';
 import { PATIENT_KIND, PATIENT_COUNTER_KIND, MAX_PATIENT_NUMBER } from '../app/js/patient.js';
 import { LOADED_SCREENS, SCREENS, WORK_SUBS as REGISTER_SUBS, loadedTab } from '../app/js/screens.js';
 
@@ -3215,6 +3215,7 @@ test('het schema per kind in de modules is wat de kluis kent', async () => {
     [PT.PATIENT_KIND]: PT.PATIENT_SCHEMA, [PT.PATIENT_COUNTER_KIND]: PT.PATIENT_COUNTER_SCHEMA,
     [D.MED_KIND]: D.DOSSIER_SCHEMA, [D.OTHER_KIND]: D.DOSSIER_SCHEMA, [D.EPISODE_KIND]: D.DOSSIER_SCHEMA,
     [M.AGREEMENT_KIND]: M.MEDICATION_SCHEMA, [M.REQUEST_KIND]: M.MEDICATION_SCHEMA,
+    [M.PRESCRIBE_COUNT_KIND]: M.PRESCRIBE_COUNT_SCHEMA,
   });
 });
 
@@ -3365,7 +3366,7 @@ test('leesfout van de naslag geeft status error, de app werkt verder', async () 
   assert.equal(app.state.medicinesStatus, 'ready');
 });
 
-test('zoeken in de naslag: Fabrikant per product, Generiek per groep', async () => {
+test('zoeken in de naslag: Product per product, Generiek per groep', async () => {
   const { app } = await medicinesApp();
   assert.equal(await app.importMedicines(testCsv()), true);
   const product = app.searchMedicines('proefpen', 30);
@@ -3616,7 +3617,7 @@ test('elk gegevensdeel bij een patiënt staat in de lege toestand', async () => 
 const CLEARED = Object.freeze({
   recoveryKey: null, audit: null, prescriber: {}, prescriberErrors: {}, signature: null,
   patients: [], patientErrors: {}, patientWarnings: {}, patientTwins: [], openPatientId: null,
-  dossier: [], medication: [], openItemId: null, itemForm: null, itemErrors: {},
+  dossier: [], medication: [], prescribeCounts: {}, openItemId: null, itemForm: null, itemErrors: {},
   medTreatmentId: null, medForm: null, medErrors: {}, medWarning: null, medCancel: [], medHighlight: null, medStopped: null,
   medRx: null, medBlocked: null, medReprint: null, medEnd: null, medStepId: null,
   destroyedNumber: null, recentPatients: [], dossierLog: null, versions: null,
@@ -3638,6 +3639,7 @@ function assertCleared(app, label) {
   assert.equal(app.backupFile, null, label + ': back-upbestand');
   assert.equal(app.prescriberId, null, label + ': voorschrijver');
   assert.equal(app.signatureId, null, label + ': handtekening');
+  assert.equal(app.prescribeCountId, null, label + ': tellingen');
 }
 
 // Een sessie waarin elk deel uit CLEARED gevuld is (alleen verzonnen gegevens).
@@ -3668,7 +3670,9 @@ async function filledApp() {
     medWarning: { date: '2027-03-15', days: 14 }, medCancel: ['verzonnen'], medHighlight: 'verzonnen', medStopped: { treatmentId: 'verzonnen', reasonCode: '1' },
     medRx: { agreementIds: ['verzonnen'], printed: null }, medBlocked: { saved: true, patient: ['city'], prescriber: [] }, medReprint: { requestIds: ['verzonnen'], date: '2027-03-01' },
     medEnd: { type: 'erased', agreementId: 'verzonnen', ids: ['verzonnen'] }, medStepId: 'verzonnen',
+    prescribeCounts: { 'verzonnen|tablet|oraal': { n: 1, last: '2027-03-01' } },
   });
+  again.prescribeCountId = 'verzonnen';
   for (const key of Object.keys(CLEARED)) {
     assert.notDeepEqual(again.state[key], CLEARED[key], 'gevuld vóór het opruimen: ' + key);
   }
@@ -3698,7 +3702,7 @@ test('opruimen: na vergrendelen, stoppen en (mislukt) wissen is een gevulde sess
 });
 
 test('opruimen: een leesactie die na vergrendelen of stoppen klaar is, zet niets terug', async () => {
-  const reads = ['readSettings', 'readPrescriber', 'readSignature', 'readPatients', 'loadWork', 'readRecentPatients'];
+  const reads = ['readSettings', 'readPrescriber', 'readPrescribeCounts', 'readSignature', 'readPatients', 'loadWork', 'readRecentPatients'];
   for (const read of reads) {
     for (const how of ['lock', 'halt']) {
       const { dev, app } = await filledApp();
@@ -4013,6 +4017,103 @@ test('medicatie: mislukt het schrijven, dan staat er na herladen geen episode, a
   assert.equal(again.state.dossier.filter((it) => it.kind === EPISODE_KIND).length, 1, 'alleen de episode van vóór de poging');
   assert.equal(dev.backend.disk.records.length, recordsBefore);
   assert.equal(dev.backend.disk.audit.length, auditBefore + 2, 'alleen lock en unlock');
+});
+
+// Verzonnen middelen uit de naslag: generiek en een product uit dezelfde
+// groep (met generic_key), en een product zonder generieke naam.
+const COUNT_GROUP = 'proefstof:500 mg|tablet|oraal gebruik';
+const GENERIC_PRODUCT = Object.freeze({
+  source: 'generic', source_version: '2026-12-01', name: 'Proefstof 500 mg tablet', substances: ['proefstof'],
+  form: 'Tablet', route: 'Oraal gebruik', strength: '500 mg', generic_key: COUNT_GROUP,
+});
+const BRAND_PRODUCT = Object.freeze({
+  source: 'cbg', source_version: '2026-12-01', registration: 'RVG 00001', name: 'Proefstof Merk 500 mg, tabletten',
+  substances: ['proefstof'], generic_key: COUNT_GROUP,
+});
+const OWN_PRODUCT = Object.freeze({
+  source: 'cbg', source_version: '2026-12-01', registration: 'RVG 00002', name: 'Proefcombinatie, tabletten', substances: ['proefstof'],
+});
+
+test('vaak voorgeschreven: elke opgeslagen nieuwe behandeling telt bij haar groep, in dezelfde transactie', async () => {
+  const { dev, app, episodeId } = await medicationApp('2027-03-01');
+  const commit = dev.backend.commit.bind(dev.backend);
+  let commits = 0;
+  dev.backend.commit = async (tx) => { commits += 1; return commit(tx); };
+  const before = (await auditContents(dev.backend.disk)).length;
+  assert.equal(await startAgreement(app, { product: GENERIC_PRODUCT, episode_id: episodeId, start_date: '2027-03-01' }), true);
+  assert.equal(commits, 1, 'afspraak en telling in één transactie');
+  assert.deepEqual(app.state.prescribeCounts, { [COUNT_GROUP]: { n: 1, last: '2027-03-01' } });
+  dev.now = new Date('2027-03-02T12:00:00.000Z');
+  assert.equal(await startAgreement(app, { product: BRAND_PRODUCT, episode_id: episodeId, start_date: '2027-03-02' }), true);
+  assert.equal(await startAgreement(app, { product: OWN_PRODUCT, episode_id: episodeId, start_date: '2027-03-02' }), true);
+  assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-02' }), true);
+  const expected = {
+    [COUNT_GROUP]: { n: 2, last: '2027-03-02' },
+    'product|00002|Proefcombinatie, tabletten': { n: 1, last: '2027-03-02' },
+  };
+  assert.deepEqual(app.state.prescribeCounts, expected, 'een product telt bij de groep; vrije tekst telt niet');
+  const audit = (await auditContents(dev.backend.disk)).slice(before);
+  assert.deepEqual(audit.map((c) => c.action + ':' + c.kind), [
+    'create:med_agreement', 'create:prescribe_count', 'create:med_agreement', 'update:prescribe_count',
+    'create:med_agreement', 'update:prescribe_count', 'create:med_agreement',
+  ]);
+  assert.ok(audit.filter((c) => c.kind === 'prescribe_count').every((c) => c.patient_id === null), 'de telling hoort bij geen patiënt');
+  dev.backend.commit = commit;
+  const again = await relock(dev, app);
+  assert.equal(await again.unlock({ password: PASSWORD }), true);
+  assert.deepEqual(again.state.prescribeCounts, expected, 'na ontgrendelen terug uit de kluis');
+});
+
+test('vaak voorgeschreven: wijzigen, stoppen, corrigeren en een mislukte opslag tellen niet', async () => {
+  const { dev, app, episodeId } = await medicationApp('2027-03-01');
+  assert.equal(await startAgreement(app, { product: GENERIC_PRODUCT, episode_id: episodeId, start_date: '2027-03-01' }), true);
+  const counted = { [COUNT_GROUP]: { n: 1, last: '2027-03-01' } };
+  const treatmentId = onlyGroup(app).treatmentId;
+  app.showTreatment(treatmentId);
+  assert.equal(app.showMedForm('correct'), true);
+  assert.equal(await app.saveAgreement({ dose: Object.assign({}, MED_DOSE, { amount: 2 }) }), true);
+  assert.deepEqual(app.state.prescribeCounts, counted, 'corrigeren');
+  app.showTreatment(treatmentId);
+  assert.equal(app.showMedForm('change'), true);
+  assert.equal(await app.saveAgreement({ dose: Object.assign({}, MED_DOSE, { times: 3 }), start_date: '2027-03-01', reason_code: '5' }), true);
+  assert.deepEqual(app.state.prescribeCounts, counted, 'wijzigen');
+  app.showTreatment(treatmentId);
+  assert.equal(app.showMedForm('stop'), true);
+  assert.equal(await app.saveAgreement({ start_date: '2027-03-01', reason_code: '5' }), true);
+  assert.deepEqual(app.state.prescribeCounts, counted, 'stoppen');
+  const commit = dev.backend.commit.bind(dev.backend);
+  dev.backend.commit = async (tx) => {
+    if (tx.putRecords && tx.putRecords.some((r) => r.kind === AGREEMENT_KIND)) throw new Error('opslag vol');
+    return commit(tx);
+  };
+  assert.equal(await startAgreement(app, { product: GENERIC_PRODUCT, episode_id: episodeId, start_date: '2027-03-01' }), false);
+  assert.deepEqual(app.state.prescribeCounts, counted, 'mislukte opslag');
+  dev.backend.commit = commit;
+  const again = await relock(dev, app);
+  assert.equal(await again.unlock({ password: PASSWORD }), true);
+  assert.deepEqual(again.state.prescribeCounts, counted);
+});
+
+test('tellingen wissen: een nieuwe versie met lege groepen en logregel cleared; daarna telt voorschrijven opnieuw', async () => {
+  const { dev, app, episodeId } = await medicationApp('2027-03-01');
+  assert.equal(await app.clearPrescribeCounts(), false, 'zonder tellingen niets te wissen');
+  assert.equal(await startAgreement(app, { product: GENERIC_PRODUCT, episode_id: episodeId, start_date: '2027-03-01' }), true);
+  const before = (await auditContents(dev.backend.disk)).length;
+  assert.equal(await app.clearPrescribeCounts(), true);
+  assert.deepEqual(app.state.prescribeCounts, {});
+  assert.equal(app.state.message.key, 'counts.cleared');
+  const audit = await auditContents(dev.backend.disk);
+  assert.equal(audit.length, before + 1);
+  const last = audit[audit.length - 1];
+  assert.equal(last.action, 'update');
+  assert.equal(last.kind, PRESCRIBE_COUNT_KIND);
+  assert.equal(last.detail, 'cleared');
+  assert.equal(last.patient_id, null, 'geen patiënt in de logregel');
+  const again = await relock(dev, app);
+  assert.equal(await again.unlock({ password: PASSWORD }), true);
+  assert.deepEqual(again.state.prescribeCounts, {}, 'gewist blijft gewist');
+  assert.equal(await startAgreement(again, { product: GENERIC_PRODUCT, episode_id: episodeId, start_date: '2027-03-01' }), true);
+  assert.deepEqual(again.state.prescribeCounts, { [COUNT_GROUP]: { n: 1, last: '2027-03-01' } }, 'opnieuw geteld vanaf 1');
 });
 
 test('medicatie stoppen vóór een geplande wijziging: na bevestigen wordt de wijziging geannuleerd', async () => {

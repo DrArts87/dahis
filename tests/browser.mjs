@@ -12,10 +12,10 @@ import {
   acquireLock, openStorage, storageStatus,
 } from '../app/js/store.js';
 import * as S from '../app/js/signature.js';
-import { MedicineTable, buildDocument, MEDICATION_KEY } from '../app/js/medicines.js';
+import { MedicineTable, buildDocument, countKeyOf, MEDICATION_KEY } from '../app/js/medicines.js';
 import { NaslagStore } from '../app/js/naslag.js';
 import { ICPC_KEY, icpcDocument, icpcFromDocument } from '../app/js/icpc.js';
-import { testCsv, TEST_PRODUCTS } from './helpers/geneesmiddelen.mjs';
+import { testCsv, testCsvRow, TEST_PRODUCTS } from './helpers/geneesmiddelen.mjs';
 import { testNaslagText } from './helpers/icpc.mjs';
 import { AppController } from '../app/js/controller.js';
 import { DOSSIER_KINDS, EPISODE_KIND, HYPERSENSITIVITY_KINDS } from '../app/js/dossier.js';
@@ -23,6 +23,7 @@ import { doseText } from '../app/js/medication.js';
 import { bindViews, ui } from '../app/js/views/context.js';
 import { collectInputs, restoreInputs } from '../app/js/dom.js';
 import { medicationScreen } from '../app/js/views/medication.js';
+import { generalScreen } from '../app/js/views/more.js';
 import { prescriptionSheets, signatureDrawable, signaturesDrawn } from '../app/js/views/rxsheet.js';
 import { sinceOrFrom } from '../app/js/views/common.js';
 import { dossierScreen, itemFormScreen, itemScreen, overviewScreen, versionsScreen } from '../app/js/views/dossier.js';
@@ -843,75 +844,146 @@ test('medicatie op het scherm: ingangsdatum vooruit, nieuwe episode, stoppen en 
   }
 });
 
-test('medicatie op het scherm: de voorvertoning van de dosering blijft leeg tot de dosering volledig is', async () => {
+test('medicatie op het scherm: knoppen voor frequentie en hoeveelheid, n voor een ander getal, de weergave pas bij een volledige dosering', async () => {
   const { dev, app } = await medicationSession('med-voorvertoning');
   const box = document.createElement('div');
   box.hidden = true;
   document.body.append(box);
+  const redraw = async () => { box.replaceChildren(screenOf().node); await Promise.resolve(); };
+  const group = (label) => Array.from(box.querySelectorAll('.segmented')).find((g) => g.getAttribute('aria-label') === label);
+  const choose = async (label, text) => {
+    Array.from(group(label).querySelectorAll('button')).find((b) => b.textContent === text).click();
+    await redraw();
+  };
+  const pressedIn = (label) => Array.from(group(label).querySelectorAll('button')).filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent).join();
+  const type = (id, value) => {
+    const input = box.querySelector('#' + id);
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
   try {
     assert(app.showMedForm('new'), 'formulier nieuw');
-    box.replaceChildren(screenOf().node);
-    await Promise.resolve();
+    ui.medOther = {};
+    ui.medPerOther = false;
+    await redraw();
     const preview = () => box.querySelector('#med-preview').textContent;
     assert(preview() === '', 'leeg formulier: ' + preview());
-    const type = (id, value) => {
-      const input = box.querySelector('#' + id);
-      input.value = value;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    };
-    type('med-times', '3');
+    for (const label of ['Frequentie', 'Hoeveelheid', 'Weergave']) assert(box.textContent.includes(label), 'kop ' + label);
+    assert(!box.textContent.includes('Op het overzicht'), 'geen voorvoegsel bij de weergave');
+    assert(Array.from(group('Aantal keer').querySelectorAll('button')).map((b) => b.textContent).join() === '1,2,3,4,n', 'aantal keer 1–4 en n');
+    assert(Array.from(group('Per keer').querySelectorAll('button')).map((b) => b.textContent).join() === '1,2,3,4,n', 'per keer 1–4 en n');
+    assert(pressedIn('Periode') === 'daags', 'standaard daags');
+    await choose('Aantal keer', '3');
     assert(preview() === '', 'alleen aantal keer: ' + preview());
-    type('med-amount', '2');
-    assert(preview().startsWith('Op het overzicht: 3 maal daags 2 '), 'volledig: ' + preview());
-    type('med-times', '');
-    assert(preview() === '', 'aantal keer weer leeg: ' + preview());
+    await choose('Per keer', '2');
+    assert(preview() === '', 'zonder eenheid geen weergave: ' + preview());
+    app.setWorkField('med-unit', 'T');
+    await redraw();
+    assert(preview() === '3 maal daags 2 tabletten', 'volledig: ' + preview());
+    await choose('Per keer', 'n');
+    const other = box.querySelector('#med-amount');
+    assert(other && other.type !== 'hidden' && other.getAttribute('inputmode') === 'decimal', 'n geeft een invoerveld voor een ander getal');
+    assert(pressedIn('Per keer') === 'n', 'n ingedrukt');
+    type('med-amount', '1,5');
+    assert(preview() === '3 maal daags 1,5 tabletten', 'n met 1,5: ' + preview());
+    await choose('Periode', 'per week');
+    assert(preview() === '3 maal per week 1,5 tabletten', 'per week: ' + preview());
+    await choose('Periode', 'anders');
+    const per = box.querySelector('#med-per');
+    assert(per && per.tagName === 'SELECT' && per.value === '', 'anders geeft een keuzelijst, nog zonder keuze');
+    assert(preview() === '', 'zonder periode geen weergave: ' + preview());
+    const options = Array.from(per.options).map((o) => o.value);
+    assert(options.join() === ',other_day,two_weeks,month,three_months,year,dayparts', 'anders: de andere perioden en dagdelen ' + options);
+    assert(!Array.from(per.options).some((o) => o.textContent.includes('[')), 'elke periode heeft een tekst');
+    app.setWorkField('med-per', 'month');
+    await redraw();
+    assert(preview() === '3 maal per maand 1,5 tabletten', 'per maand: ' + preview());
+    assert(pressedIn('Periode') === 'anders', 'anders blijft ingedrukt');
+    app.setWorkField('med-per', 'day');
+    ui.medPerOther = false;
+    ui.medOther = {};
+    app.setWorkField('med-amount', '2');
+    await redraw();
     assert(!box.textContent.includes('null'), 'nergens null');
-    type('med-times', '3');
     assert(!box.querySelector('#med-show_max'), 'ten hoogste alleen bij zo nodig');
-    // Zo nodig: geen apart maximum; het vinkje zet het maximum uit de dosering erachter.
+    const row = box.querySelector('.as-needed');
+    assert(row && row.querySelector('#med-as_needed') && row.querySelector('#med-instructions'), 'zo nodig en opmerking op één regel');
     app.setWorkField('med-as_needed', 'true');
-    box.replaceChildren(screenOf().node);
-    await Promise.resolve();
+    await redraw();
     assert(!box.querySelector('#med-max'), 'geen vak voor een maximum');
-    type('med-amount', '2');
-    assert(preview() === 'Op het overzicht: zo nodig 3 maal daags 2 tabletten.', 'zo nodig: ' + preview());
+    assert(preview() === 'zo nodig 3 maal daags 2 tabletten', 'zo nodig: ' + preview());
+    type('med-instructions', 'bij pijn');
+    assert(preview() === 'zo nodig 3 maal daags 2 tabletten, bij pijn', 'opmerking erachter: ' + preview());
+    type('med-instructions', '');
     const showMax = box.querySelector('#med-show_max');
     assert(showMax && !showMax.checked, 'vinkje ten hoogste, standaard uit');
     app.setWorkField('med-show_max', 'true');
-    box.replaceChildren(screenOf().node);
-    await Promise.resolve();
-    type('med-amount', '2');
-    assert(preview() === 'Op het overzicht: zo nodig 3 maal daags 2 tabletten, ten hoogste 6 tabletten per dag.', 'met ten hoogste: ' + preview());
+    await redraw();
+    assert(preview() === 'zo nodig 3 maal daags 2 tabletten, ten hoogste 6 tabletten per dag', 'met ten hoogste: ' + preview());
   } finally {
+    ui.medOther = {};
+    ui.medPerOther = false;
     box.remove();
     await medicationCleanup(dev, app);
   }
 });
 
-test('medicatie op het scherm: zoeken in Generiek of Fabrikant, een generiek middel voorschrijven', async () => {
+// Verzonnen producten voor de volgorde in Generiek: twee producten van
+// Proefstof 500 mg tablet (één groep) en één van 250 mg.
+const STAR_ROWS = Object.freeze([
+  ['910001', 'RVG ', 'Proefstof Alfa 500 mg, tabletten', 'Tablet', 'Oraal gebruik', 'N99ZZ01 - Proefstof', 'PROEFSTOF', '', 'Uitsluitend recept', 'N', '2020/04/20'],
+  ['910002', 'RVG ', 'Proefstof Beta 500 mg, tabletten', 'Tablet', 'Oraal gebruik', 'N99ZZ01 - Proefstof', 'PROEFSTOF', '', 'Uitsluitend recept', 'N', '2020/04/20'],
+  ['910003', 'RVG ', 'Proefstof Alfa 250 mg, tabletten', 'Tablet', 'Oraal gebruik', 'N99ZZ01 - Proefstof', 'PROEFSTOF', '', 'Uitsluitend recept', 'N', '2020/04/20'],
+]);
+
+function medicineLines(s) {
+  return Array.from(s.node.querySelectorAll('.list.medicines li')).map((li) => ({
+    star: Boolean(li.querySelector('.star [role="img"]')),
+    name: li.querySelector('.med-pick .name').textContent,
+    li,
+  }));
+}
+
+test('medicatie op het scherm: Generiek of Product, één regel, uitklappen, kiezen met een tik en Wijzigen', async () => {
   const { dev, app, episodeId } = await medicationSession('med-generiek');
   try {
-    assert(await app.importMedicines(testCsv()), 'naslag geneesmiddelen');
+    assert(await app.importMedicines(testCsv({ extra: STAR_ROWS.map(testCsvRow) })), 'naslag geneesmiddelen');
     assert(app.showMedForm('new'), 'formulier nieuw');
     ui.medicineQuery = 'proefpen';
     ui.medicineMode = 'generic';
     let s = screenOf();
     const pressed = (label) => Array.from(s.node.querySelectorAll('.segmented button')).find((b) => b.textContent === label).getAttribute('aria-pressed');
-    assert(pressed('Generiek') === 'true' && pressed('Fabrikant') === 'false', 'standaard Generiek');
-    has(s, 'Follitropine 75 IE/0,125 ml oplossing voor injectie', 'generieke naam');
-    has(s, 'Oplossing voor injectie · Subcutaan gebruik · 1 product', 'vorm, weg en aantal producten');
-    hasNot(s, 'Proefpen 75 IE', 'geen productnaam in Generiek');
-    clickButton(s, 'Fabrikant');
-    assert(ui.medicineMode === 'product', 'keuze Fabrikant');
+    assert(pressed('Generiek') === 'true' && pressed('Product') === 'false', 'standaard Generiek');
+    let lines = medicineLines(s);
+    assert(lines.map((l) => l.name).join(';') === 'Follitropine 75 IE/0,125 ml oplossing voor injectie;Follitropine 150 IE/0,25 ml oplossing voor injectie',
+      'één regel per generiek middel: ' + lines.map((l) => l.name));
+    hasNot(s, 'Subcutaan gebruik', 'de details staan niet op de regel');
+    const more = lines[0].li.querySelector('.med-more');
+    assert(more.getAttribute('aria-expanded') === 'false', 'dicht');
+    more.click();
     s = screenOf();
-    has(s, 'Proefpen 75 IE/0,125 ml oplossing voor injectie', 'Fabrikant: de producten');
+    lines = medicineLines(s);
+    assert(lines[0].li.querySelector('.med-more').getAttribute('aria-expanded') === 'true', 'open');
+    has(s, 'Achtergrondinformatie', 'uitklapper');
+    has(s, 'Oplossing voor injectie · Subcutaan gebruik', 'vorm en weg in de achtergrondinformatie');
+    assert(!lines[0].li.querySelector('details').open, 'achtergrondinformatie dicht tot je hem opent');
+    clickButton(s, 'Product');
+    assert(ui.medicineMode === 'product', 'keuze Product');
+    s = screenOf();
+    has(s, 'Proefpen 75 IE/0,125 ml oplossing voor injectie', 'Product: de producten');
+    assert(!s.node.querySelector('.list.medicines .star'), 'in Product geen ster en geen plek ervoor');
     clickButton(s, 'Generiek');
     s = screenOf();
-    s.node.querySelector('.list.medicines li button').click();
+    medicineLines(s)[0].li.querySelector('.med-pick').click();
     s = screenOf();
-    clickButton(s, 'Kies dit middel');
+    assert(!s.node.querySelector('#medicine-search'), 'na het kiezen geen zoekvak');
+    assert(s.node.querySelector('#med-unit').value === '', 'bij een injectie geen voorgevulde eenheid');
+    has(s, 'Follitropine 75 IE/0,125 ml oplossing voor injectie', 'het gekozen middel');
+    hasNot(s, 'Gekozen', 'geen label boven het gekozen middel');
+    has(s, 'Achtergrondinformatie', 'uitklapper bij het gekozen middel');
+    clickButton(s, 'Wijzigen');
     s = screenOf();
-    has(s, 'Gekozen (generiek, CBG-stand', 'gekozen generiek middel');
+    assert(s.node.querySelector('#medicine-search'), 'Wijzigen brengt het zoekvak terug');
     const product = ui.medProduct;
     assert(product.source === 'generic' && !product.registration && product.generic_key, 'momentopname zonder fabrikant: ' + JSON.stringify(product));
     assert(await app.saveAgreement({ product, dose: doseTimes(1), episode_id: episodeId, start_date: MED_TODAY }), 'opslaan');
@@ -921,6 +993,101 @@ test('medicatie op het scherm: zoeken in Generiek of Fabrikant, een generiek mid
     ui.medicineQuery = '';
     ui.medicineMode = 'generic';
     ui.medProduct = null;
+    ui.medChange = false;
+    await medicationCleanup(dev, app);
+  }
+});
+
+test('medicatie op het scherm: de ster en de volgorde in Generiek volgen wat je opsloeg', async () => {
+  const { dev, app, episodeId } = await medicationSession('med-ster');
+  try {
+    assert(await app.importMedicines(testCsv({ extra: STAR_ROWS.map(testCsvRow) })), 'naslag geneesmiddelen');
+    ui.medicineMode = 'generic';
+    const pickAndSave = async (name) => {
+      assert(app.showMedForm('new'), 'formulier nieuw');
+      ui.medProduct = null;
+      ui.medicineQuery = 'proefstof';
+      const line = medicineLines(screenOf()).find((l) => l.name === name);
+      assert(line, 'regel ' + name);
+      line.li.querySelector('.med-pick').click();
+      assert(await app.saveAgreement({ product: ui.medProduct, dose: doseTimes(1), episode_id: episodeId, start_date: MED_TODAY }), 'opslaan ' + name);
+    };
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    ui.medicineQuery = 'proefstof';
+    let lines = medicineLines(screenOf());
+    assert(lines.map((l) => l.name).join(';') === 'Proefstof 250 mg tablet;Proefstof 500 mg tablet', 'zonder telling: de gewone volgorde ' + lines.map((l) => l.name));
+    assert(lines.every((l) => !l.star), 'nog geen ster');
+    assert(app.showMedForm('new'), 'opnieuw');
+    ui.medicineQuery = 'proefstof';
+    lines = medicineLines(screenOf());
+    lines[0].li.querySelector('.med-pick').click();
+    assert(screenOf().node.querySelector('#med-unit').value === 'T', 'bij een tablet de eenheid tablet voorgevuld');
+    assert(app.prescribedCount(countKeyOf(ui.medProduct)) === 0, 'kiezen in de lijst telt niet');
+    await pickAndSave('Proefstof 500 mg tablet');
+    await pickAndSave('Proefstof 500 mg tablet');
+    await pickAndSave('Proefstof 250 mg tablet');
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    ui.medProduct = null;
+    ui.medicineQuery = 'proefstof';
+    ui.medicineMode = 'product';
+    lines = medicineLines(screenOf());
+    assert(lines.every((l) => !l.star), 'in Product geen ster');
+    assert(lines[0].name === 'Proefstof Alfa 250 mg, tabletten', 'in Product de gewone volgorde: ' + lines.map((l) => l.name));
+    ui.medicineMode = 'generic';
+    lines = medicineLines(screenOf());
+    assert(lines.map((l) => l.name + (l.star ? '☆' : '')).join(';') === 'Proefstof 500 mg tablet☆;Proefstof 250 mg tablet☆',
+      'de vaakst voorgeschreven eerst, beide met ster: ' + lines.map((l) => l.name + (l.star ? '☆' : '')));
+  } finally {
+    ui.medicineQuery = '';
+    ui.medicineMode = 'generic';
+    ui.medProduct = null;
+    ui.medChange = false;
+    await medicationCleanup(dev, app);
+  }
+});
+
+test('instellingen: Tellingen wissen met bevestiging; Terug laat alles staan, Wissen haalt de sterren weg', async () => {
+  const { dev, app, episodeId } = await medicationSession('med-tellingen');
+  const box = document.createElement('div');
+  box.hidden = true;
+  document.body.append(box);
+  const redraw = () => box.replaceChildren(generalScreen());
+  const click = (text) => Array.from(box.querySelectorAll('button')).find((b) => b.textContent.trim() === text).click();
+  try {
+    assert(await app.importMedicines(testCsv({ extra: STAR_ROWS.map(testCsvRow) })), 'naslag geneesmiddelen');
+    redraw();
+    assert(box.textContent.includes('Nog niets geteld'), 'zonder tellingen geen knop');
+    assert(!Array.from(box.querySelectorAll('button')).some((b) => b.textContent.trim() === 'Tellingen wissen'), 'geen knop zonder tellingen');
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    ui.medProduct = null;
+    ui.medicineQuery = 'proefstof';
+    medicineLines(screenOf()).find((l) => l.name === 'Proefstof 500 mg tablet').li.querySelector('.med-pick').click();
+    assert(await app.saveAgreement({ product: ui.medProduct, dose: doseTimes(1), episode_id: episodeId, start_date: MED_TODAY }), 'opslaan');
+    redraw();
+    assert(box.textContent.includes('Vaak voorgeschreven') && box.textContent.includes('Geteld: 1 middel.'), 'kaart met de telling');
+    click('Tellingen wissen');
+    redraw();
+    assert(box.textContent.includes('Alle tellingen wissen?'), 'bevestigen');
+    assert(box.textContent.includes('Je voorkeuren verdwijnen tot je opnieuw voorschrijft. Je afspraken en recepten blijven zoals ze zijn.'), 'uitleg bij bevestigen');
+    click('Terug');
+    redraw();
+    assert(Object.keys(app.state.prescribeCounts).length === 1, 'Terug wist niets');
+    click('Tellingen wissen');
+    redraw();
+    click('Wissen');
+    for (let i = 0; i < 50 && Object.keys(app.state.prescribeCounts).length; i += 1) await new Promise((r) => setTimeout(r, 20));
+    redraw();
+    assert(!Object.keys(app.state.prescribeCounts).length, 'tellingen gewist');
+    assert(box.textContent.includes('Nog niets geteld'), 'kaart weer leeg');
+    assert(app.showMedForm('new'), 'formulier nieuw');
+    ui.medProduct = null;
+    ui.medicineQuery = 'proefstof';
+    assert(medicineLines(screenOf()).every((l) => !l.star), 'geen sterren meer');
+  } finally {
+    ui.countsConfirm = false;
+    ui.medicineQuery = '';
+    ui.medProduct = null;
+    box.remove();
     await medicationCleanup(dev, app);
   }
 });
@@ -1251,6 +1418,15 @@ test('lange teksten blijven op 360 px binnen hun vak: dossier, overgevoeligheid,
       ['behandeling', () => { app.showTreatment(treatment); return medicationScreen(); }],
       ['schrijf voor', () => { app.showMedForm('new'); return medicationScreen(); }],
       ['stoppen', () => { app.showTreatment(treatment); app.showMedForm('stop'); return medicationScreen(); }],
+      ['schrijf voor, alles open', () => {
+        app.showMedForm('new');
+        ui.medProduct = { source: 'generic', name: long + word, generic_key: 'proef', substances: [word], form: long, route: word, source_version: 1 };
+        ui.medOther = { times: true, amount: true };
+        ui.medPerOther = true;
+        app.setWorkField('med-as_needed', 'true');
+        app.setWorkField('med-instructions', long + word);
+        return medicationScreen();
+      }],
     ];
     const host = frame.contentDocument.getElementById('app');
     const found = [];
@@ -1265,6 +1441,22 @@ test('lange teksten blijven op 360 px binnen hun vak: dossier, overgevoeligheid,
     assert(select && select.getBoundingClientRect().right <= select.closest('.card').getBoundingClientRect().right + 0.5, 'keuzelijst Episode binnen de kaart');
     assert(frame.contentWindow.getComputedStyle(select).textOverflow === 'ellipsis', 'keuzelijst Episode kort af met …');
     assert(found.length === 0, 'buiten het vak:\n' + found.join('\n'));
+    app.showMedForm('new');
+    ui.medOther = { times: true, amount: true };
+    ui.medPerOther = true;
+    app.setWorkField('med-as_needed', 'true');
+    host.replaceChildren(frame.contentDocument.adoptNode(medicationScreen()));
+    const card = host.querySelector('.dose').getBoundingClientRect();
+    for (const node of host.querySelectorAll('.dose .segmented, .dose input, .dose select')) {
+      const r = node.getBoundingClientRect();
+      assert(r.left >= card.left - 0.5 && r.right <= card.right + 0.5, 'dosering binnen de kaart: ' + (node.id || node.getAttribute('aria-label')));
+    }
+    const check = host.querySelector('.as-needed label.check').getBoundingClientRect();
+    const remark = host.querySelector('#med-instructions').getBoundingClientRect();
+    assert(remark.left >= check.right && remark.top < check.bottom && remark.bottom > check.top, 'zo nodig en opmerking naast elkaar');
+    ui.medProduct = null;
+    ui.medOther = {};
+    ui.medPerOther = false;
     await medicationCleanup(dev, app);
   } catch (err) {
     await IdbBackend.deleteDatabase(dev.name).catch(() => undefined);

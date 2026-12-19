@@ -323,11 +323,32 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   border-radius: 999px; padding: 2px 10px;
 }
 /* Naslag geneesmiddelen (F1) */
-.list.medicines .stack { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
-.list.medicines .name { font-weight: 600; }
-.list.medicines .value { text-align: left; }
-.list.medicines li { display: block; }
-.list.medicines .row-btn { display: flex; min-height: 64px; align-items: flex-start; }
+/* Eén regel per middel: tik op de naam kiest, ⌄ klapt open. */
+.list.medicines li { display: block; padding: 0; }
+.list.medicines .med-line { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.list.medicines .med-pick {
+  flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 6px;
+  background: none; border: 0; padding: 6px 2px; font: inherit; font-size: 0.94rem; color: inherit; text-align: left; cursor: pointer;
+}
+.list.medicines .med-pick .name { flex: 0 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list.medicines li.open .med-pick .name { white-space: normal; }
+.list.medicines li.open .med-pick { flex-wrap: wrap; }
+.list.medicines .med-pick .pill { font-size: 0.75rem; }
+.list.medicines .star { flex: none; width: 20px; text-align: center; color: var(--accent); }
+.list.medicines .med-more {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none;
+  color: var(--accent); font-size: 1.2rem; font-weight: 700; cursor: pointer;
+}
+.list.medicines li.open .med-more { background: var(--ok-bg); }
+.list.medicines .med-open { padding: 0 0 12px; }
+.background-info { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; }
+.background-info summary {
+  min-height: 44px; display: flex; align-items: center; padding: 0 12px;
+  color: var(--accent); font-weight: 600; cursor: pointer;
+}
+.background-info .medicine-detail { padding-top: 0; }
+.background-info .flags { padding: 0 12px 10px; margin: 0; }
+.list.medicines .med-open .btn { margin-top: 10px; }
 .flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .flags:empty { display: none; }
 .pill.warn { color: var(--warn); background: var(--warn-bg); font-weight: 600; }
@@ -493,6 +514,14 @@ label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: n
 .list.dossier.history li.sel .row-btn { padding-left: 10px; }
 .list.dossier.history.preview li.new .detail { color: var(--text); font-weight: 600; }
 .dayparts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.dose .dose-part + .dose-part { margin-top: 30px; }
+.dose .dose-part > .field-label:first-child { margin-top: 0; }
+.dose .segmented + .segmented, .dose .segmented + select { margin-top: 8px; }
+.as-needed { display: flex; align-items: center; gap: 10px; }
+.as-needed label.check { flex: none; }
+.as-needed input[type="text"] { flex: 1; min-width: 0; margin: 0; }
+.dose-preview { margin: 0; font-weight: 400; }
+.source-note { margin-top: 16px; }
 ul.plain { margin: 6px 0 10px; padding-left: 1.2em; }
 .card.form-group.warn { border-left: 4px solid var(--warn); }
 

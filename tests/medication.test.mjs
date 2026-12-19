@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
-  AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
+  AGREEMENT_KIND, REQUEST_KIND, MAX_QUANTITY, readPrescribeCounts, withPrescribed, FORM_UNITS, unitForForm, STOP_REASON_VERSION, UNIT_VERSION, UNIT_OTHER,
   reasonCodes, reasonText, unitCodes, unitText, unitCountable,
   validateAgreement, validateRequest, readMedication, doseText, dailyAmount, quantityFor, formatAmount,
   effectivePeriods, treatmentState, currentAgreement, planSuccessor, plannedStop, sameStop, startAhead, checkDose, DOSE_PERIODS, DOSE_PERIOD_TABLE, firstRequestFor,
@@ -1186,4 +1186,51 @@ test('het laatste recept van een stap', () => {
   const items = [schemeRequest(1, id(2), 7), schemeRequest(2, id(2), 14, '2027-01-06'), schemeRequest(3, id(1), 7, '2027-01-07')];
   assert.equal(lastRequestOf(id(2), items).id, 'r2');
   assert.equal(lastRequestOf(id(3), items), null);
+});
+
+test('tellingen lezen: alleen geldige groepen; een ontbrekend record geeft geen tellingen', () => {
+  assert.deepEqual(readPrescribeCounts(null), {});
+  assert.deepEqual(readPrescribeCounts({ groups: [] }), {});
+  const data = {
+    groups: {
+      'proefstof:500 mg|tablet|oraal gebruik': { n: 3, last: '2027-03-01', extra: true },
+      nul: { n: 0, last: '2027-03-01' },
+      half: { n: 1.5, last: '2027-03-01' },
+      geendatum: { n: 1, last: '1-3-2027' },
+      tekst: 'drie',
+      '': { n: 1, last: '2027-03-01' },
+    },
+  };
+  assert.deepEqual(readPrescribeCounts(data), { 'proefstof:500 mg|tablet|oraal gebruik': { n: 3, last: '2027-03-01' } });
+  const proto = JSON.parse('{"groups":{"__proto__":{"n":1,"last":"2027-03-01"}}}');
+  const read = readPrescribeCounts(proto);
+  assert.deepEqual(Object.keys(read), []);
+  assert.equal(Object.getPrototypeOf(read), Object.prototype);
+});
+
+test('tellingen ophogen: nieuwe groep vanaf 1, laatste datum bij; zonder sleutel niets', () => {
+  const one = withPrescribed({}, 'proefgroep', '2027-03-01');
+  assert.deepEqual(one, { proefgroep: { n: 1, last: '2027-03-01' } });
+  const two = withPrescribed(one, 'proefgroep', '2027-03-02');
+  assert.deepEqual(two, { proefgroep: { n: 2, last: '2027-03-02' } });
+  assert.deepEqual(one, { proefgroep: { n: 1, last: '2027-03-01' } }, 'het oude object blijft gelijk');
+  assert.equal(withPrescribed(one, null, '2027-03-02'), null);
+  assert.equal(withPrescribed(one, '__proto__', '2027-03-02'), null);
+});
+
+test('voorgevulde eenheid: uit de vorm van de naslag, de eerste treffer wint, anders leeg', () => {
+  assert.equal(unitForForm('Filmomhulde tablet'), 'T');
+  assert.equal(unitForForm('Tablet met verlengde afgifte'), 'T');
+  assert.equal(unitForForm('Bruistablet'), 'BR');
+  assert.equal(unitForForm('Oogdruppels, oplossing'), 'OG');
+  assert.equal(unitForForm('Oordruppels, oplossing'), 'DR');
+  assert.equal(unitForForm('Capsule, hard'), 'C');
+  assert.equal(unitForForm('Crème'), 'CR');
+  assert.equal(unitForForm('Drank'), 'ML');
+  assert.equal(unitForForm('Oplossing voor injectie'), null);
+  assert.equal(unitForForm('Inhalatiepoeder'), null);
+  assert.equal(unitForForm(undefined), null);
+  for (const [word, code] of FORM_UNITS) {
+    assert.ok(entry('unit', code, UNIT_VERSION), word + ' → ' + code + ' staat in NHG-Tabel 25');
+  }
 });
