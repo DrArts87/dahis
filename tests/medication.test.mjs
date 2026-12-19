@@ -1229,6 +1229,10 @@ test('voorgevulde eenheid: uit de vorm van de naslag, de eerste treffer wint, an
   assert.equal(unitForForm('Drank'), 'ML');
   assert.equal(unitForForm('Oplossing voor injectie'), null);
   assert.equal(unitForForm('Inhalatiepoeder'), null);
+  assert.equal(unitForForm('Inhalatiepoeder in harde capsule'), null, 'inhalatie gaat voor capsule');
+  assert.equal(unitForForm('Poeder voor drank'), null, 'poeder gaat voor drank');
+  assert.equal(unitForForm('Gel voor injectie'), null, 'injectie gaat voor gel');
+  assert.equal(unitForForm('Strooipoeder'), 'CS', 'strooipoeder is afgesproken');
   assert.equal(unitForForm(undefined), null);
   for (const [word, code] of FORM_UNITS) {
     assert.ok(entry('unit', code, UNIT_VERSION), word + ' → ' + code + ' staat in NHG-Tabel 25');

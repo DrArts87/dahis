@@ -79,20 +79,26 @@ export function unitCountable(code, version) {
 }
 
 // Voorgevulde doseereenheid uit de farmaceutische vorm van de naslag. Alleen
-// vormen met één voor de hand liggende eenheid; bij een injectie of poeder
-// hangt de eenheid van het middel af, dan blijft het vak leeg. De eerste
-// treffer wint: een bruistablet is geen tablet, een oogdruppel geen druppel.
+// vormen met één voor de hand liggende eenheid; bij inhalatie, injectie of
+// poeder hangt de eenheid van het middel af, ook als de vorm een ander woord
+// uit de lijst bevat (inhalatiepoeder in capsule, gel voor injectie): dan
+// blijft het vak leeg. Strooipoeder is de afgesproken uitzondering. De
+// eerste treffer wint: een bruistablet is geen tablet, een oogdruppel geen
+// druppel.
+export const FORM_NO_UNIT = Object.freeze(['inhalat', 'injectie', 'poeder']);
 export const FORM_UNITS = Object.freeze([
-  ['bruistablet', 'BR'], ['oogdruppel', 'OG'], ['druppel', 'DR'], ['tablet', 'T'], ['capsule', 'C'],
+  ['strooipoeder', 'CS'], ['bruistablet', 'BR'], ['oogdruppel', 'OG'], ['druppel', 'DR'], ['tablet', 'T'], ['capsule', 'C'],
   ['dragee', 'D'], ['zetpil', 'S'], ['ovule', 'OV'], ['klysma', 'KL'], ['pleister', 'PL'], ['kauwgom', 'KW'],
   ['zalf', 'ZA'], ['crème', 'CR'], ['creme', 'CR'], ['gel', 'GE'], ['lotion', 'LO'], ['shampoo', 'SH'],
-  ['strooipoeder', 'CS'], ['drank', 'ML'], ['stroop', 'ML'], ['neusspray', 'VU'],
+  ['drank', 'ML'], ['stroop', 'ML'], ['neusspray', 'VU'],
 ]);
 
 export function unitForForm(form, version = UNIT_VERSION) {
   if (typeof form !== 'string') return null;
   const lower = form.toLowerCase();
-  const hit = FORM_UNITS.find(([word]) => lower.includes(word));
+  const first = FORM_UNITS.find(([word]) => lower.includes(word));
+  const hit = first && first[0] === 'strooipoeder' ? first
+    : FORM_NO_UNIT.some((word) => lower.includes(word)) ? null : first;
   return hit && unitText(hit[1], version) ? hit[1] : null;
 }
 

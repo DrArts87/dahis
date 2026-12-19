@@ -4116,6 +4116,22 @@ test('tellingen wissen: een nieuwe versie met lege groepen en logregel cleared; 
   assert.deepEqual(again.state.prescribeCounts, { [COUNT_GROUP]: { n: 1, last: '2027-03-01' } }, 'opnieuw geteld vanaf 1');
 });
 
+test('vaak voorgeschreven: een kapotte groep in de opslag blokkeert het ontgrendelen niet en valt weg', async () => {
+  const { dev, app, episodeId } = await medicationApp('2027-03-01');
+  assert.equal(await startAgreement(app, { product: GENERIC_PRODUCT, episode_id: episodeId, start_date: '2027-03-01' }), true);
+  const good = { [COUNT_GROUP]: { n: 1, last: '2027-03-01' } };
+  const groups = Object.assign({}, good, {
+    'proef|object': { n: 1, last: { toString: null } },
+    'proef|lijst': { n: 2, last: ['2027-03-01'] },
+  });
+  await app.queue.run(app.session, (store, s, now) => V.putRecordsTx(store, s, {
+    items: [{ id: app.prescribeCountId, kind: PRESCRIBE_COUNT_KIND, data: { groups } }], now,
+  }));
+  const again = await relock(dev, app);
+  assert.equal(await again.unlock({ password: PASSWORD }), true, 'de kluis gaat open');
+  assert.deepEqual(again.state.prescribeCounts, good, 'alleen de geldige telling');
+});
+
 test('medicatie stoppen vóór een geplande wijziging: na bevestigen wordt de wijziging geannuleerd', async () => {
   const { dev, app, episodeId } = await medicationApp('2027-03-01');
   assert.equal(await startAgreement(app, { episode_id: episodeId, start_date: '2027-03-01' }), true);

@@ -107,10 +107,11 @@ function backgroundInfo(rows, flags = []) {
 // "product".
 function medicineRow(p, onpick) {
   const generic = ui.medicineMode === 'generic';
-  const key = p.generic ? p.key : p.group;
-  const open = ui.medicineOpen === key;
-  const star = generic && app.prescribedCount(key) > 0;
-  const toggle = () => { ui.medicineOpen = open ? null : key; render(); };
+  // Uitklappen per regel (p.key is uniek); de ster telt per groep, zoals
+  // countKeyOf de sleutel uit de momentopname haalt.
+  const open = ui.medicineOpen === p.key;
+  const star = generic && app.prescribedCount(p.generic ? p.key : p.group) > 0;
+  const toggle = () => { ui.medicineOpen = open ? null : p.key; render(); };
   return el('li', { class: open ? 'open' : null },
     el('div', { class: 'med-line' },
       el('button', { type: 'button', class: 'med-pick', onclick: () => onpick(p), disabled: app.state.busy },
@@ -805,6 +806,15 @@ function focusSearch() {
   if (input) input.focus();
 }
 
+// Vrije tekst vervangt het gekozen middel; een voorgevulde eenheid hoorde
+// bij dat middel en gaat mee weg, een zelf gekozen eenheid blijft.
+function startFree() {
+  ui.medFree = true;
+  ui.medProduct = null;
+  if (app.state.medForm.mode === 'new' && !ui.medUnitTouched) app.setWorkField('med-unit', '');
+  render();
+}
+
 function productGroup(saved) {
   const chosen = ui.medProduct || (saved ? saved.product : null);
   const err = errorOf('product') || errorOf('product.name');
@@ -854,7 +864,7 @@ function productGroup(saved) {
       el('span', { class: 'big' }, chosen.name)) : null,
     search,
     err ? el('p', { class: 'hint error' }, err) : null,
-    ui.medFree ? null : button(t('med.freeStart'), () => { ui.medFree = true; render(); }, 'link'));
+    ui.medFree ? null : button(t('med.freeStart'), startFree, 'link'));
 }
 
 function episodeGroup(start, allowNew) {

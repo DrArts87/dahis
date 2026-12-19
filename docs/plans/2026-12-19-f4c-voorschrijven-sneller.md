@@ -185,7 +185,11 @@ capsule → capsule, dragee → dragee, zetpil → zetpil, ovule → ovule, klys
 → klysma, pleister → pleister, kauwgom → kauwgom, zalf → zalf, crème →
 creme, gel → gel, lotion → lotion, shampoo → shampoo, strooipoeder →
 strooipoeder, drank en stroop → milliliter, neusspray → verstuiving. Bij
-een injectie, inhalatie of poeder blijft het vak leeg.
+een injectie, inhalatie of poeder blijft het vak leeg, ook als de vorm een
+ander woord uit de lijst bevat (*Inhalatiepoeder in harde capsule*, *Poeder
+voor drank*, *Gel voor injectie*: `FORM_NO_UNIT`); strooipoeder gaat voor.
+Bij de overstap naar vrije tekst gaat een voorgevulde eenheid mee weg, een
+zelf gekozen eenheid blijft.
 
 **P5. Volgorde en opbouw van het formulier.** Besloten op het canvas
 (variant A): het gekozen middel zonder label, met *Achtergrondinformatie*
